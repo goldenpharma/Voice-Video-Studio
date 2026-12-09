@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoSideScroll, fakeSignIn } from "./helpers";
+import { expectNoSideScroll, fakeSignIn, open } from "./helpers";
 
 // Phase 4 smoke: Voice Studio, Voices and Create a Voice, at 380 px and 1280 px (fake Supabase, owner).
 test.skip(!process.env.E2E_FAKE_SUPABASE || process.env.E2E_FAKE_ROLE === "editor", "Voice tests need the fake Supabase stand-in (owner)");
@@ -9,7 +9,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 });
 
 test("Voice Studio: script box, live stats, free cost tag, worker not connected", async ({ page }, info) => {
-  await page.goto("/voice");
+  await open(page, "/voice");
   await expect(page.getByRole("heading", { name: "Voice Studio", exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByText("Tip: one blank line between paragraphs.")).toBeVisible();
   await page.getByRole("main").getByLabel("Script").fill("The first phone was huge.\n\nThe second one was tiny.");
@@ -29,7 +29,7 @@ test("Voice Studio: script box, live stats, free cost tag, worker not connected"
 });
 
 test("Voices: tabs, filters, favourites, Not connected cards, empty state", async ({ page }, info) => {
-  await page.goto("/voices");
+  await open(page, "/voices");
   await expect(page.getByRole("heading", { name: "Voices", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Create a Voice" })).toBeVisible();
   const main = page.getByRole("main");
@@ -67,12 +67,12 @@ test("Voices: tabs, filters, favourites, Not connected cards, empty state", asyn
 });
 
 test("Use opens Voice Studio with that voice", async ({ page }) => {
-  await page.goto("/voice?voice=20000000-0000-4000-8000-000000000002");
+  await open(page, "/voice?voice=20000000-0000-4000-8000-000000000002");
   await expect(page.getByRole("main").locator("text=Michael >> visible=true").first()).toBeVisible();
 });
 
 test("Create a Voice: the button waits for the permission tick", async ({ page }) => {
-  await page.goto("/voices/new");
+  await open(page, "/voices/new");
   await expect(page.getByRole("heading", { name: "Create a Voice", exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByLabel("Voice name")).toBeVisible();
   await expect(page.getByRole("main").getByText("Drop your recording here, or tap to choose")).toBeVisible();
@@ -84,7 +84,7 @@ test("Create a Voice: the button waits for the permission tick", async ({ page }
 });
 
 test("Channel profile picks a default voice from the library", async ({ page }) => {
-  await page.goto("/channels/handset-graveyard");
+  await open(page, "/channels/handset-graveyard");
   const picker = page.getByRole("main").getByLabel("Default voice");
   await expect(picker).toBeVisible();
   await expect(picker.locator("option", { hasText: "Heart" })).toHaveCount(1);

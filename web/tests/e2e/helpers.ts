@@ -1,5 +1,40 @@
 import { expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 
+/**
+ * Waits until the page is really ready to use: every streamed part of the page has been revealed and React has
+ * hydrated it. `page.goto` only waits for the `load` event, which can come before that:
+ * - React 19 reveals streamed Suspense content (our `loading.tsx` boundary) on a short timer (up to 300 ms), so for
+ *   a moment the page text exists twice: the server copy in a hidden `<div id="S:…">` and, if React already rendered
+ *   that part itself, a visible copy. Locators then match two elements ("strict mode violation").
+ * - Before hydration, buttons and menus have no click handlers and typed text can be reset, so a click or fill is lost.
+ */
+export async function waitForApp(page: Page) {
+  await page.waitForFunction(() => {
+    if (document.querySelector('div[hidden][id^="S:"]')) return false;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const d = (n as Comment).data;
+      if (d === "$?" || d === "$~") return false; // a Suspense boundary still waiting or waiting to be revealed
+    }
+    const root = document.querySelector("main") ?? document.body;
+    const all = root.querySelectorAll("*");
+    const probes = [root.firstElementChild, all[all.length - 1]].filter(Boolean) as Element[];
+    return probes.every((el) => Object.keys(el).some((k) => k.startsWith("__reactFiber$")));
+  });
+}
+
+/** Opens a page and waits until it is revealed and hydrated (see waitForApp). */
+export async function open(page: Page, url: string) {
+  await page.goto(url);
+  await waitForApp(page);
+}
+
+/** Reloads and waits until the page is revealed and hydrated. */
+export async function reload(page: Page) {
+  await page.reload();
+  await waitForApp(page);
+}
+
 export async function expectNoSideScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -75,4 +110,17 @@ export async function seedProject(
   });
   await request.post(`${FAKE_SUPABASE}/__seed`, { data: { table: "project_steps", rows: steps } });
   return id;
+}
+
+/**
+ * Runs `fn` while holding a named lock in the fake Supabase. The phone and desktop runs share one in-memory store,
+ * so tests that read or change store-wide state (like "what is running") take turns instead of racing.
+ */
+export async function withLock<T>(request: APIRequestContext, name: string, fn: () => Promise<T>): Promise<T> {
+  await request.post(`${FAKE_SUPABASE}/__lock?name=${name}&op=acquire`, { timeout: 60_000 });
+  try {
+    return await fn();
+  } finally {
+    await request.post(`${FAKE_SUPABASE}/__lock?name=${name}&op=release`);
+  }
 }

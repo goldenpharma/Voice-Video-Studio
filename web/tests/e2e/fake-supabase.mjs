@@ -131,6 +131,27 @@ function voice(id, provider, pvid, name, style, accent, category, extra = {}) {
 }
 const objects = new Set();
 
+// Test-only locks. Both Playwright projects (phone-380 and desktop-1280) run at the same time against this one
+// in-memory store, so a test that needs the whole store in a known state (for example "nothing is running")
+// holds a named lock; tests that change that state hold the same lock until they put it back.
+const locks = new Map(); // name -> { held: boolean, waiters: (() => void)[] }
+function acquire(name, done) {
+  const l = locks.get(name) ?? { held: false, waiters: [] };
+  locks.set(name, l);
+  if (!l.held) {
+    l.held = true;
+    return done();
+  }
+  l.waiters.push(done);
+}
+function release(name) {
+  const l = locks.get(name);
+  if (!l) return;
+  const next = l.waiters.shift();
+  if (next) next();
+  else l.held = false;
+}
+
 function cors(res) {
   res.setHeader("access-control-allow-origin", "*");
   res.setHeader("access-control-allow-headers", "*");
@@ -256,6 +277,14 @@ http
         const { table, rows } = JSON.parse(body || "{}");
         (tables[table] ??= []).push(...rows);
         return send(res, 200, { ok: true });
+      }
+      if (url.pathname === "/__lock") {
+        const name = url.searchParams.get("name") ?? "default";
+        if (url.searchParams.get("op") === "release") {
+          release(name);
+          return send(res, 200, { ok: true });
+        }
+        return acquire(name, () => send(res, 200, { ok: true }));
       }
       if (url.pathname === "/__channel") return send(res, 200, tables.channels.find((c) => c.slug === url.searchParams.get("slug")) ?? null);
       if (url.pathname === "/auth/v1/user") return send(res, 200, user);

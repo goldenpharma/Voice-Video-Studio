@@ -1,19 +1,22 @@
 import { expect, test } from "@playwright/test";
-import { expectNoSideScroll, fakeSignIn, FAKE_SUPABASE } from "./helpers";
+import { expectNoSideScroll, fakeSignIn, FAKE_SUPABASE, open, withLock } from "./helpers";
 
 // Runs only against the fake Supabase stand-in (E2E_FAKE_SUPABASE=1).
-test.skip(!process.env.E2E_FAKE_SUPABASE, "Jobs tests need the fake Supabase stand-in");
+test.skip(!process.env.E2E_FAKE_SUPABASE || process.env.E2E_FAKE_ROLE === "editor", "Jobs tests need the fake Supabase stand-in (owner)");
 
 test.beforeEach(async ({ context, baseURL }) => {
   await fakeSignIn(context, baseURL!);
 });
 
 test("Jobs page: empty state, filters, not-connected card, no sideways scroll", async ({ page, request }) => {
-  // Other tests add running jobs to the stand-in; finish them so the Running filter is empty.
-  await request.patch(`${FAKE_SUPABASE}/rest/v1/jobs?status=in.(queued,running)`, { data: { status: "done" } });
-  await page.goto("/jobs?filter=running");
-  await expect(page.getByRole("heading", { name: "Jobs", exact: true })).toBeVisible();
-  await expect(page.getByText("Nothing is running.")).toBeVisible();
+  // The other screen width's run adds a running job to the same stand-in at the same time, so take turns on the
+  // "running-jobs" lock; inside it, finish anything left running so the Running filter is really empty.
+  await withLock(request, "running-jobs", async () => {
+    await request.patch(`${FAKE_SUPABASE}/rest/v1/jobs?status=in.(queued,running)`, { data: { status: "done" } });
+    await open(page, "/jobs?filter=running");
+    await expect(page.getByRole("heading", { name: "Jobs", exact: true })).toBeVisible();
+    await expect(page.getByText("Nothing is running.")).toBeVisible();
+  });
   await expect(page.getByText("Not connected yet — add your key in Settings")).toBeVisible();
   await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Failed" })).toBeVisible();
@@ -43,42 +46,47 @@ test("Jobs page shows a running job with its sentence and a failed one with what
     last_heard_at: now,
     finished_at: null,
   };
-  await request.post(`${FAKE_SUPABASE}/__seed`, {
-    data: {
-      table: "jobs",
-      rows: [
-        { ...base, id: crypto.randomUUID(), title: `Making voice ${tag}`, status: "running", percent: 25, message: "Making voice — paragraph 3 of 12" },
-        {
-          ...base,
-          id: crypto.randomUUID(),
-          title: `Broken job ${tag}`,
-          status: "failed",
-          percent: 0,
-          message: "The worker did not answer.",
-          error_code: "worker_unreachable",
-          error_what: "The worker did not answer.",
-          error_try: "Try again in a minute. If it keeps failing, open Settings and press Test on the Worker card.",
-          finished_at: now,
-        },
-      ],
-    },
-  });
-  await page.goto("/jobs");
-  const running = page.getByTestId("job-card").filter({ hasText: `Making voice ${tag}` });
-  await expect(running.getByText("Making voice — paragraph 3 of 12")).toBeVisible();
-  await expect(running.getByRole("button", { name: "Stop" })).toBeVisible();
-  const failed = page.getByTestId("job-card").filter({ hasText: `Broken job ${tag}` });
-  await expect(failed.getByText("Try this instead:", { exact: false })).toBeVisible();
-  await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expectNoSideScroll(page);
+  const runningId = crypto.randomUUID();
+  // Holds the "running-jobs" lock while its running job exists (see the empty-state test), then finishes it.
+  await withLock(request, "running-jobs", async () => {
+    await request.post(`${FAKE_SUPABASE}/__seed`, {
+      data: {
+        table: "jobs",
+        rows: [
+          { ...base, id: runningId, title: `Making voice ${tag}`, status: "running", percent: 25, message: "Making voice — paragraph 3 of 12" },
+          {
+            ...base,
+            id: crypto.randomUUID(),
+            title: `Broken job ${tag}`,
+            status: "failed",
+            percent: 0,
+            message: "The worker did not answer.",
+            error_code: "worker_unreachable",
+            error_what: "The worker did not answer.",
+            error_try: "Try again in a minute. If it keeps failing, open Settings and press Test on the Worker card.",
+            finished_at: now,
+          },
+        ],
+      },
+    });
+    await open(page, "/jobs");
+    const running = page.getByTestId("job-card").filter({ hasText: `Making voice ${tag}` });
+    await expect(running.getByText("Making voice — paragraph 3 of 12")).toBeVisible();
+    await expect(running.getByRole("button", { name: "Stop" })).toBeVisible();
+    const failed = page.getByTestId("job-card").filter({ hasText: `Broken job ${tag}` });
+    await expect(failed.getByText("Try this instead:", { exact: false })).toBeVisible();
+    await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expectNoSideScroll(page);
 
-  await page.goto("/jobs?filter=failed");
-  await expect(page.getByText(`Broken job ${tag}`)).toBeVisible();
-  await expect(page.getByText(`Making voice ${tag}`)).toHaveCount(0);
+    await open(page, "/jobs?filter=failed");
+    await expect(page.getByText(`Broken job ${tag}`)).toBeVisible();
+    await expect(page.getByText(`Making voice ${tag}`)).toHaveCount(0);
+    await request.patch(`${FAKE_SUPABASE}/rest/v1/jobs?id=eq.${runningId}`, { data: { status: "done" } });
+  });
 });
 
 test("Settings worker card has a Test button that waits for the address and secret", async ({ page }) => {
-  await page.goto("/settings?tab=keys");
+  await open(page, "/settings?tab=keys");
   // The worker card is the first key card (Phase 4 added Test buttons to the voice key cards too).
   await expect(page.getByRole("button", { name: "Test" }).first()).toBeDisabled();
   await expect(page.getByText("Save the address and secret first.")).toBeVisible();
@@ -86,7 +94,7 @@ test("Settings worker card has a Test button that waits for the address and secr
 });
 
 test("sidebar links to Jobs", async ({ page }) => {
-  await page.goto("/");
+  await open(page, "/");
   if (page.viewportSize()!.width < 768) await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("link", { name: /^Jobs/ }).first().click();
   await expect(page).toHaveURL(/\/jobs$/);

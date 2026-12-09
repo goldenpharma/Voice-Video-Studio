@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoSideScroll, fakeSignIn, seedProject } from "./helpers";
+import { expectNoSideScroll, fakeSignIn, seedProject, open } from "./helpers";
 
 test.skip(!process.env.E2E_FAKE_SUPABASE || process.env.E2E_FAKE_ROLE === "editor", "Home tests need the fake Supabase stand-in (owner)");
 
@@ -25,7 +25,7 @@ test("Home shows project cards with status, time and step; Needs you for the own
   });
   await seedProject(request, { title: draft, channel: "the-vanishing-road", status: "draft", currentStep: 1, updatedMinutesAgo: 5 });
 
-  await page.goto("/");
+  await open(page, "/");
   const needs = page.getByRole("region", { name: "Needs you" });
   await expect(needs.getByText(waiting)).toBeVisible();
   await expect(needs.getByRole("link", { name: `Open ${waiting}` })).toBeVisible();
@@ -48,7 +48,7 @@ test("Home shows project cards with status, time and step; Needs you for the own
 test("archive hides a video; Show archived brings it back for Restore", async ({ page, request }, info) => {
   const title = `Archive me ${info.project.name}`;
   await seedProject(request, { title, channel: "prompt-to-frame", status: "draft", currentStep: 1, updatedMinutesAgo: 1 });
-  await page.goto("/?channel=prompt-to-frame");
+  await open(page, "/?channel=prompt-to-frame");
   await page.getByRole("button", { name: `Menu for ${title}` }).click();
   await page.getByRole("menuitem", { name: "Archive" }).click();
   await page.getByRole("dialog", { name: "Archive this video?" }).getByRole("button", { name: "Archive" }).click();
