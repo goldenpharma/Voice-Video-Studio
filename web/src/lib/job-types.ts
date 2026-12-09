@@ -236,6 +236,15 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Making a version of the photo",
   },
+  "asset.auto_pick": {
+    compute: "cpu",
+    keys: [],
+    uploads: { asset_original: "working", asset_preview: "working" },
+    tool: "media",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Finding photos for all scenes",
+  },
   "research.transcripts": {
     compute: "cpu",
     keys: [],

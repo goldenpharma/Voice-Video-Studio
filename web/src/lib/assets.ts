@@ -14,6 +14,7 @@ import { creditLine, licenceOf, SOURCE_NAMES as SEARCH_SOURCE_NAMES, MIN_RESULT_
 import {
   attachProblem,
   checkMediaFile,
+  gateFor,
   linkProblem,
   LINK_LICENCES,
   mediaNeedFor,
@@ -576,9 +577,118 @@ async function applyTreat(job: JobRow, r: Record<string, unknown>): Promise<void
   void job;
 }
 
+type AutoPick = {
+  scene_id?: unknown;
+  slot?: unknown;
+  found?: unknown;
+  result?: Record<string, unknown>;
+  width?: unknown;
+  height?: unknown;
+  sharpness?: unknown;
+  original_path?: unknown;
+  preview_path?: unknown;
+};
+
+/** "Find photos for all" finished: each passing pick becomes an asset marked "Picked — please check", but only
+ *  where the slot is still empty (a photo attached meanwhile is never replaced). Re-running this is harmless. */
+async function applyAutoPick(job: JobRow, r: Record<string, unknown>): Promise<void> {
+  if (!job.project_id) return;
+  const picks = (Array.isArray(r.picks) ? r.picks : []) as AutoPick[];
+  if (!picks.length) return;
+  const plan = await getPlan(job.project_id);
+  if (!plan) return;
+  const scenes = await listScenes(plan.id);
+  const slots = await slotRows(job.project_id);
+  const touched = new Map<string, SceneRow>();
+  for (const p of picks) {
+    if (p.found !== true || !p.result) continue;
+    const scene = scenes.find((s) => s.id === p.scene_id);
+    const slot = String(p.slot ?? "main") as Slot;
+    if (!scene || mediaNeedFor(scene.kind, scene.spec) !== "photo" || !slotsFor(scene.kind).includes(slot)) continue;
+    if (slots.some((x) => x.scene_id === scene.id && x.slot === slot)) continue;
+    const res = p.result;
+    const source = res.source === "wikimedia" || res.source === "openverse" ? res.source : null;
+    const lic = licenceOf(String(res.licence ?? ""));
+    const width = num(p.width);
+    const sharp = num(p.sharpness);
+    const path = typeof p.original_path === "string" ? p.original_path : null;
+    if (!source || !lic || !path || !width || sharp === null || gateFor(width, sharp) !== "pass") continue;
+    const fileUrl = String(res.file_url ?? "");
+    const pageUrl = String(res.page_url ?? "");
+    if (linkProblem(fileUrl) || (pageUrl && linkProblem(pageUrl))) continue;
+    const title = String(res.title ?? "").slice(0, 300) || "Photo";
+    const author = String(res.author ?? "").slice(0, 300);
+    const asset = await insertAsset({
+      project_id: job.project_id,
+      kind: "photo",
+      source,
+      title,
+      source_url: fileUrl.slice(0, 2000),
+      page_url: pageUrl ? pageUrl.slice(0, 2000) : null,
+      author,
+      licence: lic.label,
+      licence_url: typeof res.licence_url === "string" ? res.licence_url.slice(0, 500) : null,
+      credit_line: creditLine(title, author, lic.label, pageUrl, SEARCH_SOURCE_NAMES[source]),
+      width: Math.round(width),
+      height: num(p.height) ? Math.round(num(p.height)!) : null,
+      sharpness: sharp,
+      gate: "pass",
+      gate_message: qualityLines(width, sharp).join("\n"),
+      path,
+      preview_path: typeof p.preview_path === "string" ? p.preview_path : null,
+      treatment: "full",
+      auto_picked: true,
+      for_scene_id: scene.id,
+      for_slot: slot,
+      fetch_state: "ready",
+      job_id: job.id,
+      created_by: job.created_by ?? null,
+    });
+    const now = new Date().toISOString();
+    const row = { scene_id: scene.id, slot, project_id: job.project_id, asset_id: asset.id, state: "auto_picked" as const, created_by: job.created_by ?? null, updated_at: now };
+    const { error } = await studioDb().from("scene_assets").upsert(row, { onConflict: "scene_id,slot" });
+    if (error) continue;
+    slots.push(row);
+    touched.set(scene.id, scene);
+  }
+  for (const scene of touched.values()) await refreshScene(job.project_id, scene);
+}
+
 export async function onAssetJobComplete(job: JobRow, result: Record<string, unknown>): Promise<void> {
   if (job.type === "asset.ingest") return applyIngest(job, result);
   if (job.type === "asset.treat") return applyTreat(job, result);
+  if (job.type === "asset.auto_pick") return applyAutoPick(job, result);
+}
+
+/** "Find photos for all": one free job that searches for every photo slot still empty and pre-picks the first
+ *  result passing licence, width >= 2,400 px and sharpness >= 90 (up to 5 checked each). */
+export async function startAutoPick(me: Member, projectId: string): Promise<R<{ jobId: string; count: number }>> {
+  const bad = await openProject(projectId);
+  if (bad) return bad;
+  const plan = await getPlan(projectId);
+  if (!plan) return no("Plan the scenes first (Scenes tab).");
+  const running = await latestAutoJob(projectId);
+  if (running && isActive(running.status)) return no("Already finding photos. Wait for it to finish.");
+  const [scenes, slots] = await Promise.all([listScenes(plan.id), slotRows(projectId)]);
+  const todo: { scene_id: string; slot: Slot; words: string }[] = [];
+  for (const s of scenes) {
+    if (mediaNeedFor(s.kind, s.spec) !== "photo") continue;
+    for (const slot of slotsFor(s.kind)) {
+      if (slots.some((x) => x.scene_id === s.id && x.slot === slot)) continue;
+      const words = searchWordsFor(s, slot).trim();
+      if (words) todo.push({ scene_id: s.id, slot, words: words.slice(0, 120) });
+    }
+  }
+  if (!todo.length) return no("Every photo scene already has a photo (or is waiting for the owner).");
+  const r = await startJob({
+    type: "asset.auto_pick",
+    projectId,
+    title: "Finding photos for all scenes",
+    input: { scenes: todo.slice(0, 200) },
+    actor: actorOf(me),
+  });
+  if (!r.ok) return no(r.reason === "not_connected" ? NOT_CONNECTED_MESSAGE : r.message);
+  return { ok: true, data: { jobId: r.jobId, count: Math.min(todo.length, 200) }, message: `Finding photos for ${Math.min(todo.length, 200)} scene slots.` };
 }
 
 /** The tab calls this when a job it shows finishes (the worker callback normally did it already). */

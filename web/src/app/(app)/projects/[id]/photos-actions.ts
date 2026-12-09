@@ -20,6 +20,7 @@ import {
   treatAsset,
   fetchLink,
   fetchSearchResult,
+  startAutoPick,
   type LinkInput,
 } from "@/lib/assets";
 import { getProject } from "@/lib/projects";
@@ -155,4 +156,10 @@ export async function syncAssetJobAction(projectId: string | null, jobId: string
     },
     "Could not read the result. Reload the page.",
   );
+}
+
+/** "Find photos for all" (free, one worker job). */
+export async function autoPickAction(projectId: string): Promise<ActionResult<{ jobId: string; count: number }>> {
+  const me = await requireMember();
+  return run([projectId], page(projectId), () => startAutoPick(me, projectId), "Could not start finding photos. Try again.");
 }

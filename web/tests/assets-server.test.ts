@@ -252,3 +252,49 @@ describe("job results, view and credits", () => {
     expect(await A.treatAsset(EDITOR, id, { treatment: "full", crop: { x: 0.1, y: 0, w: 0.8, h: 1 }, tolerance: 30 })).toMatchObject({ ok: true, data: { jobId: null } });
   });
 });
+
+describe("Find photos for all", () => {
+  it("searches only empty photo slots, with each slot's own words", async () => {
+    db.rows("scene_assets").push({ scene_id: S3, slot: "b", project_id: P, asset_id: null, state: "owner_needed", created_by: "m1" });
+    const r = await A.startAutoPick(EDITOR, P);
+    expect(r.ok).toBe(true);
+    expect(started[0]!.type).toBe("asset.auto_pick");
+    expect(started[0]!.input.scenes).toEqual([
+      { scene_id: S2, slot: "main", words: "Nextel i1000plus" },
+      { scene_id: S3, slot: "a", words: "Nokia 3310" },
+    ]);
+    expect(await A.startAutoPick(EDITOR, P)).toMatchObject({ ok: false, error: expect.stringMatching(/Already finding/) });
+  });
+
+  it("says Not connected when the worker is not set up", async () => {
+    connected = false;
+    expect(await A.startAutoPick(EDITOR, P)).toEqual({ ok: false, error: "Not connected yet — add your key in Settings" });
+  });
+
+  it("marks passing picks 'please check', never replaces a photo attached meanwhile, and is safe to run twice", async () => {
+    const r = await A.startAutoPick(EDITOR, P);
+    const job = db.rows("jobs").find((j) => j.id === (r.ok ? r.data.jobId : ""))!;
+    const pick = (scene: string, slot: string, over: Record<string, unknown> = {}) => ({
+      scene_id: scene, slot, found: true, width: 2600, height: 1700, sharpness: 214.5,
+      original_path: `projects/${P}/asset_original/${crypto.randomUUID()}.jpg`, preview_path: `projects/${P}/asset_preview/${crypto.randomUUID()}.jpg`,
+      result: { source: "wikimedia", title: "Phone tower in Texas", file_url: RESULT.fileUrl, page_url: RESULT.pageUrl, author: "Unknown author", licence: "Public domain", licence_url: null, credit_line: "ignored" },
+      ...over,
+    });
+    // Someone attaches a photo to scene 3 slot A while the job runs.
+    const mine = readyAsset({ for_scene_id: S3, for_slot: "a" });
+    db.rows("scene_assets").push({ scene_id: S3, slot: "a", project_id: P, asset_id: mine, state: "attached", created_by: "m2" });
+    const result = { picks: [pick(S2, "main"), pick(S3, "a"), pick(S3, "b", { sharpness: 40 }), { scene_id: S3, slot: "b", found: false }] };
+    job.status = "done";
+    job.result = result;
+    await A.onAssetJobComplete(job as never, result);
+    await A.onAssetJobComplete(job as never, result);
+    const picked = db.rows("assets").filter((a) => a.auto_picked);
+    expect(picked).toHaveLength(1);
+    expect(picked[0]).toMatchObject({ for_scene_id: S2, gate: "pass", treatment: "full", fetch_state: "ready", licence: "Public domain" });
+    expect(picked[0]!.credit_line).toBe("Phone tower in Texas — photo by Unknown author, Public domain, commons.wikimedia.org/wiki/File:Nextel_i1000plus.jpg");
+    expect(db.rows("scene_assets").find((x) => x.scene_id === S2)).toMatchObject({ state: "auto_picked", asset_id: picked[0]!.id });
+    expect(db.rows("scene_assets").find((x) => x.scene_id === S3 && x.slot === "a")!.asset_id).toBe(mine);
+    expect(db.rows("scene_assets").some((x) => x.scene_id === S3 && x.slot === "b")).toBe(false);
+    expect(db.rows("scenes").find((s) => s.id === S2)!.needs).toEqual([]);
+  });
+});

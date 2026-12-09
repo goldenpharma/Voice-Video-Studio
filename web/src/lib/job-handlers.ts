@@ -37,6 +37,7 @@ export const JOB_COMPLETE_HANDLERS: Record<string, (job: JobRow, result: Record<
   "llm.scene_redo": onSceneRedoComplete,
   "asset.ingest": onAssetJobComplete,
   "asset.treat": onAssetJobComplete,
+  "asset.auto_pick": onAssetJobComplete,
 };
 
 /** "On progress" handlers for progress that carries `detail` (Phase 4: one paragraph's state while a voice is made). */

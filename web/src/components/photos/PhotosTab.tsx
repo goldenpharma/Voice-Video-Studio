@@ -2,8 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
-import { ImageOff, UserRound } from "lucide-react";
-import { Button, Card, CardHint, CardTitle, EmptyState, NotConnected, Pill, ProgressBar, cn, useToast, type PillTone } from "@/components/ui";
+import { ImageOff, Search, UserRound } from "lucide-react";
+import { Button, Card, CardHint, CardTitle, CostTag, EmptyState, NotConnected, Pill, ProgressBar, cn, useToast, type PillTone } from "@/components/ui";
+import { JobButton } from "@/components/jobs/JobButton";
+import { JobProgress } from "@/components/jobs/JobProgress";
 import { formatDuration } from "@/lib/format";
 import { SLOT_LABELS, SLOT_STATE_LABELS, topLine, type SlotState } from "@/lib/assets-core";
 import type { PhotosView, PhotoSceneView } from "@/lib/assets";
@@ -11,7 +13,7 @@ import type { PhotoResult } from "@/lib/photo-search-core";
 import { AssetCard, type AssetTarget } from "./AssetCard";
 import { PhotoSearch } from "./PhotoSearch";
 import { OtherWays } from "./OtherWays";
-import { ownerNeededAction, pickResultAction } from "@/app/(app)/projects/[id]/photos-actions";
+import { autoPickAction, ownerNeededAction, pickResultAction, syncAssetJobAction } from "@/app/(app)/projects/[id]/photos-actions";
 
 const STATE_TONE: Record<SlotState, PillTone> = { to_find: "grey", picked: "green", auto_picked: "amber", rejected: "red", owner_needed: "indigo" };
 
@@ -52,6 +54,8 @@ export function PhotosTab({
   const [selected, setSelected] = useState<string | null>(firstOpen?.id ?? null);
   const [slotPick, setSlotPick] = useState<Record<string, "main" | "a" | "b">>({});
   const [using, setUsing] = useState<string | null>(null);
+  const [autoJobId, setAutoJobId] = useState<string | null>(data.autoJob?.id ?? null);
+  const [starting, setStarting] = useState(false);
   const refresh = useCallback(() => router.refresh(), [router]);
 
   const scene = useMemo(() => data.scenes.find((s) => s.id === selected) ?? data.scenes[0] ?? null, [data.scenes, selected]);
@@ -90,7 +94,44 @@ export function PhotosTab({
             <CardTitle>Photos</CardTitle>
             <CardHint>Real photos and screen recordings for every scene that needs one. Each photo is checked for size and sharpness, and its credit is saved.</CardHint>
           </div>
+          {!readOnly && data.scenes.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <JobButton
+                connected={workerOn}
+                isOwner={isOwner}
+                disabled={starting || data.done === data.total}
+                onClick={async () => {
+                  setStarting(true);
+                  try {
+                    const r = await autoPickAction(projectId);
+                    if (!r.ok) toast(r.error, "error");
+                    else {
+                      if (r.data) setAutoJobId(r.data.jobId);
+                      toast(r.message ?? "Finding photos.");
+                    }
+                  } finally {
+                    setStarting(false);
+                  }
+                }}
+              >
+                <Search className="h-4 w-4" aria-hidden /> Find photos for all
+              </JobButton>
+              {workerOn ? <CostTag inr={0} free /> : null}
+            </div>
+          ) : null}
         </div>
+        {autoJobId ? (
+          <JobProgress
+            key={autoJobId}
+            jobId={autoJobId}
+            initial={data.autoJob?.id === autoJobId ? data.autoJob : null}
+            onFinished={async (job) => {
+              if (job.status === "done") await syncAssetJobAction(projectId, job.id);
+              refresh();
+            }}
+            renderDone={() => <p className="text-sm">Done. Picked photos are marked “Picked — please check”. Scenes with nothing that passed stay “To find”.</p>}
+          />
+        ) : null}
         <ProgressBar value={data.done} max={Math.max(1, data.total)} label={topLine(data.total, data.done)} tone={data.total > 0 && data.done === data.total ? "green" : "indigo"} />
       </Card>
 

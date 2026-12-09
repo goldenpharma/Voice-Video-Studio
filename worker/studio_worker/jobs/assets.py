@@ -156,3 +156,69 @@ def treat(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         out["path"] = ctx.upload(dest, kind, "image/png")
     out["width"], out["height"] = img.size
     return out
+
+
+# ---------------------------------------------------------------- asset.auto_pick
+
+AUTO_MIN_WIDTH = 2400
+AUTO_MAX_CANDIDATES = 5
+AUTO_MAX_SCENES = 200
+
+
+def _candidates(words: str) -> tuple[list[dict[str, Any]], int]:
+    """Results wide enough for a full-frame push-in, Wikimedia first then Openverse. Returns (list, sites down)."""
+    from ..assets import search
+
+    found: list[dict[str, Any]] = []
+    down = 0
+    for source in search.SOURCES:
+        outcome = search.search(source, words)
+        if outcome is None:
+            down += 1
+            continue
+        found += [r for r in outcome["results"] if (r["width"] or 0) >= AUTO_MIN_WIDTH and r["file_url"]]
+    return found, down
+
+
+def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """asset.auto_pick ("Find photos for all"): for each scene, search with its words and keep the first result that
+    passes licence, width >= 2,400 px and sharpness >= 90 (up to 5 checked). Scenes with none are left "To find"."""
+    scenes = [s for s in (data.get("scenes") or []) if isinstance(s, dict) and s.get("scene_id")][:AUTO_MAX_SCENES]
+    if not scenes:
+        raise JobError("bad_input", "no scenes")
+    picks: list[dict[str, Any]] = []
+    n = len(scenes)
+    for i, sc in enumerate(scenes, start=1):
+        ctx.progress(int(5 + 90 * (i - 1) / n), f"Finding photos — scene {i} of {n}", force=True)
+        words = str(sc.get("words") or "").strip()
+        pick: dict[str, Any] = {"scene_id": sc["scene_id"], "slot": sc.get("slot") or "main", "found": False, "tried": 0, "reasons": []}
+        cands, down = _candidates(words) if words else ([], 0)
+        if down:
+            pick["reasons"].append("A photo site did not answer.")
+        for cand in cands[:AUTO_MAX_CANDIDATES]:
+            pick["tried"] += 1
+            dest = ctx.scratch / f"cand-{i}-{pick['tried']}.bin"
+            try:
+                src = fetch(cand["file_url"], dest, max_bytes=PHOTO_MAX_BYTES)
+                checked = check_photo(ctx, src, upload=False)
+            except JobError as e:
+                pick["reasons"].append(f"{cand['title']}: {e.code}")
+                continue
+            if checked["gate"] != "pass":
+                why = [ln for ln in checked["gate_message"].splitlines() if "too " in ln] or [checked["gate"]]
+                pick["reasons"].append(f"{cand['title']}: {' '.join(why)}")
+                dest.unlink(missing_ok=True)
+                continue
+            stored = check_photo(ctx, src, upload=True)
+            dest.unlink(missing_ok=True)
+            pick.update(
+                {
+                    "found": True,
+                    "result": {k: cand[k] for k in ("source", "title", "file_url", "page_url", "author", "licence", "licence_url", "credit_line")},
+                    **{k: stored[k] for k in ("width", "height", "sharpness", "gate", "gate_message", "original_path", "preview_path", "bytes")},
+                }
+            )
+            break
+        picks.append(pick)
+    ctx.progress(98, "Saving the picks", force=True)
+    return {"picks": picks, "found": sum(1 for p in picks if p["found"]), "scenes": n}
