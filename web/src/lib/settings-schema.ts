@@ -10,6 +10,12 @@ export const settingsSchema = z.object({
   working_files_keep_hours: z.union([z.literal(24), z.literal(72), z.literal(168)]),
   audit_approved: z.boolean(),
   confirm_cost_over_inr: z.number().min(0).max(1_00_000),
+  // Phase 6 — Claude model and prices (owner can change them; Assumed A6.1), and the YouTube quota counter.
+  claude_model: z.string().trim().min(3).max(80).regex(/^[a-z0-9][a-z0-9.\-]*$/),
+  claude_price_in_usd_per_mtok: z.number().min(0).max(1000),
+  claude_price_out_usd_per_mtok: z.number().min(0).max(1000),
+  claude_search_usd_per_1000: z.number().min(0).max(1000),
+  youtube_quota_today: z.object({ day: z.string().max(10), used: z.number().int().min(0) }),
 });
 
 export type StudioSettings = z.infer<typeof settingsSchema>;
@@ -24,6 +30,11 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   working_files_keep_hours: 24,
   audit_approved: false,
   confirm_cost_over_inr: 50,
+  claude_model: "claude-sonnet-4-5",
+  claude_price_in_usd_per_mtok: 3,
+  claude_price_out_usd_per_mtok: 15,
+  claude_search_usd_per_1000: 10,
+  youtube_quota_today: { day: "", used: 0 },
 };
 
 /** Merges stored rows over the defaults, ignoring unknown keys and bad values. */
