@@ -4,6 +4,8 @@ Private voiceover + video studio (repo: voice-video-studio). See `CLAUDE.md` for
 
 ```
 web/                   Next.js app (Vercel root directory = web)
+worker/                Python worker (Modal); see worker/README.md
+shared/                files both sides read (protocol test vectors)
 supabase/migrations/   SQL files — applied by the main session only
 docs/plans/            roadmap, conventions and phase plans
 ```
@@ -18,6 +20,7 @@ pnpm dev
 ```
 
 Checks: `pnpm lint && pnpm typecheck && pnpm test` and `pnpm build`.
+Worker: `cd worker && python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest`. With the worker's `.venv` in place, `pnpm test` also runs a ping end to end against `worker/local_server.py`.
 Smoke tests: `pnpm build && pnpm e2e` (set `E2E_CHROME_PATH` to use an installed Chrome; set `E2E_EMAIL` / `E2E_PASSWORD` for a member login on a local Supabase stack to run the sign-in tests). `E2E_FAKE_SUPABASE=1 E2E_PORT=3101 pnpm e2e` runs the signed-in screens (shell, Settings, Home, channels, new video, project page, search) against a tiny in-memory stand-in for Supabase (`web/tests/e2e/fake-supabase.mjs`); `E2E_FAKE_SUPABASE=1 E2E_FAKE_ROLE=editor E2E_PORT=3101 pnpm e2e editor` runs the editor checks.
 
 ## What the main session must do
@@ -26,6 +29,7 @@ Builders never touch the live project. Before the Phase 1 preview can be used, t
 
 1. **Apply the migration** `supabase/migrations/20261209000100_studio_foundation.sql` to Supabase project `hsywbiqbfunvojlclrfh` ("Golden Pharma's Project"). It only creates schema `studio`, its tables and functions, and inserts the private bucket `studio-media` into `storage.buckets`. It is safe to run twice.
    Then apply `supabase/migrations/20261209000200_studio_channels_projects.sql` (Phase 2): channels (five seeded profiles), projects, project steps, approvals and activity, all in schema `studio`. Also safe to run twice.
+   Then apply `supabase/migrations/20261209000300_studio_jobs.sql` (Phase 3): the `studio.jobs` table and three Modal price rows. Also safe to run twice.
 2. **Expose the schema**: in Supabase → Project Settings → Data API → Exposed schemas, add `studio` (keep the existing ones). Only the service role has grants on it; RLS is on with no policies.
 3. **Raise the upload limit**: Storage → Settings → global file size limit to at least 2 GB (the `studio-media` bucket has no smaller limit of its own).
 4. **Check Auth**: email + password sign-in enabled; "Allow new users to sign up" can stay as it is for the other app — the studio only lets in emails listed in `studio.members`. Add `<APP_BASE_URL>/auth/callback` to Auth → URL Configuration → Redirect URLs so the emailed sign-in link works.
@@ -44,4 +48,5 @@ Builders never touch the live project. Before the Phase 1 preview can be used, t
    | `WORKER_MODE` | `modal` (or `local` for development) |
    | `LOCAL_WORKER_URL` | only for `local` mode |
 
-7. **Hand over**: the owner opens `/login` → "First time here? Set up the owner login", types the setup code and chooses a password. If `theofficialcomputerworld@gmail.com` already has a login in this Supabase project, setup does not touch it and the owner signs in with that existing password. After setup, `SETUP_CODE` can be removed.
+7. **Deploy the worker** (Phase 3, once the owner has a free Modal account): follow "Deploy to Modal" in `worker/README.md` — create the Modal secret `dhamaka-worker` (`WORKER_SHARED_SECRET`, `APP_BASE_URL`), run `modal deploy worker/modal_app.py`, then the owner pastes the worker address and the same secret in Settings → Keys → Worker and presses **Test**. The worker never gets the Supabase service-role key.
+8. **Hand over**: the owner opens `/login` → "First time here? Set up the owner login", types the setup code and chooses a password. If `theofficialcomputerworld@gmail.com` already has a login in this Supabase project, setup does not touch it and the owner signs in with that existing password. After setup, `SETUP_CODE` can be removed.

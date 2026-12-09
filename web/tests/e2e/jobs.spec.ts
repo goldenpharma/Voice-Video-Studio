@@ -8,7 +8,9 @@ test.beforeEach(async ({ context, baseURL }) => {
   await fakeSignIn(context, baseURL!);
 });
 
-test("Jobs page: empty state, filters, not-connected card, no sideways scroll", async ({ page }) => {
+test("Jobs page: empty state, filters, not-connected card, no sideways scroll", async ({ page, request }) => {
+  // Other tests add running jobs to the stand-in; finish them so the Running filter is empty.
+  await request.patch(`${FAKE_SUPABASE}/rest/v1/jobs?status=in.(queued,running)`, { data: { status: "done" } });
   await page.goto("/jobs?filter=running");
   await expect(page.getByRole("heading", { name: "Jobs", exact: true })).toBeVisible();
   await expect(page.getByText("Nothing is running.")).toBeVisible();
