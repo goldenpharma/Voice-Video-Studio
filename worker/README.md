@@ -93,3 +93,23 @@ with the mock. After `modal deploy`, check them once on the T4:
    **Create voice**. The preview should sound like the owner (this downloads Chatterbox).
 4. Optional local GPU run: `pip install -r requirements-gpu.txt`, then
    `.venv/bin/python -m pytest tests/test_voice_jobs.py -k real_kokoro` runs Kokoro on the machine for real.
+
+## Voiceover check, timings and captions (Phase 5)
+
+`studio_worker/align/` holds the pieces; `studio_worker/jobs/align.py` the four jobs:
+
+| Job | Runs on | What it does |
+|---|---|---|
+| `voice.intake` | GPU | Converts the upload to WAV (kept 24 h), measures loudness (ebur128), pauses and long silences (silencedetect −38 dB), clipping runs, a 400-point waveform, then transcribes word by word with faster-whisper. |
+| `align.run` | CPU | Matches the heard words to the script (normalised numbers, money, initials, brands), snaps every cut into a pause, reads chapter headings (`#` or `Chapter` lines), reports changed lines, and makes the clean transcript (US spelling, brand spellings) and the SRT (2 lines × 46 characters). |
+| `captions.preview` | CPU | Draws 10 seconds of captions in one of the four styles (`render/captions.py`, shared with later render engines) over the paper background with the voice. |
+| `voice.splice` | CPU | Replaces one sentence's audio between its pauses with an uploaded line or a free-voice line, with 20 ms crossfades; the app then checks the new voiceover again. |
+
+`VOICE_MOCK=1` also mocks the transcriber (words found from the audio's energy, text from a fixed list), so the
+tests need no model. Test audio is synthesised at test time (`tests/audio_fixtures.py`). Caption drawing uses the
+Inter font (`fonts-inter` in the Modal image) and falls back to DejaVu.
+
+After deploy, check once on the GPU: upload a real 1–2 minute voiceover on a video's Voice tab; the check card
+should show its length, silences and any changed lines within a couple of minutes (this downloads
+`distil-large-v3` if Phase 4 has not already).
+
