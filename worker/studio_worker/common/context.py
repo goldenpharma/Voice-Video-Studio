@@ -43,10 +43,10 @@ class JobContext:
         if self.cancelled():
             raise JobCancelled()
 
-    def progress(self, percent: float, message: str, force: bool = False) -> None:
+    def progress(self, percent: float, message: str, force: bool = False, detail: dict[str, Any] | None = None) -> None:
         self.check_cancelled()
         try:
-            self._client.progress(percent, message, force=force)
+            self._client.progress(percent, message, force=force, detail=detail)
         except JobCancelled:
             self._cancel.set()
             raise

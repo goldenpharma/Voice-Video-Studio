@@ -4,17 +4,24 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import system
+from . import system, voice
 
 Handler = Callable[[Any, dict[str, Any]], dict[str, Any]]
 
 REGISTRY: dict[str, Handler] = {
     "system.ping": system.ping,
     "system.gpu_check": system.gpu_check,
+    "voice.generate": voice.generate,
+    "voice.redo_chunk": voice.redo_chunk,
+    "voice.preview": voice.preview,
 }
 
-# Which pool each job runs on (matches web/src/lib/job-types.ts).
+# Which pool each job runs on (matches web/src/lib/job-types.ts). Voice jobs for paid providers are sent to
+# the CPU pool by the app (the request's `compute` wins); this is the default for each type.
 COMPUTE: dict[str, str] = {
     "system.ping": "cpu",
     "system.gpu_check": "gpu",
+    "voice.generate": "gpu",
+    "voice.redo_chunk": "gpu",
+    "voice.preview": "gpu",
 }

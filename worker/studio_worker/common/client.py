@@ -69,13 +69,19 @@ class AppClient:
             raise JobError("app_refused", f"{what} answered {res.status_code}")
         return res.json()
 
-    def progress(self, percent: float, message: str, force: bool = False) -> bool:
-        """Sends progress at most once every `min_interval` seconds. False when skipped."""
+    def progress(self, percent: float, message: str, force: bool = False, detail: dict[str, Any] | None = None) -> bool:
+        """Sends progress at most once every `min_interval` seconds. False when skipped.
+
+        `detail` (small, no keys) is for job types whose screen shows more than a bar, e.g. one paragraph's state;
+        progress that carries detail is always sent.
+        """
         now = self.clock()
-        if not force and self._last_progress is not None and now - self._last_progress < self.min_interval:
+        if not force and detail is None and self._last_progress is not None and now - self._last_progress < self.min_interval:
             return False
         self._last_progress = now
-        body = {"job_id": self.job_id, "seq": self._next_seq(), "percent": max(0, min(100, round(percent))), "message": message[:200]}
+        body: dict[str, Any] = {"job_id": self.job_id, "seq": self._next_seq(), "percent": max(0, min(100, round(percent))), "message": message[:200]}
+        if detail is not None:
+            body["detail"] = detail
         try:
             res = self._post("progress", body)
         except httpx.HTTPError:
