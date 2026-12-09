@@ -359,6 +359,25 @@ export async function startAlign(projectId: string, actor: Actor): Promise<Ok<{ 
   return { ok: true, data: { jobId: r.jobId } };
 }
 
+/**
+ * The script changed after the voiceover (step 10 wiring): the voiceover must be checked and accepted again,
+ * built items made from the old timings are out of date, and the sentences are timed again against the new script.
+ */
+export async function onScriptChanged(projectId: string, actor: Actor): Promise<{ aligning: boolean; message?: string }> {
+  const vo = await getCurrentVoiceover(projectId);
+  if (!vo) return { aligning: false };
+  await patchVoiceover(vo.id, {
+    accepted_at: null,
+    accepted_by: null,
+    intake_report: { ...(vo.intake_report ?? {}), aligned: false, alignFailed: false, unmatchedRuns: [], rerecord: [] },
+    intake_status: vo.duration_seconds == null ? vo.intake_status : "checking",
+  });
+  await studioDb().from("projects").update({ voiceover_changed_at: new Date().toISOString() }).eq("id", projectId);
+  if (vo.duration_seconds == null) return { aligning: false };
+  const r = await startAlign(projectId, actor);
+  return r.ok ? { aligning: true } : { aligning: false, message: r.error };
+}
+
 /** align.run finished: keep the timing map, chapters, clean transcript and subtitles; fill row 4 of the check. */
 export async function onAlignComplete(job: JobRow, result: Record<string, unknown>): Promise<void> {
   const vo = await getVoiceover(String(job.input?.voiceover_id ?? ""));

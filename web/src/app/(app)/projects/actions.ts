@@ -14,7 +14,7 @@ import { VOICEOVER_TYPES, checkVoiceoverFile } from "@/lib/projects-core";
 import { createUploadUrl, registerFile } from "@/lib/storage";
 import { publicSupabaseEnv } from "@/lib/env";
 import { studioDb } from "@/lib/supabase/service";
-import { addVoiceover } from "@/lib/voiceovers";
+import { addVoiceover, onScriptChanged } from "@/lib/voiceovers";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -267,6 +267,8 @@ export async function saveScriptAction(
         }
       }
       if (reopened) await addActivity(projectId, null, "The script changed after the voiceover, so steps 1 to 3 are open again.");
+      // Phase 5: time the sentences again against the new script (needs the voiceover's words).
+      await onScriptChanged(projectId, actor).catch(() => null);
     }
     revalidatePath(`/projects/${projectId}`);
     return {
