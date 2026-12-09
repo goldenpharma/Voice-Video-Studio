@@ -48,6 +48,7 @@ export const FAILURE_TEXT: Record<string, FailureText> = {
   bad_answer: { what: "Claude did not answer.", try: "Try again in a few minutes, or write this part in Claude chat and paste it." },
   bad_model: { what: "Claude does not know the model name in Settings.", try: "Ask the owner to check the Claude model name in Settings → Budget." },
   refused: { what: "Claude declined to write this.", try: "Change the topic or the wording, or write this part in Claude chat and paste it." },
+  cap_reached: { what: "Trying again would go over your monthly limit, so it was stopped.", try: "The owner can raise the limit in Settings, then press Try again." },
   search_first: { what: "Search YouTube first.", try: "Run step 1 (Search YouTube) for this topic, then try again." },
 };
 

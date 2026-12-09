@@ -150,16 +150,56 @@ export async function sendJob(job: JobRow, cfgIn?: WorkerConfig | null): Promise
   return { ok: true };
 }
 
+/** Money a failed attempt really spent, from the usage the worker reports (Claude bills even when the answer is unusable). */
+export async function spentOnFailure(usage: Record<string, unknown> | null | undefined): Promise<{ amountInr: number; amountUsd: number | null; units: number | null; unitLabel: string | null } | null> {
+  if (!usage) return null;
+  const usd = Number(usage.cost_usd);
+  const inrRaw = Number(usage.cost_inr);
+  const hasUsd = Number.isFinite(usd) && usd > 0;
+  const hasInr = Number.isFinite(inrRaw) && inrRaw > 0;
+  if (!hasUsd && !hasInr) return null;
+  const inr = hasInr ? inrRaw : usd * (await getSettings()).usd_inr_rate;
+  const units = Number(usage.units);
+  return {
+    amountInr: Math.round(inr * 100) / 100,
+    amountUsd: hasUsd ? usd : null,
+    units: Number.isFinite(units) && units >= 0 ? units : null,
+    unitLabel: typeof usage.unit_label === "string" ? usage.unit_label.slice(0, 40) : null,
+  };
+}
+
 /**
  * Handles a failed attempt. Retries once automatically when the error can be retried and this was the
  * first attempt; otherwise the job ends Failed with what failed and what to try (conventions C7). Never loops.
+ * Money (rule 4): what the failed attempt really spent (worker `usage`) is settled on the meter, never released.
+ * Before the automatic retry, the spend is reserved again; a retry that would cross the cap is refused.
  */
-export async function handleFailure(job: JobRow, code: string, extra: { computeSeconds?: number; seq?: number } = {}): Promise<"retried" | "failed"> {
+export async function handleFailure(
+  jobIn: JobRow,
+  code: string,
+  extra: { computeSeconds?: number; seq?: number; usage?: Record<string, unknown> | null } = {},
+): Promise<"retried" | "failed"> {
+  let job = jobIn;
   const text = failureText(job.type, code);
   const now = new Date().toISOString();
   if (extra.computeSeconds) await recordModalUsage(job, extra.computeSeconds);
+  const spent = job.ledger_id ? await spentOnFailure(extra.usage) : null;
 
   if (isRetryable(code) && job.attempt < 2) {
+    let ledgerId = job.ledger_id;
+    if (spent && job.ledger_id) {
+      await settleSpend(job.ledger_id, { ...spent, jobId: job.id, note: "Spent before the attempt failed." }).catch(() => false);
+      ledgerId = null;
+      const spec = (job.input ?? {})._spend as SpendSpec | undefined;
+      if (spec) {
+        const r = await reserveSpend({ ...spec, projectId: job.project_id ?? null, userId: job.created_by ?? null });
+        if (!r.ok) {
+          await patchJob(job.id, { ledger_id: null });
+          return handleFailure({ ...job, ledger_id: null, attempt: 2 }, r.reason === "cap_reached" ? "cap_reached" : code, { seq: extra.seq });
+        }
+        ledgerId = r.id;
+      }
+    }
     await patchJob(job.id, {
       attempt: 2,
       status: "queued",
@@ -169,9 +209,10 @@ export async function handleFailure(job: JobRow, code: string, extra: { computeS
       last_seq: 0,
       last_heard_at: now,
       started_at: null,
+      ledger_id: ledgerId,
     });
     await stepAfter(job, "failed", { what: text.what, tryText: text.try, allowAutoRetry: true });
-    const retried: JobRow = { ...job, attempt: 2, status: "queued", last_seq: 0, started_at: null };
+    const retried: JobRow = { ...job, attempt: 2, status: "queued", last_seq: 0, started_at: null, ledger_id: ledgerId };
     const sent = await sendJob(retried);
     if (sent.ok) return "retried";
     return handleFailure(retried, sent.code);
@@ -186,7 +227,11 @@ export async function handleFailure(job: JobRow, code: string, extra: { computeS
     finished_at: now,
     ...(extra.seq ? { last_seq: Math.max(job.last_seq, extra.seq) } : {}),
   });
-  if (job.ledger_id) await releaseSpend(job.ledger_id).catch(() => false);
+  if (job.ledger_id) {
+    if (spent) await settleSpend(job.ledger_id, { ...spent, jobId: job.id, note: "Spent before the job failed." }).catch(() => false);
+    else await releaseSpend(job.ledger_id).catch(() => false);
+  }
+  job = { ...job, status: "failed" };
   await stepAfter(job, "failed", { what: text.what, tryText: text.try });
   return "failed";
 }

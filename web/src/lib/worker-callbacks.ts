@@ -166,7 +166,7 @@ export async function handleComplete(raw: string, headers: Headers): Promise<Rep
   const computeSeconds = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
 
   if (d.status === "failed") {
-    const outcome = await handleFailure(job, d.error_code || "job_error", { computeSeconds, seq: d.seq });
+    const outcome = await handleFailure(job, d.error_code || "job_error", { computeSeconds, seq: d.seq, usage: d.usage ?? null });
     return reply(200, { ok: true, outcome });
   }
 
@@ -174,7 +174,7 @@ export async function handleComplete(raw: string, headers: Headers): Promise<Rep
   const folder = def ? jobFolder(job, def) : null;
   const bad = d.files.some((f) => !def || !folder || !isStudioPath(f.path) || !pathInFolder(f.path, folder) || !Object.prototype.hasOwnProperty.call(def.uploads, f.kind));
   if (!def || bad) {
-    const outcome = await handleFailure(job, "bad_result", { computeSeconds, seq: d.seq });
+    const outcome = await handleFailure(job, "bad_result", { computeSeconds, seq: d.seq, usage: d.usage ?? null });
     return reply(200, { ok: true, outcome });
   }
 

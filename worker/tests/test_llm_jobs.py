@@ -316,3 +316,29 @@ def test_each_fact_check_batch_is_capped_even_when_the_app_sends_the_whole_runs_
     assert len(calls) == 3
     assert all(c["max_tokens"] == llm_jobs.FACT_BATCH_MAX_TOKENS == 3000 for c in calls)
 
+
+def test_a_claude_job_that_fails_part_way_still_reports_what_it_spent():
+    rec = Recorded((200, "not-json.json"))
+    llm_jobs.SENDER = rec.sender()
+    ctx = Ctx()
+    with pytest.raises(JobError):
+        llm_jobs.titles(ctx, {**BASE, "searched": True, "results": RESULTS, "topic": "t"})
+    assert ctx.usage["tokens_in"] > 0 and ctx.usage["cost_usd"] > 0 and ctx.usage["cost_inr"] > 0
+
+
+def test_a_failed_job_sends_its_claude_cost_to_the_app(monkeypatch):
+    app = FakeApp(SECRET)
+    http = httpx.Client(transport=httpx.MockTransport(app.handler))
+    rec = Recorded((200, "not-json.json"))
+    llm_jobs.SENDER = rec.sender()
+    req = {
+        "job_id": JOB,
+        "type": "llm.titles",
+        "compute": "cpu",
+        "input": {**BASE, "searched": True, "results": RESULTS, "topic": "t"},
+        "sealed_keys": seal(derive_keys(SECRET).seal, JOB, {"anthropic_api_key": FAKE_KEY}),
+        "callback_base": "http://app.test/api/worker",
+    }
+    body = run_job(req, SECRET, http=http, min_interval=0)
+    assert body is not None and body["status"] == "failed" and body["error_code"] == "bad_answer"
+    assert body["usage"]["cost_usd"] > 0 and body["usage"]["compute_seconds"] >= 0

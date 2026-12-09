@@ -142,6 +142,9 @@ class ClaudeClient:
     prices: Prices
     sender: Sender
     usage: Usage = field(default_factory=Usage)
+    # The job context: its `usage` is kept current after every call, so a job that fails part-way still
+    # reports what was really spent and the app settles it (rule 4) instead of giving the reservation back.
+    ctx: Any = None
 
     @classmethod
     def for_job(cls, ctx: Any, data: dict[str, Any], *, sender: Sender | None = None) -> "ClaudeClient":
@@ -156,11 +159,16 @@ class ClaudeClient:
                 sender = mock_sender()
             else:
                 sender = sdk_sender(ctx.key("anthropic_api_key"))
-        return cls(model=model, prices=prices, sender=sender)
+        return cls(model=model, prices=prices, sender=sender, ctx=ctx)
 
     def _send(self, req: dict[str, Any]) -> dict[str, Any]:
         res = self.sender(req)
         self.usage.add(res.get("usage"))
+        if self.ctx is not None:
+            try:
+                self.ctx.usage = self.report()
+            except AttributeError:
+                pass
         if res.get("stop_reason") == "refusal":
             raise JobError("refused", "Claude declined this request")
         return res

@@ -91,6 +91,43 @@ describe("retry once, then stop (conventions C7)", () => {
     expect(db.rows("cost_ledger").find((r) => r.id === ledgerId)!.status).toBe("released");
   });
 
+  it("settles what a failed Claude attempt really spent, and reserves again before the one retry", async () => {
+    await jobs.startJob({ type: "system.ping", spend: { meter: "claude", provider: "anthropic", action: "llm.fact_check", amountInr: 40, amountUsd: 0.42 }, actor: null });
+    const first = String(theJob().ledger_id);
+    db.rows("cost_ledger").push({ id: first, status: "reserved", amount_inr: 40 });
+    await complete({ seq: 1, status: "failed", error_code: "provider_5xx", usage: { compute_seconds: 2, cost_usd: 0.1, cost_inr: 9.5, units: 3000, unit_label: "tokens" } });
+    expect(db.rows("cost_ledger").find((r) => r.id === first)).toMatchObject({ status: "final", amount_inr: 9.5, amount_usd: 0.1, units: 3000 });
+    const second = String(theJob().ledger_id);
+    expect(second).not.toBe(first);
+    expect(theJob()).toMatchObject({ attempt: 2, status: "running" });
+    db.rows("cost_ledger").push({ id: second, status: "reserved", amount_inr: 40 });
+    // The retry also fails after spending: settled, not released.
+    await complete({ seq: 1, status: "failed", error_code: "provider_5xx", usage: { cost_usd: 0.05 } });
+    expect(db.rows("cost_ledger").find((r) => r.id === second)).toMatchObject({ status: "final", amount_inr: 4.75, amount_usd: 0.05 });
+    expect(theJob()).toMatchObject({ status: "failed" });
+  });
+
+  it("refuses the automatic retry with the cap message when reserving again would cross the cap", async () => {
+    await jobs.startJob({ type: "system.ping", spend: { meter: "claude", provider: "anthropic", action: "llm.angles", amountInr: 40 }, actor: null });
+    const first = String(theJob().ledger_id);
+    db.rows("cost_ledger").push({ id: first, status: "reserved", amount_inr: 40 });
+    db.rpcHandlers.reserve_spend = () => {
+      throw new Error("cap_reached");
+    };
+    await complete({ seq: 1, status: "failed", error_code: "provider_5xx", usage: { cost_usd: 0.2 } });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(db.rows("cost_ledger").find((r) => r.id === first)).toMatchObject({ status: "final", amount_inr: 19 });
+    expect(theJob()).toMatchObject({ status: "failed", error_code: "cap_reached", ledger_id: null, error_what: "Trying again would go over your monthly limit, so it was stopped." });
+  });
+
+  it("a failure with no money spent still gives the reservation back", async () => {
+    await jobs.startJob({ type: "system.ping", spend: { meter: "claude", provider: "anthropic", action: "llm.titles", amountInr: 5 }, actor: null });
+    const first = String(theJob().ledger_id);
+    db.rows("cost_ledger").push({ id: first, status: "reserved", amount_inr: 5 });
+    await complete({ seq: 1, status: "failed", error_code: "bad_answer", usage: { cost_usd: 0 } });
+    expect(db.rows("cost_ledger").find((r) => r.id === first)!.status).toBe("released");
+  });
+
   it("settles reserved money when the job is done", async () => {
     await jobs.startJob({ type: "system.ping", spend: { meter: "paid", provider: "elevenlabs", action: "voice", amountInr: 12 }, actor: null });
     const ledgerId = String(theJob().ledger_id);
