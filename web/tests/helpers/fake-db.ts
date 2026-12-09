@@ -172,6 +172,7 @@ export class FakeDb {
   storage = {
     uploads: [] as string[],
     objects: new Set<string>(),
+    removed: [] as string[],
   };
 
   rows(table: string): Row[] {
@@ -203,6 +204,11 @@ export class FakeDb {
         error: null,
       }),
       createSignedUrl: async (path: string) => ({ data: { signedUrl: `https://signed/${path}` }, error: null }),
+      remove: async (paths: string[]) => {
+        for (const p of paths) this.storage.objects.delete(p);
+        this.storage.removed.push(...paths);
+        return { data: paths.map((name) => ({ name })), error: null };
+      },
     };
   }
 }

@@ -15,13 +15,15 @@ import { ProjectTopBar } from "./ProjectTopBar";
 import { TaskList } from "./TaskList";
 import { ScriptTab } from "./ScriptTab";
 import { FilesCard } from "./FilesCard";
+import { VoiceStudio } from "@/components/voice/VoiceStudio";
+import { loadVoiceStudio } from "@/lib/voice-studio-data";
 
 export const dynamic = "force-dynamic";
 
 const TABS = [
   { id: "overview", label: "Overview", phase: null },
   { id: "script", label: "Script", phase: null },
-  { id: "voice", label: "Voice", phase: 4 },
+  { id: "voice", label: "Voice", phase: null },
   { id: "scenes", label: "Scenes", phase: 7 },
   { id: "photos", label: "Photos", phase: 8 },
   { id: "build", label: "Build", phase: 9 },
@@ -113,6 +115,24 @@ function TabComingLater({ label, phase }: { label: string; phase: number }) {
   );
 }
 
+/** The project's Voice tab: Voice Studio tied to this video's script and channel (Phase 4). */
+async function VoiceTab({ member, project, archived }: { member: Awaited<ReturnType<typeof requireMember>>; project: Project; archived: boolean }) {
+  if (archived) {
+    return (
+      <Card>
+        <p className="text-sm">This video is archived. Restore it to make a voiceover.</p>
+      </Card>
+    );
+  }
+  let props;
+  try {
+    props = await loadVoiceStudio(member, { project });
+  } catch {
+    return <RetryError reason="Could not load Voice Studio." fix="Reload the page." />;
+  }
+  return <VoiceStudio {...props} />;
+}
+
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   const member = await requireMember();
   const { id } = await params;
@@ -176,6 +196,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           minSeconds={channel?.min_length_seconds ?? 0}
           archived={archived}
         />
+      ) : tab === "voice" ? (
+        <VoiceTab member={member} project={project} archived={archived} />
       ) : (
         <TabComingLater label={tabInfo.label} phase={tabInfo.phase ?? 0} />
       )}

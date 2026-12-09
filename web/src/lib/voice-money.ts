@@ -75,3 +75,24 @@ export async function voiceMoney(provider: VoiceProvider, chars: number, action:
     spend: { meter: "paid", provider, action, amountInr: plan.reserveInr },
   };
 }
+
+/** What the Voice Studio screen needs to show cost tags and budget lines before anything runs. */
+export type VoiceMoneyInfo = {
+  prices: VoicePrices;
+  googleFreeLeft: number;
+  confirmOverInr: number;
+  line: { tone: "red" | "amber"; text: string } | null;
+  paidBlocked: boolean;
+};
+
+export async function voiceMoneyInfo(): Promise<VoiceMoneyInfo> {
+  const [prices, settings, status] = await Promise.all([loadVoicePrices(), getSettings(), budgetStatus("paid")]);
+  const googleFreeLeft = await googleFreeCharsLeft(prices);
+  return {
+    prices,
+    googleFreeLeft,
+    confirmOverInr: settings.confirm_cost_over_inr,
+    line: budgetLine(status.level, status.percent, status.capInr),
+    paidBlocked: status.level === "stopped",
+  };
+}
