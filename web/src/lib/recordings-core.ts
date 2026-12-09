@@ -117,3 +117,45 @@ export function snapBox(b: CropBox, width: number, height: number): CropBox {
   const cy = Math.min(Math.max((n.y0 + n.y1) / 2, h / 2), height - h / 2);
   return normaliseBox({ x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 });
 }
+
+/** Kinds that show a side's recording (cards look); their footage comes from the sides, not from scene slots. */
+export const SIDE_FOOTAGE_KINDS = ["clip", "split", "score", "hook", "chat"] as const;
+
+/** (side, section) pairs a cards scene shows footage from ('' when no section is picked). Same as the worker's qc_looks. */
+export function footageRefs(kind: string, spec: Record<string, unknown>): { side: SideSlot; section: string }[] {
+  const s = spec ?? {};
+  const slot = (v: unknown, d: SideSlot): SideSlot => (isSlot(String(v ?? "").toUpperCase()) ? (String(v).toUpperCase() as SideSlot) : d);
+  if (kind === "clip") return [{ side: slot(s.side, "A"), section: String(s.section ?? "") }];
+  if (kind === "score" && s.section) return [{ side: slot(s.side, "A"), section: String(s.section) }];
+  if (kind === "recording" && s.side) return [{ side: slot(s.side, "A"), section: String(s.section ?? "") }];
+  if (kind === "split" || kind === "hook") {
+    return (["a", "b"] as const).map((k) => {
+      const g = (s[k] && typeof s[k] === "object" ? s[k] : {}) as Record<string, unknown>;
+      return { side: slot(g.side, k === "a" ? "A" : "B"), section: String(g.section ?? "") };
+    });
+  }
+  if (kind === "chat" && Array.isArray(s.msgs)) {
+    return (s.msgs as Record<string, unknown>[]).filter((m) => m && m.kind === "images").map((m) => ({ side: slot(m.side, "A"), section: String(m.section ?? "") }));
+  }
+  return [];
+}
+
+export type SideForCheck = { slot: SideSlot; name: string; hasRecording: boolean; gone: boolean; sections: string[] };
+
+/** Footage problems of a cards plan, in plain words with the scene number (the full video cannot be built with any). */
+export function footageProblems(scenes: { idx: number; kind: string; spec: Record<string, unknown> }[], sides: SideForCheck[]): string[] {
+  const out: string[] = [];
+  for (const sc of scenes) {
+    for (const r of footageRefs(sc.kind, sc.spec)) {
+      const side = sides.find((x) => x.slot === r.side);
+      const name = side?.name ?? `side ${r.side}`;
+      if (!side || !side.hasRecording) out.push(`Scene ${sc.idx} shows ${name}, which has no recording yet. Upload it on the Photos tab → Recordings.`);
+      else if (side.gone) out.push(`Scene ${sc.idx} shows ${name}, whose recording was deleted after 24 hours. Upload it again on the Photos tab → Recordings.`);
+      else if (!r.section) out.push(`Scene ${sc.idx}: pick a section of ${name}.`);
+      else if (!side.sections.includes(r.section)) out.push(`Scene ${sc.idx}: section “${r.section}” is not marked on ${name}.`);
+      else continue;
+      break;
+    }
+  }
+  return out;
+}

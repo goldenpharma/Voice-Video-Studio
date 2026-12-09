@@ -63,8 +63,8 @@ export function isStill(kind: string): boolean {
 /** Every piece of text that will appear on screen in a scene (for content and spelling checks). */
 export function onScreenTexts(spec: Record<string, unknown>): string[] {
   const out: string[] = [];
-  const keys = new Set(["text", "caption", "amount", "label", "labels", "date", "title", "big", "sub", "chip", "items", "quote", "captions", "badges", "top", "head", "source_line", "source", "notes", "a", "b", "msgs", "points", "rows", "score", "user", "left", "right", "regions", "places", "move_from", "move_to"]);
-  const skip = new Set(["photo_query", "prompt", "src", "style", "layout", "mode", "move", "name", "type", "anim", "emphasis", "role", "hi", "who", "crop", "marks", "widgets", "sfx", "a_query", "b_query"]);
+  const keys = new Set(["text", "caption", "amount", "label", "labels", "date", "title", "big", "sub", "chip", "items", "quote", "captions", "badges", "top", "head", "source_line", "source", "notes", "a", "b", "msgs", "points", "rows", "score", "user", "left", "right", "regions", "places", "move_from", "move_to", "arrows", "widgets", "small", "status", "quote_by", "note", "stops"]);
+  const skip = new Set(["photo_query", "prompt", "src", "style", "layout", "mode", "move", "name", "type", "anim", "emphasis", "role", "hi", "who", "crop", "marks", "sfx", "side", "section", "kind", "view_from", "view_to", "colour", "a_query", "b_query"]);
   const walk = (v: unknown, key: string | null) => {
     if (key && skip.has(key)) return;
     if (typeof v === "string") {

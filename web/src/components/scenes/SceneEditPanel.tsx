@@ -1,7 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Button, Dialog, inputClass } from "@/components/ui";
+import { Eye } from "lucide-react";
+import { Button, Dialog, NotConnected, inputClass, useToast } from "@/components/ui";
+import { JobProgress } from "@/components/jobs/JobProgress";
+import { KindForm } from "@/components/scenes/KindForm";
+import { formProblems, hasForm, titleWarning, wordsInScene, type SideOption, type WordTime } from "@/lib/scenes/forms";
+import { previewSceneAction, previewStillsAction } from "@/app/(app)/projects/[id]/scenes-actions";
 import { ContentCheckLine } from "@/components/content/ContentCheckLine";
 import { checkContent, type ContentCheck } from "@/lib/content-check";
 import { KIND_LABELS, SFX_LABELS, SFX_NAMES, AI_KINDS, type Look } from "@/lib/scenes/schema";
@@ -32,6 +37,12 @@ type Props = {
   readOnly: boolean;
   onSave: (patch: { kind: string; description: string; spec: Record<string, unknown> }) => void;
   onSwitchToPhoto: () => void;
+  /** Phase 10: forms per kind (cards, maps) and "Preview this scene". */
+  projectId?: string;
+  sides?: SideOption[];
+  wordTimes?: WordTime[];
+  workerOn?: boolean;
+  isOwner?: boolean;
 };
 
 function textLines(spec: Record<string, unknown>): string {
@@ -48,7 +59,7 @@ function merge(checks: ContentCheck[]): ContentCheck {
  * description, on-screen text with a live spell check against the script and brand spellings, photo search words,
  * AI prompt (rule 2 product check), sound effect and source line. Everything else is in "More details".
  */
-export function SceneEditPanel({ open, onClose, scene, look, kinds, script, brandTerms, products, saving, readOnly, onSave, onSwitchToPhoto }: Props) {
+export function SceneEditPanel({ open, onClose, scene, look, kinds, script, brandTerms, products, saving, readOnly, onSave, onSwitchToPhoto, projectId, sides = [], wordTimes = [], workerOn = false, isOwner = false }: Props) {
   const [kind, setKind] = useState(scene.kind);
   const [description, setDescription] = useState(scene.description);
   const [spec, setSpec] = useState<Record<string, unknown>>(scene.spec);
@@ -70,7 +81,15 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
   const spelling = useMemo(() => spellingProblems(texts, script, brandTerms), [texts, script, brandTerms]);
   const textCheck = merge([checkContent(description), ...texts.map((t) => checkContent(t)), checkContent(String(spec.photo_query ?? ""))]);
   const promptCheck = checkContent(prompt, { ai: isAi, products });
-  const blocked = Boolean(textCheck.message || promptCheck.message);
+  const form = hasForm(look, kind);
+  const problems = form ? formProblems(kind, spec) : [];
+  const warning = titleWarning(look, kind, scene.t1 - scene.t0);
+  const sceneWords = useMemo(() => wordsInScene(wordTimes, scene.t0, scene.t1), [wordTimes, scene.t0, scene.t1]);
+  const blocked = Boolean(textCheck.message || promptCheck.message || problems.length);
+  const replaceSpec = (next: Record<string, unknown>) => {
+    setSpec(next);
+    setRaw(JSON.stringify(next, null, 2));
+  };
 
   return (
     <Dialog
@@ -119,6 +138,14 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
         <input className={inputClass} value={description} maxLength={500} disabled={readOnly} onChange={(e) => setDescription(e.target.value)} />
       </label>
 
+      {form ? (
+        <>
+          <KindForm kind={kind} spec={spec} sides={sides} sceneWords={sceneWords} readOnly={readOnly} onChange={replaceSpec} />
+          {spelling.length ? <p className="text-sm text-amber-700 dark:text-amber-400">Check the spelling: {spelling.slice(0, 8).join(", ")}</p> : null}
+          <ContentCheckLine check={textCheck} />
+        </>
+      ) : (
+        <>
       <label className="block text-sm">
         <span className="mb-1 block font-medium">On-screen text (one line each)</span>
         <textarea
@@ -161,6 +188,18 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
           <ContentCheckLine check={promptCheck} onSwitchToPhoto={readOnly ? undefined : onSwitchToPhoto} />
         </div>
       )}
+
+        </>
+      )}
+      {warning ? <p className="text-sm text-amber-700 dark:text-amber-400">{warning}</p> : null}
+      {problems.length ? (
+        <ul className="space-y-1 text-sm text-accent" data-testid="form-problems">
+          {problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      ) : null}
+      {projectId && look !== "painted" ? <ScenePreview projectId={projectId} sceneId={scene.id} kind={kind} spec={spec} workerOn={workerOn} isOwner={isOwner} disabled={problems.length > 0} /> : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm">
@@ -209,5 +248,61 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
         {rawError ? <p className="mt-1 text-sm text-accent">{rawError}</p> : null}
       </details>
     </Dialog>
+  );
+}
+
+/** "Preview this scene": three stills (start, middle, end) drawn by the worker from the details in the panel. */
+function ScenePreview({ projectId, sceneId, kind, spec, workerOn, isOwner, disabled }: { projectId: string; sceneId: string; kind: string; spec: Record<string, unknown>; workerOn: boolean; isOwner: boolean; disabled: boolean }) {
+  const toast = useToast();
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [stills, setStills] = useState<{ at: string; url: string }[]>([]);
+  if (!workerOn) return <NotConnected isOwner={isOwner} what="Worker" />;
+  return (
+    <div className="space-y-2" data-testid="scene-preview">
+      <Button
+        variant="secondary"
+        loading={busy}
+        disabled={disabled || Boolean(jobId)}
+        onClick={async () => {
+          setBusy(true);
+          setStills([]);
+          try {
+            const r = await previewSceneAction(projectId, sceneId, { kind, spec });
+            if (!r.ok || !r.data) toast(r.ok ? "Could not start the preview." : r.error, "error");
+            else setJobId(r.data.jobId);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Eye className="h-4 w-4" aria-hidden /> Preview this scene
+      </Button>
+      <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">Free · about 10 seconds</span>
+      {jobId ? (
+        <JobProgress
+          key={jobId}
+          jobId={jobId}
+          onFinished={async (job) => {
+            setJobId(null);
+            if (job.status !== "done") return;
+            const r = await previewStillsAction(projectId, job.id);
+            if (r.ok && r.data) setStills(r.data);
+            else toast(r.ok ? "The preview is not ready." : r.error, "error");
+          }}
+        />
+      ) : null}
+      {stills.length ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {stills.map((st) => (
+            <figure key={st.at} className="space-y-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={st.url} alt={`Scene preview — ${st.at}`} className="aspect-video w-full rounded-lg border border-zinc-200 object-cover dark:border-zinc-800" />
+              <figcaption className="text-center text-xs capitalize text-zinc-500">{st.at}</figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

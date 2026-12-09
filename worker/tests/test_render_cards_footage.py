@@ -98,7 +98,7 @@ def test_missing_recording_is_refused_in_the_full_film_and_a_quiet_panel_in_the_
 def test_footage_kinds_match_their_snapshot(rec):
     eng = engines.make(cf.project(rec))
     specs = [
-        ("clip", {"side": "A", "section": "Step 3 — gears", "title": "The escapement: one tooth per swing", "notes": [{"text": "one tooth per swing", "x": 0.6, "y": 0.5}], "finished": True, "caption": "Each pallet drops into a gap"}),
+        ("clip", {"side": "A", "section": "Step 3 — gears", "title": "The escapement: one tooth per swing", "arrows": [{"text": "one tooth per swing", "x": 0.6, "y": 0.5}], "finished": True, "caption": "Each pallet drops into a gap"}),
         ("clip", {"side": "A", "section": "Step 3 — gears", "crop": "anchor close-up"}),
         ("split", {"a": {"side": "A", "section": "Step 1"}, "b": {"side": "B", "section": "Finished"}, "hi": "b", "badges": ["7/10", "7/10"], "top": "Same story, same score"}),
         ("chat", {"style": "light", "head": "Claude app · Opus · High", "user": "Make a 30-second animated explainer of a clock.", "msgs": [{"kind": "tool", "text": "Checking which tools are available"}, {"kind": "highlight", "text": "I'll draw the animation in code and render it with ffmpeg."}, {"kind": "images", "side": "A", "section": "Step 1"}], "widgets": [{"label": "my clock", "big": "0:00", "small": "pressed Enter"}]}),

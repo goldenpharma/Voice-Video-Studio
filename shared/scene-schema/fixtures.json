@@ -242,393 +242,6 @@
       "why": "kind from another look"
     },
     {
-      "look": "cards",
-      "kind": "clip",
-      "spec": {
-        "src": "run-a",
-        "t0": 12,
-        "t1": 18.5,
-        "speed": 2,
-        "label": "Run A",
-        "notes": [
-          "first try"
-        ]
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "clip",
-      "spec": {
-        "speed": 20
-      },
-      "valid": false,
-      "why": "speed too high"
-    },
-    {
-      "look": "cards",
-      "kind": "split",
-      "spec": {
-        "a": {
-          "src": "run-a",
-          "t0": 0,
-          "t1": 5
-        },
-        "b": {
-          "src": "run-b",
-          "t0": 0,
-          "t1": 5
-        },
-        "hi": "a"
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "split",
-      "spec": {
-        "a": {
-          "src": "run-a"
-        }
-      },
-      "valid": false,
-      "why": "no b side"
-    },
-    {
-      "look": "cards",
-      "kind": "chat",
-      "spec": {
-        "mode": "app",
-        "msgs": [
-          {
-            "who": "user",
-            "text": "Make a logo"
-          },
-          {
-            "who": "ai",
-            "text": "Here it is"
-          }
-        ]
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "chat",
-      "spec": {
-        "mode": "app",
-        "msgs": []
-      },
-      "valid": false,
-      "why": "no messages"
-    },
-    {
-      "look": "cards",
-      "kind": "list",
-      "spec": {
-        "title": "The rules",
-        "items": [
-          "Same prompt",
-          "One try"
-        ],
-        "marks": [
-          "check",
-          "check"
-        ]
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "list",
-      "spec": {
-        "title": "The rules"
-      },
-      "valid": false,
-      "why": "no items"
-    },
-    {
-      "look": "cards",
-      "kind": "timers",
-      "spec": {
-        "left": [
-          "0:42"
-        ],
-        "right": [
-          "1:10"
-        ]
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "timers",
-      "spec": {
-        "left": "0:42"
-      },
-      "valid": false,
-      "why": "not a list"
-    },
-    {
-      "look": "cards",
-      "kind": "bars",
-      "spec": {
-        "rows": [
-          {
-            "label": "Speed",
-            "a": 3,
-            "b": 5
-          }
-        ]
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "bars",
-      "spec": {
-        "rows": [
-          {
-            "a": 3
-          }
-        ]
-      },
-      "valid": false,
-      "why": "row without label"
-    },
-    {
-      "look": "cards",
-      "kind": "meter",
-      "spec": {
-        "pct": 72,
-        "label": "Accuracy"
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "meter",
-      "spec": {
-        "pct": 140
-      },
-      "valid": false,
-      "why": "over 100"
-    },
-    {
-      "look": "cards",
-      "kind": "counter",
-      "spec": {
-        "n": 12,
-        "label": "Prompts"
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "counter",
-      "spec": {
-        "label": "Prompts"
-      },
-      "valid": false,
-      "why": "no number"
-    },
-    {
-      "look": "cards",
-      "kind": "score",
-      "spec": {
-        "score": "8/10",
-        "rows": [
-          "Clean code"
-        ]
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "score",
-      "spec": {
-        "rows": []
-      },
-      "valid": false,
-      "why": "no score"
-    },
-    {
-      "look": "cards",
-      "kind": "title",
-      "spec": {
-        "big": "Round 2",
-        "sub": "Claude Code"
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "title",
-      "spec": {
-        "sub": "x"
-      },
-      "valid": false,
-      "why": "no big text"
-    },
-    {
-      "look": "cards",
-      "kind": "prompt",
-      "spec": {
-        "text": "Build a to-do app"
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "prompt",
-      "spec": {
-        "text": ""
-      },
-      "valid": false,
-      "why": "empty prompt"
-    },
-    {
-      "look": "cards",
-      "kind": "hook",
-      "spec": {
-        "a": "App",
-        "b": "Code",
-        "captions": [
-          "Same prompt"
-        ]
-      },
-      "valid": true
-    },
-    {
-      "look": "cards",
-      "kind": "hook",
-      "spec": {
-        "a": 5
-      },
-      "valid": false,
-      "why": "a is not text"
-    },
-    {
-      "look": "maps",
-      "kind": "map_region",
-      "spec": {
-        "regions": [
-          "Roman Empire"
-        ],
-        "move_from": "Italy",
-        "move_to": "Egypt"
-      },
-      "valid": true
-    },
-    {
-      "look": "maps",
-      "kind": "map_region",
-      "spec": {
-        "regions": []
-      },
-      "valid": false,
-      "why": "no regions"
-    },
-    {
-      "look": "maps",
-      "kind": "map_route",
-      "spec": {
-        "places": [
-          "Rome",
-          "Carthage"
-        ]
-      },
-      "valid": true
-    },
-    {
-      "look": "maps",
-      "kind": "map_route",
-      "spec": {
-        "places": [
-          "Rome"
-        ]
-      },
-      "valid": false,
-      "why": "one place"
-    },
-    {
-      "look": "maps",
-      "kind": "photo_full",
-      "spec": {
-        "photo_query": "Colosseum ruins at dusk"
-      },
-      "valid": true
-    },
-    {
-      "look": "maps",
-      "kind": "photo_pair",
-      "spec": {
-        "a_query": "old road",
-        "b_query": "new highway"
-      },
-      "valid": true
-    },
-    {
-      "look": "maps",
-      "kind": "photo_pair",
-      "spec": {
-        "a_query": "old road"
-      },
-      "valid": false,
-      "why": "one photo"
-    },
-    {
-      "look": "maps",
-      "kind": "date_card",
-      "spec": {
-        "date": "117 AD",
-        "label": "The empire at its largest"
-      },
-      "valid": true
-    },
-    {
-      "look": "maps",
-      "kind": "date_card",
-      "spec": {
-        "label": "x"
-      },
-      "valid": false,
-      "why": "no date"
-    },
-    {
-      "look": "maps",
-      "kind": "quote_card",
-      "spec": {
-        "quote": "I came, I saw",
-        "source": "Plutarch"
-      },
-      "valid": true
-    },
-    {
-      "look": "maps",
-      "kind": "quote_card",
-      "spec": {
-        "quote": "I came, I saw"
-      },
-      "valid": false,
-      "why": "no source"
-    },
-    {
-      "look": "maps",
-      "kind": "title_card",
-      "spec": {
-        "big": "Chapter 2"
-      },
-      "valid": true
-    },
-    {
-      "look": "maps",
-      "kind": "title_card",
-      "spec": {},
-      "valid": false,
-      "why": "no big text"
-    },
-    {
       "look": "painted",
       "kind": "photo_full",
       "spec": {
@@ -692,6 +305,552 @@
       },
       "valid": false,
       "why": "too long"
+    },
+    {
+      "look": "cards",
+      "kind": "clip",
+      "spec": {
+        "side": "A",
+        "section": "Step 3",
+        "speed": 2,
+        "crop": "anchor close-up",
+        "arrows": [
+          {
+            "text": "gears turn here",
+            "x": 0.4,
+            "y": 0.5
+          }
+        ],
+        "title": "Run A",
+        "finished": true
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "clip",
+      "spec": {
+        "side": "A",
+        "section": "Step 3",
+        "speed": 20
+      },
+      "valid": false,
+      "why": "speed too high"
+    },
+    {
+      "look": "cards",
+      "kind": "clip",
+      "spec": {
+        "side": "D",
+        "section": "x"
+      },
+      "valid": false,
+      "why": "no side D"
+    },
+    {
+      "look": "cards",
+      "kind": "split",
+      "spec": {
+        "a": {
+          "side": "A",
+          "section": "Step 1"
+        },
+        "b": {
+          "side": "B",
+          "section": "Step 1"
+        },
+        "hi": "a",
+        "badges": [
+          "7/10",
+          "9/10"
+        ],
+        "top": "Same prompt"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "split",
+      "spec": {
+        "a": {
+          "side": "A",
+          "section": "Step 1"
+        }
+      },
+      "valid": false,
+      "why": "no b side"
+    },
+    {
+      "look": "cards",
+      "kind": "chat",
+      "spec": {
+        "style": "light",
+        "user": "Make a logo",
+        "msgs": [
+          {
+            "kind": "normal",
+            "text": "Here it is"
+          },
+          {
+            "kind": "tool",
+            "text": "Reading files"
+          },
+          {
+            "kind": "images",
+            "side": "A",
+            "section": "Step 1"
+          }
+        ],
+        "widgets": [
+          {
+            "label": "Timer",
+            "big": "9:41"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "chat",
+      "spec": {
+        "style": "light",
+        "msgs": []
+      },
+      "valid": false,
+      "why": "no messages"
+    },
+    {
+      "look": "cards",
+      "kind": "list",
+      "spec": {
+        "title": "The rules",
+        "items": [
+          "Same prompt",
+          "One try"
+        ],
+        "marks": [
+          "check",
+          "check"
+        ],
+        "quote": "No retries.",
+        "quote_by": "the test"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "list",
+      "spec": {
+        "title": "The rules"
+      },
+      "valid": false,
+      "why": "no items"
+    },
+    {
+      "look": "cards",
+      "kind": "timers",
+      "spec": {
+        "label": "One minute later",
+        "rows": [
+          {
+            "side": "A",
+            "time": "9:41",
+            "status": "done"
+          },
+          {
+            "side": "B",
+            "time": "15:00+",
+            "status": "still working"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "timers",
+      "spec": {
+        "rows": "0:42"
+      },
+      "valid": false,
+      "why": "not a list"
+    },
+    {
+      "look": "cards",
+      "kind": "bars",
+      "spec": {
+        "title": "Speed",
+        "rows": [
+          {
+            "label": "App",
+            "value": 3,
+            "colour": "blue"
+          },
+          {
+            "label": "Code",
+            "value": 5,
+            "colour": "orange",
+            "text": "5 min"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "bars",
+      "spec": {
+        "rows": [
+          {
+            "value": 3
+          }
+        ]
+      },
+      "valid": false,
+      "why": "row without label"
+    },
+    {
+      "look": "cards",
+      "kind": "meter",
+      "spec": {
+        "pct": 72,
+        "label": "Accuracy",
+        "note": "of 40 checks"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "meter",
+      "spec": {
+        "pct": 140
+      },
+      "valid": false,
+      "why": "over 100"
+    },
+    {
+      "look": "cards",
+      "kind": "counter",
+      "spec": {
+        "n": 12,
+        "label": "Prompts"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "counter",
+      "spec": {
+        "label": "Prompts"
+      },
+      "valid": false,
+      "why": "no number"
+    },
+    {
+      "look": "cards",
+      "kind": "score",
+      "spec": {
+        "side": "B",
+        "score": "8/10",
+        "rows": [
+          {
+            "kind": "good",
+            "text": "Clean code"
+          },
+          {
+            "kind": "missing",
+            "text": "No tests"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "score",
+      "spec": {
+        "rows": []
+      },
+      "valid": false,
+      "why": "no score"
+    },
+    {
+      "look": "cards",
+      "kind": "title",
+      "spec": {
+        "big": "Round 2",
+        "sub": "Claude Code",
+        "side": "B"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "title",
+      "spec": {
+        "sub": "x"
+      },
+      "valid": false,
+      "why": "no big text"
+    },
+    {
+      "look": "cards",
+      "kind": "prompt",
+      "spec": {
+        "title": "The prompt",
+        "text": "Build a to-do app",
+        "chip": "same for both"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "prompt",
+      "spec": {
+        "text": ""
+      },
+      "valid": false,
+      "why": "empty prompt"
+    },
+    {
+      "look": "cards",
+      "kind": "hook",
+      "spec": {
+        "a": {
+          "side": "A",
+          "section": "Step 1"
+        },
+        "b": {
+          "side": "B",
+          "section": "Step 1"
+        },
+        "captions": [
+          {
+            "text": "Same prompt.",
+            "at": 0
+          },
+          {
+            "text": "Two tools.",
+            "at": 1.2,
+            "big": true
+          }
+        ],
+        "labels": [
+          {
+            "side": "A",
+            "sub": "the chat",
+            "at": 0.4
+          }
+        ],
+        "badges": [
+          {
+            "side": "A",
+            "big": "7/10",
+            "small": "its own grade",
+            "at": 2
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "hook",
+      "spec": {
+        "a": 5,
+        "b": {
+          "side": "B",
+          "section": "x"
+        }
+      },
+      "valid": false,
+      "why": "a is not a side"
+    },
+    {
+      "look": "cards",
+      "kind": "recording",
+      "spec": {
+        "side": "A",
+        "section": "Step 1",
+        "label": "Run A"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "map_region",
+      "spec": {
+        "regions": [
+          "Kazakhstan",
+          "Uzbekistan"
+        ],
+        "label": "The Aral basin",
+        "view_from": "world",
+        "view_to": "fit"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "map_region",
+      "spec": {
+        "regions": []
+      },
+      "valid": false,
+      "why": "no regions"
+    },
+    {
+      "look": "maps",
+      "kind": "map_region",
+      "spec": {
+        "regions": [
+          "Italy"
+        ],
+        "view_to": "moon"
+      },
+      "valid": false,
+      "why": "unknown view"
+    },
+    {
+      "look": "maps",
+      "kind": "map_route",
+      "spec": {
+        "stops": [
+          {
+            "place": "Rome"
+          },
+          {
+            "place": "Carthage",
+            "label": "Carthage"
+          },
+          {
+            "lat": 36.8,
+            "lon": 10.2,
+            "label": "Here"
+          }
+        ],
+        "view_from": "fit"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "map_route",
+      "spec": {
+        "stops": [
+          {
+            "place": "Rome"
+          }
+        ]
+      },
+      "valid": false,
+      "why": "one stop"
+    },
+    {
+      "look": "maps",
+      "kind": "map_route",
+      "spec": {
+        "stops": [
+          {
+            "place": "Rome"
+          },
+          {
+            "lat": 120,
+            "lon": 0
+          }
+        ]
+      },
+      "valid": false,
+      "why": "latitude out of range"
+    },
+    {
+      "look": "maps",
+      "kind": "photo_full",
+      "spec": {
+        "photo_query": "Colosseum ruins at dusk",
+        "move": "pull_out"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "photo_pair",
+      "spec": {
+        "a_query": "old road",
+        "b_query": "new highway"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "photo_pair",
+      "spec": {
+        "a_query": "old road"
+      },
+      "valid": false,
+      "why": "one photo"
+    },
+    {
+      "look": "maps",
+      "kind": "date_card",
+      "spec": {
+        "date": "117 AD",
+        "label": "The empire at its largest"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "date_card",
+      "spec": {
+        "label": "x"
+      },
+      "valid": false,
+      "why": "no date"
+    },
+    {
+      "look": "maps",
+      "kind": "quote_card",
+      "spec": {
+        "quote": "I came, I saw",
+        "source": "Plutarch"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "quote_card",
+      "spec": {
+        "quote": "I came, I saw"
+      },
+      "valid": false,
+      "why": "no source"
+    },
+    {
+      "look": "maps",
+      "kind": "quote_card",
+      "spec": {
+        "quote": "I came, I saw",
+        "source": " "
+      },
+      "valid": false,
+      "why": "blank source"
+    },
+    {
+      "look": "maps",
+      "kind": "title_card",
+      "spec": {
+        "big": "Chapter 2"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "title_card",
+      "spec": {},
+      "valid": false,
+      "why": "no big text"
     },
     {
       "look": "cards",

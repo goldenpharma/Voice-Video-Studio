@@ -8,6 +8,7 @@
  * There is no rule about people, faces or animals.
  */
 import { PHOTO_KINDS, RECORDING_KINDS } from "@/lib/scenes/schema";
+import { SIDE_FOOTAGE_KINDS } from "@/lib/recordings-core";
 
 export const MIN_SHARPNESS = 90;
 export const FULL_WIDTH = 2400;
@@ -122,6 +123,8 @@ function items(spec: Record<string, unknown>): Record<string, unknown>[] {
 
 /** What media a scene needs found: a real photo, a screen recording, or nothing here. */
 export function mediaNeedFor(kind: string, spec: Record<string, unknown>): "photo" | "recording" | null {
+  // Cards footage comes from the sides' recordings (Photos tab → Recordings), not from a recording per scene (Phase 10).
+  if ((SIDE_FOOTAGE_KINDS as readonly string[]).includes(kind) || (kind === "recording" && spec?.side)) return null;
   if ((RECORDING_KINDS as readonly string[]).includes(kind)) return "recording";
   if ((PHOTO_KINDS as readonly string[]).includes(kind)) return "photo";
   if (items(spec).some((i) => i.type === "photo_card" || i.type === "cutout")) return "photo";

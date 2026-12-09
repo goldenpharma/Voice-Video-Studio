@@ -17,6 +17,9 @@ import { guardContent } from "@/lib/content-check-server";
 import { registerFile } from "@/lib/storage";
 import { isStudioPath } from "@/lib/media-paths";
 import type { Member } from "@/lib/members";
+import { sidesForWorker } from "@/lib/recordings";
+import { footageProblems } from "@/lib/recordings-core";
+import { isLook, validateSpec } from "@/lib/scenes/schema";
 import {
   DEFAULT_SOUND,
   MUSIC_SECONDS,
@@ -156,6 +159,9 @@ async function soundOf(projectId: string): Promise<ProjectSound> {
   };
 }
 
+/** Looks the worker can draw (Phase 9: doodle; Phase 10: cards and maps). */
+const BUILT_LOOKS: string[] = ["doodle", "cards", "maps"];
+
 async function goneSet(paths: string[], now = Date.now()): Promise<Set<string>> {
   const want = [...new Set(paths.filter(Boolean))];
   if (!want.length) return new Set();
@@ -221,6 +227,8 @@ type Readiness = {
   media: MediaReadiness;
   look: string | null;
   problem: string | null;
+  /** Cards look: footage scenes whose side recording or section is missing (blocks the full video). */
+  footage: string[];
 };
 
 type Prepared = {
@@ -238,7 +246,7 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
   if (project.archived_at) return no("This video is archived. Restore it first.");
   const [plan, vo, align, channel] = await Promise.all([getPlan(projectId), getCurrentVoiceover(projectId), getAlignment(projectId), getChannelById(project.channel_id)]);
   if (!plan || plan.status !== "approved") return no("Approve the scene plan (step 4) first.");
-  if (plan.look !== "doodle") return no(`The ${plan.look} look is built in a later phase. Switch the scene plan to Doodle to build now.`);
+  if (!BUILT_LOOKS.includes(plan.look)) return no(`The ${plan.look} look is built in a later phase. Switch the scene plan to another look to build now.`);
   if (!vo || !vo.accepted_at || !align || align.voiceover_id !== vo.id) return no("Check and accept the voiceover first.");
   if (!channel) return no("The channel for this video is gone.");
   const voice = vo.wav_path ?? vo.original_path;
@@ -266,8 +274,28 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
     files.music = track.path;
     music = { file: "music", under_db: sound.musicUnderDb, fade_in: sound.fadeIn, fade_out: sound.fadeOut, loop: sound.loop, title: track.title };
   }
+  // Cards look: the sides with their recordings, sections and close-ups (Phase 10). The full video needs every footage
+  // scene's side recording and section; the sample shows a quiet panel instead.
+  let sides: Awaited<ReturnType<typeof sidesForWorker>>["sides"] | null = null;
+  if (plan.look === "cards") {
+    const sw = await sidesForWorker(projectId);
+    const problems = footageProblems(
+      scenes.map((s) => ({ idx: s.idx, kind: s.kind, spec: s.spec ?? {} })),
+      sw.sides.map((x) => ({ slot: x.slot, name: x.name, hasRecording: Boolean(x.asset_id), gone: sw.gone.includes(x.slot), sections: x.sections.map((q) => q.name) })),
+    );
+    if (kind === "full" && problems.length) return no(problems[0]!);
+    sides = sw.sides;
+    Object.assign(files, sw.files);
+  }
+  // Hook captions are checked against the spoken words (first minute only, to keep the request small).
+  const hooks = scenes.filter((s) => s.kind === "hook");
+  const words = hooks.length
+    ? eff.flatMap((x) => (x.words ?? []).map(([w, a, b]) => [w, Number(a), Number(b)] as [string, number, number])).filter(([, a]) => a <= Math.max(...hooks.map((h) => h.t1)) + 1)
+    : [];
   const data: Record<string, unknown> = {
     look: plan.look,
+    ...(sides ? { sides } : {}),
+    ...(words.length ? { words } : {}),
     scenes: built.scenes,
     chapters,
     channel_name: channel.name,
@@ -365,12 +393,21 @@ export async function buildView(projectId: string): Promise<BuildView | null> {
   const names = new Map(scenes.map((s) => [s.idx, s.description ?? ""]));
   const planApproved = plan?.status === "approved";
   const voiceAccepted = Boolean(vo?.accepted_at && align && align.voiceover_id === vo.id);
+  let footage: string[] = [];
+  if (plan?.look === "cards" && scenes.length) {
+    const sw = await sidesForWorker(projectId);
+    footage = footageProblems(
+      scenes.map((s) => ({ idx: s.idx, kind: s.kind, spec: s.spec ?? {} })),
+      sw.sides.map((x) => ({ slot: x.slot, name: x.name, hasRecording: Boolean(x.asset_id), gone: sw.gone.includes(x.slot), sections: x.sections.map((q) => q.name) })),
+    );
+  }
   const readiness: Readiness = {
+    footage,
     planApproved,
     voiceAccepted,
     media: built?.media ?? { needed: 0, ready: 0, missing: [] },
     look: plan?.look ?? null,
-    problem: !planApproved ? "Approve the scene plan (step 4) first." : !voiceAccepted ? "Check and accept the voiceover first." : plan && plan.look !== "doodle" ? `The ${plan.look} look is built in a later phase.` : null,
+    problem: !planApproved ? "Approve the scene plan (step 4) first." : !voiceAccepted ? "Check and accept the voiceover first." : plan && !BUILT_LOOKS.includes(plan.look) ? `The ${plan.look} look is built in a later phase.` : null,
   };
   const track = await trackOf(sound.musicTrackId);
   let musicJob: JobView | null = null;
@@ -983,4 +1020,61 @@ export async function onMusicComplete(job: JobRow, result: Record<string, unknow
   }
   if (track.asset_id) await studioDb().from("assets").update({ fetch_state: "ready", duration_seconds: num(result.duration_seconds) }).eq("id", track.asset_id);
   await studioDb().from("music_tracks").update(patch).eq("id", trackId);
+}
+
+// ---------------------------------------------------------------- "Preview this scene" (Phase 10)
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Three stills (start, middle, end) of one scene as it is in the edit panel (not yet saved), in about 10 seconds on the
+ * worker's CPU pool (free). Any look the worker draws. The draft is checked against the scene schema first.
+ */
+export async function startScenePreview(me: Member, projectId: string, sceneId: string, draft: { kind: string; spec: Record<string, unknown> }): Promise<Ok<{ jobId: string }> | Fail> {
+  if (!UUID_RE.test(projectId) || !UUID_RE.test(sceneId)) return no("That scene is not here.");
+  const project = await getProject(projectId);
+  if (!project) return no("That video is not here.");
+  if (project.archived_at) return no("This video is archived. Restore it first.");
+  const plan = await getPlan(projectId);
+  if (!plan) return no("Plan the scenes first.");
+  if (!BUILT_LOOKS.includes(plan.look) || !isLook(plan.look)) return no(`The ${plan.look} look is built in a later phase.`);
+  const scene = (await listScenes(plan.id)).find((s) => s.id === sceneId);
+  if (!scene) return no("That scene is not here. Reload the page.");
+  const kind = String(draft?.kind ?? scene.kind);
+  const spec = draft?.spec && typeof draft.spec === "object" && !Array.isArray(draft.spec) ? draft.spec : (scene.spec ?? {});
+  const why = validateSpec(plan.look, kind, spec);
+  if (why) return no(`This scene is not complete yet: ${why}.`);
+  const channel = await getChannelById(project.channel_id);
+  const built = await mediaFor(projectId, [{ ...scene, kind, spec }]);
+  const files: Record<string, string> = { ...built.files };
+  const data: Record<string, unknown> = {
+    look: plan.look,
+    scene: built.scenes[0],
+    chapters: (await getChapters(projectId)).map((c) => ({ no: c.no, title: c.title })),
+    channel_name: channel?.name ?? "",
+    character_style: plan.character_style,
+  };
+  if (plan.look === "cards") {
+    const sw = await sidesForWorker(projectId);
+    data.sides = sw.sides;
+    Object.assign(files, sw.files);
+  }
+  const r = await startJob({ type: "render.scene_stills", projectId, title: `Previewing scene ${scene.idx}`, input: { ...data, scene_id: scene.id }, files, actor: actorOf(me) });
+  if (!r.ok) return no(r.reason === "not_connected" ? NOT_CONNECTED_MESSAGE : r.message);
+  return { ok: true, data: { jobId: r.jobId } };
+}
+
+/** The three stills of a finished preview job, as signed links (null while it runs or when it failed). */
+export async function scenePreviewStills(projectId: string, jobId: string): Promise<{ at: string; url: string }[] | null> {
+  if (!UUID_RE.test(jobId)) return null;
+  const job = await loadJob(jobId);
+  if (!job || job.project_id !== projectId || job.type !== "render.scene_stills" || job.status !== "done") return null;
+  const stills = Array.isArray((job.result as Record<string, unknown> | null)?.stills) ? ((job.result as Record<string, unknown>).stills as Record<string, unknown>[]) : [];
+  const out: { at: string; url: string }[] = [];
+  for (const st of stills.slice(0, 3)) {
+    const path = typeof st.path === "string" && isStudioPath(st.path) ? st.path : null;
+    const url = path ? await signedUrlFor(path) : null;
+    if (url) out.push({ at: String(st.at ?? ""), url });
+  }
+  return out;
 }

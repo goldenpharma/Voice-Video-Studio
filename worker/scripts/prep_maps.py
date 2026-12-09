@@ -4,8 +4,8 @@ Run once (by a builder, or at image build): downloads the source files, simplifi
   worker/assets/maps/countries.json   1:50m countries (outer rings, ~0.03° tolerance)
   worker/assets/maps/admin1.json      1:50m states / provinces of the large countries Natural Earth details there
   worker/assets/maps/places.json      1:10m populated places (~7,300 cities): name, country, lat, lon, population, other spellings
-  web/public/maps/places.json         the same places for the scene form's search (compact)
-  web/public/maps/regions.json        the names the region search offers (countries, states / provinces)
+  web/src/lib/shared/maps-places.json  the same places for the scene form's search (compact)
+  web/src/lib/shared/maps-regions.json the names the region search offers (countries, states / provinces)
 
     python worker/scripts/prep_maps.py [--src <folder with the .geojson files already downloaded>]
 
@@ -24,7 +24,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "worker" / "assets" / "maps"
-WEB = ROOT / "web" / "public" / "maps"
+WEB = ROOT / "web" / "src" / "lib" / "shared"
 SOURCES = {
     "countries": "ne_50m_admin_0_countries",
     "admin1": "ne_50m_admin_1_states_provinces",
@@ -121,9 +121,9 @@ def main() -> None:
         places.append([name, p.get("adm0name") or "", round(float(p["latitude"]), 3), round(float(p["longitude"]), 3), int(p.get("pop_max") or 0), alts])
     places.sort(key=lambda x: (-x[4], x[0]))
     (OUT / "places.json").write_text(json.dumps(places, separators=(",", ":")), encoding="utf-8")
-    (WEB / "places.json").write_text(json.dumps([[n, cn, la, lo] for n, cn, la, lo, _, _ in places], separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    (WEB / "maps-places.json").write_text(json.dumps([[n, cn, la, lo] for n, cn, la, lo, _, _ in places], separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     regions = [{"name": x["name"], "kind": "country", "continent": x["continent"]} for x in countries] + [{"name": f"{x['name']}, {x['country']}", "kind": "state", "continent": ""} for x in states]
-    (WEB / "regions.json").write_text(json.dumps(regions, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    (WEB / "maps-regions.json").write_text(json.dumps(regions, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print(f"countries {len(countries)}, states {len(states)}, places {len(places)}", file=sys.stderr)
 
 

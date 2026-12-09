@@ -69,21 +69,26 @@
     "seg": {
       "type": "object",
       "properties": {
-        "src": {
+        "side": {
           "type": "string",
-          "maxLength": 300
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
         },
-        "t0": {
-          "type": "number",
-          "minimum": 0
-        },
-        "t1": {
-          "type": "number",
-          "minimum": 0
+        "section": {
+          "type": "string",
+          "maxLength": 60
         },
         "crop": {
           "type": "string",
           "maxLength": 40
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       },
       "required": [],
@@ -186,6 +191,18 @@
         "label": {
           "type": "string",
           "maxLength": 120
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "section": {
+          "type": "string",
+          "maxLength": 60
         }
       },
       "required": [],

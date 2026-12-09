@@ -28,13 +28,15 @@ def canned(look: str, i: int, text: str) -> tuple[str, str, dict[str, Any]]:
         rot = [
             ("title", f"Title card: '{short}'", {"big": short}),
             ("list", "List of the test rules", {"title": short, "items": [_words(text, 3)]}),
+            ("split", "Both runs side by side", {"a": {"side": "A", "section": "Step 1"}, "b": {"side": "B", "section": "Step 1"}, "top": short}),
             ("meter", "A meter filling to 70 percent", {"pct": 70, "label": short}),
         ]
     elif look == "maps":
         rot = [
-            ("map_region", "The region lights up", {"regions": ["Roman Empire"], "labels": [short]}),
+            ("map_region", "The region lights up", {"regions": ["Italy"], "label": short, "view_from": "europe", "view_to": "fit"}),
             ("photo_full", "Ruins photo with a slow pan", {"photo_query": "ancient road ruins", "move": "pan_left"}),
             ("date_card", f"Date card: {short}", {"date": "117 AD", "label": short}),
+            ("map_route", "The road drawn from Rome to Carthage", {"stops": [{"place": "Rome"}, {"place": "Carthage"}], "view_from": "fit", "view_to": "fit"}),
         ]
     else:
         rot = [

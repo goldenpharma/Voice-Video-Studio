@@ -435,6 +435,11 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
           readOnly={readOnly}
           onSave={(patch) => act(() => saveSceneAction(projectId, editing.id, patch), () => setEditing(null))}
           onSwitchToPhoto={() => act(() => switchToPhotoAction(projectId, editing.id), () => setEditing(null))}
+          projectId={projectId}
+          sides={data.sides}
+          wordTimes={data.wordTimes}
+          workerOn={workerOn}
+          isOwner={isOwner}
         />
       ) : null}
 

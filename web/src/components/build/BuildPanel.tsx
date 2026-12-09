@@ -124,6 +124,16 @@ function ReadinessCard({ projectId, data }: { projectId: string; data: BuildView
             </>
           ) : null}
         </Tick>
+        {r.look === "cards" ? (
+          <Tick ok={!r.footage.length} testId="ready-recordings">
+            Recordings{r.footage.length ? "" : ": every footage scene has its side and section"}
+            {r.footage.length ? (
+              <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                {r.footage[0]} The sample shows a quiet panel; the full video needs every recording.
+              </span>
+            ) : null}
+          </Tick>
+        ) : null}
       </ul>
       {r.problem && r.planApproved && r.voiceAccepted ? <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">{r.problem}</p> : null}
     </Card>

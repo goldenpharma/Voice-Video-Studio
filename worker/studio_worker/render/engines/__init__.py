@@ -125,7 +125,7 @@ def stills(engine: Engine, scenes: list[dict[str, Any]], spans: list[Any], times
 
 # ---------------------------------------------------------------- on-screen text (spelling and label checks)
 
-_TEXT_KEYS = ("big", "sub", "title", "top", "quote", "label", "line", "date", "source", "source_line", "caption", "amount", "text", "user", "head", "chip", "score", "note", "time", "status", "place", "small", "name")
+_TEXT_KEYS = ("big", "sub", "title", "top", "quote", "label", "line", "date", "source", "source_line", "caption", "amount", "text", "user", "head", "chip", "score", "note", "time", "status", "place", "small", "name", "quote_by")
 
 
 def _walk(v: Any, out: list[str], key: str = "") -> None:

@@ -35,6 +35,7 @@ import {
   type PlanChapter,
   type TimedSentence,
 } from "@/lib/scenes/edit";
+import type { SideOption, WordTime } from "@/lib/scenes/forms";
 import type { Member } from "@/lib/members";
 import type { Channel } from "@/lib/channels-core";
 import type { Project } from "@/lib/projects-core";
@@ -233,6 +234,10 @@ export type ScenesView = {
   brandTerms: string[];
   script: string;
   duration: number;
+  /** Cards look: the sides with their marked sections and close-ups, for the scene forms (Phase 10). */
+  sides: SideOption[];
+  /** Cards look: the timed words of the first minute (hook captions are filled from them and snap to them). */
+  wordTimes: WordTime[];
 };
 
 export async function scenesView(projectId: string): Promise<ScenesView | null> {
@@ -287,7 +292,21 @@ export async function scenesView(projectId: string): Promise<ScenesView | null> 
     brandTerms: ctx?.channel.brand_terms ?? [],
     script: project.script_text ?? "",
     duration: ctx?.duration ?? 0,
+    ...(await cardsExtras(look, projectId, ctx)),
   };
+}
+
+async function cardsExtras(look: Look, projectId: string, ctx: Ctx | null): Promise<{ sides: SideOption[]; wordTimes: WordTime[] }> {
+  if (look !== "cards") return { sides: [], wordTimes: [] };
+  const { sidesForWorker } = await import("@/lib/recordings");
+  const sw = await sidesForWorker(projectId).catch(() => null);
+  const sides: SideOption[] = (sw?.sides ?? []).map((x) => ({ slot: x.slot, name: x.name, sections: x.sections.map((q) => q.name), crops: x.crops.map((c) => c.name) }));
+  const wordTimes: WordTime[] = ctx
+    ? effectiveSentences(ctx.align.sentences, ctx.align.overrides)
+        .flatMap((x) => (x.words ?? []).map(([w, a, b]) => [String(w), Number(a), Number(b)] as WordTime))
+        .filter(([, a]) => a <= 60)
+    : [];
+  return { sides, wordTimes };
 }
 
 // ---------------------------------------------------------------- planning with Claude

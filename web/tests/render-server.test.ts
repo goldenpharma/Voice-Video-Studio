@@ -289,3 +289,92 @@ describe("Phase 9 fix: video links", () => {
   });
 });
 
+
+// Phase 10 — the cards and maps looks build too: the sides and their recordings go to the worker, the full video needs
+// every footage scene's recording and section, and "Preview this scene" draws three stills of the draft.
+describe("cards and maps looks (Phase 10)", () => {
+  const REC = "99999999-9999-4999-8999-999999999999";
+  const REC_PATH = `projects/${P}/asset_original/${REC}.mp4`;
+
+  function cards(withRecording: boolean) {
+    seed();
+    db.rows("scene_plans")[0]!.look = "cards";
+    const sc = db.rows("scenes");
+    Object.assign(sc[0]!, { kind: "title", spec: { big: "Round 1" } });
+    Object.assign(sc[1]!, { kind: "clip", spec: { side: "A", section: "Step 1" } });
+    Object.assign(sc[2]!, { kind: "hook", spec: { a: { side: "A", section: "Step 1" }, b: { side: "B", section: "Step 1" }, captions: [{ text: "The end", at: 0 }] } });
+    db.rows("project_sides").push({ id: "s-a", project_id: P, slot: "A", name: "CLAUDE APP", colour: "blue", asset_id: withRecording ? REC : null, created_at: "", updated_at: "" });
+    db.rows("project_sides").push({ id: "s-b", project_id: P, slot: "B", name: "CLAUDE CODE", colour: "orange", asset_id: withRecording ? REC : null, created_at: "", updated_at: "" });
+    db.rows("recording_sections").push({ id: "q1", side_id: "s-a", name: "Step 1", t0: 0, t1: 4, sort: 0 });
+    db.rows("recording_sections").push({ id: "q2", side_id: "s-b", name: "Step 1", t0: 1, t1: 5, sort: 0 });
+    db.rows("assets").push({ id: REC, project_id: P, kind: "recording", path: REC_PATH, card_path: null, cutout_path: null, treatment: null, crop: null, gate: "pass", width: 1920, height: 1080, duration_seconds: 12, fetch_state: "ready" });
+    db.rows("media_files").push({ id: "f9", path: REC_PATH, expires_at: later(), deleted_at: null });
+  }
+
+  it("sends the sides, their recordings and the hook's words to the worker", async () => {
+    cards(true);
+    const r = await actions.buildSampleAction(P);
+    expect(r.ok).toBe(true);
+    const job = started[0]!;
+    expect(job.input.look).toBe("cards");
+    const sides = job.input.sides as { slot: string; name: string; file?: string; sections: { name: string }[] }[];
+    expect(sides.map((s) => [s.slot, s.name, s.file])).toEqual([
+      ["A", "CLAUDE APP", "side_A"],
+      ["B", "CLAUDE CODE", "side_B"],
+    ]);
+    expect(sides[0]!.sections).toEqual([{ name: "Step 1", t0: 0, t1: 4 }]);
+    expect(job.files!.side_A).toBe(REC_PATH);
+    expect(job.input.words).toEqual([
+      ["The", 0, 0.3],
+      ["Nextel", 0.3, 0.9],
+    ]);
+    // footage comes from the sides, not from scene slots
+    expect((job.input.scenes as { slots?: unknown }[])[1]!.slots).toBeUndefined();
+  });
+
+  it("a cards sample may build without recordings; the full video names the scene and the side", async () => {
+    cards(false);
+    const s = await actions.buildSampleAction(P);
+    expect(s.ok).toBe(true);
+    await finish(jobOf(s), RESULT);
+    await actions.approveSampleAction(P);
+    const full = await actions.buildFullAction(P);
+    expect(full).toEqual({ ok: false, error: expect.stringContaining("Scene 2 shows CLAUDE APP, which has no recording yet") });
+    const view = await render.buildView(P);
+    expect(view!.readiness.footage[0]).toContain("Scene 2");
+    expect(view!.readiness.problem).toBeNull();
+  });
+
+  it("maps plans build; the painted look still waits for Phase 11", async () => {
+    seed();
+    db.rows("scene_plans")[0]!.look = "maps";
+    Object.assign(db.rows("scenes")[0]!, { kind: "map_region", spec: { regions: ["Italy"], label: "Rome", view_to: "fit" } });
+    expect((await actions.buildSampleAction(P)).ok).toBe(true);
+    expect(started[0]!.input.look).toBe("maps");
+    db.rows("scene_plans")[0]!.look = "painted";
+    db.rows("renders").length = 0;
+    expect(await actions.buildSampleAction(P)).toEqual({ ok: false, error: expect.stringContaining("later phase") });
+  });
+
+  it("previews the draft of one scene as three stills, after checking it against the schema", async () => {
+    seed();
+    db.rows("scene_plans")[0]!.look = "maps";
+    const scene = db.rows("scenes")[0]!.id as string;
+    const bad = await render.startScenePreview(OWNER as never, P, scene, { kind: "quote_card", spec: { quote: "No source" } });
+    expect(bad).toEqual({ ok: false, error: expect.stringContaining("missing source") });
+    const ok = await render.startScenePreview(EDITOR as never, P, scene, { kind: "quote_card", spec: { quote: "I came", source: "Plutarch" } });
+    expect(ok.ok).toBe(true);
+    const job = started[0]!;
+    expect(job.type).toBe("render.scene_stills");
+    expect(job.input.scene).toMatchObject({ id: scene, kind: "quote_card", spec: { quote: "I came", source: "Plutarch" } });
+    const jobId = (ok as { data: { jobId: string } }).data.jobId;
+    expect(await render.scenePreviewStills(P, jobId)).toBeNull();
+    const still = `projects/${P}/scene_still/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg`;
+    db.rows("media_files").push({ id: "f10", path: still, expires_at: later(), deleted_at: null });
+    Object.assign(db.rows("jobs").find((j) => j.id === jobId)!, { status: "done", result: { stills: [{ at: "start", path: still }, { at: "middle", path: "https://evil.example/x.jpg" }] } });
+    const urls = await render.scenePreviewStills(P, jobId);
+    expect(urls).toHaveLength(1);
+    expect(urls![0]!.at).toBe("start");
+    expect(await render.scenePreviewStills("11111111-1111-4111-8111-000000000000", jobId)).toBeNull();
+  });
+});

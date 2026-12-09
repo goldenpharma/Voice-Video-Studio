@@ -115,3 +115,28 @@ export async function syncSceneJobAction(projectId: string, jobId: string, kind:
     "Could not read the result. Reload the page.",
   );
 }
+
+/** "Preview this scene" (Phase 10): three stills of the scene as it is in the edit panel. Free (worker CPU time). */
+export async function previewSceneAction(projectId: string, sceneId: string, draft: { kind: string; spec: Record<string, unknown> }): Promise<ActionResult<{ jobId: string }>> {
+  const me = await requireMember();
+  if (!UUID.test(projectId) || !UUID.test(sceneId)) return fail("That scene is not here.");
+  try {
+    const { startScenePreview } = await import("@/lib/render");
+    const r = await startScenePreview(me, projectId, sceneId, { kind: String(draft?.kind ?? ""), spec: draft?.spec ?? {} });
+    return r.ok ? { ok: true, data: r.data } : fail(r.error);
+  } catch {
+    return fail("Could not start the preview. Try again.");
+  }
+}
+
+export async function previewStillsAction(projectId: string, jobId: string): Promise<ActionResult<{ at: string; url: string }[]>> {
+  await requireMember();
+  if (!UUID.test(projectId) || !UUID.test(jobId)) return fail("That preview is not here.");
+  try {
+    const { scenePreviewStills } = await import("@/lib/render");
+    const r = await scenePreviewStills(projectId, jobId);
+    return r ? { ok: true, data: r } : fail("The preview is not ready.");
+  } catch {
+    return fail("Could not show the preview. Try again.");
+  }
+}

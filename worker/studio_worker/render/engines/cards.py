@@ -569,7 +569,8 @@ def k_clip(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, p: float,
     w = chip(d, 280, top - 72, label, side.col, a, maxw=700)
     if title:
         tx(d, (1640, top - 50), title, 40, 1640 - (280 + w + 40), INK, "rm")
-    notes = [n for n in (s.get("notes") or []) if isinstance(n, dict) and str(n.get("text") or "").strip()][:3]
+    raw = s.get("arrows") if isinstance(s.get("arrows"), list) else (s.get("notes") if isinstance(s.get("notes"), list) else [])
+    notes = [n for n in raw if isinstance(n, dict) and str(n.get("text") or "").strip()][:3]
     bw, bh = box[2] - box[0], box[3] - box[1]
     for i, n in enumerate(notes):
         b = eo(seg(p, 0.15 + i * 0.15, 0.3 + i * 0.15))

@@ -64,7 +64,11 @@ describe("scenes and slots", () => {
     expect(mediaNeedFor("photo_full", { photo_query: "Nextel phone" })).toBe("photo");
     expect(mediaNeedFor("doodle", { items: [{ type: "cutout", name: "Nextel i1000" }] })).toBe("photo");
     expect(mediaNeedFor("doodle", { items: [{ type: "sprite", name: "phone" }] })).toBeNull();
-    expect(mediaNeedFor("clip", {})).toBe("recording");
+    expect(mediaNeedFor("recording", {})).toBe("recording");
+    // Phase 10: cards footage comes from the sides' recordings, not from scene slots.
+    expect(mediaNeedFor("clip", {})).toBeNull();
+    expect(mediaNeedFor("split", {})).toBeNull();
+    expect(mediaNeedFor("recording", { side: "A", section: "Step 1" })).toBeNull();
     expect(slotsFor("photo_pair")).toEqual(["a", "b"]);
     expect(slotsFor("photo_full")).toEqual(["main"]);
   });
