@@ -82,8 +82,12 @@ test("script tab saves and shows paragraph numbers", async ({ page, request }, i
   await page.getByRole("button", { name: "Show paragraph numbers" }).click();
   await expect(page.getByText("Third part.")).toBeVisible();
   await expect(page.getByText(/^3 paragraphs/)).toBeVisible();
+  // Phase 9 built the Check tab: with no full video yet it points to Build. Upload still arrives later.
   await open(page, `/projects/${id}?tab=check`);
-  await expect(page.getByText("Check arrives in a later phase")).toBeVisible();
+  await expect(page.getByTestId("check-empty")).toContainText("Build the full video on the Build tab first.");
+  await expectNoSideScroll(page);
+  await open(page, `/projects/${id}?tab=upload`);
+  await expect(page.getByText("Upload arrives in a later phase")).toBeVisible();
   await expectNoSideScroll(page);
 });
 
