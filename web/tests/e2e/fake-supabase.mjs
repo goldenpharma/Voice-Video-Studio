@@ -38,6 +38,7 @@ function channel(slug, name, extra) {
     default_tags: [],
     description_footer: "",
     competitors: [],
+    competitor_rules: { faceless_only: true, max_channel_age_months: 15, english_us_only: true, face_channels: [] },
     notes: "",
     created_at: "2026-12-09T00:00:00Z",
     updated_at: "2026-12-09T00:00:00Z",
@@ -93,6 +94,12 @@ const tables = {
   alignments: [],
   chapters: [],
   subtitle_texts: [],
+  // Phase 6: research and fact check.
+  research_sessions: [],
+  research_runs: [],
+  competitor_videos: [],
+  fact_items: [],
+  project_titles: [],
   caption_styles: [
     captionStyle("30000000-0000-4000-8000-000000000001", "clean-bar", "Clean bar", { mode: "line", sizes: { S: 40, M: 50, L: 62 }, color: "#FFFFFF", highlight: null, box: { color: "#18181C", opacity: 0.62 }, position: "bottom", words_per_cue: 8, uppercase: false }, 1),
     captionStyle("30000000-0000-4000-8000-000000000002", "bold-pop", "Bold pop", { mode: "pop", sizes: { S: 58, M: 72, L: 90 }, color: "#FFFFFF", highlight: "#D03F2D", outline: { color: "#000000", width: 6 }, position: "middle", words_per_cue: 3, uppercase: true }, 2),

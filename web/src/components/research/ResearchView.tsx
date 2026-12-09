@@ -129,11 +129,10 @@ export function ResearchView({ data }: { data: ResearchData }) {
     <div className="flex flex-col gap-4">
       {/* Top: channel, credit, history */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-2" role="list" aria-label="Channel">
+        <nav className="flex flex-wrap gap-2" aria-label="Channel">
           {data.channels.map((c) => (
             <Link
               key={c.id}
-              role="listitem"
               href={`/research?channel=${c.slug}`}
               aria-current={c.id === data.channel.id ? "true" : undefined}
               className={cn(
@@ -144,7 +143,7 @@ export function ResearchView({ data }: { data: ResearchData }) {
               {c.name}
             </Link>
           ))}
-        </div>
+        </nav>
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone="indigo">Claude credit: {data.claude.pill}</Pill>
           <Button variant="secondary" size="sm" onClick={() => setHistoryOpen(true)}>
