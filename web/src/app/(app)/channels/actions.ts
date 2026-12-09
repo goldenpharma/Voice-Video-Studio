@@ -5,6 +5,7 @@ import { requireOwner, ForbiddenError } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { channelFormSchema, type ChannelForm } from "@/lib/channels-core";
 import { resetChannel, updateChannel } from "@/lib/channels";
+import { getVoiceRow } from "@/lib/voices";
 
 const NOT_OWNER = fail("Only the owner can change channel rules.");
 
@@ -26,6 +27,12 @@ export async function saveChannelAction(slug: string, input: ChannelForm): Promi
     return fail(issue?.message && !issue.message.startsWith("Invalid") && !issue.message.startsWith("Too") ? issue.message : "Check this field.", String(issue?.path[0] ?? ""));
   }
   try {
+    const voiceId = parsed.data.default_voice_id;
+    if (voiceId) {
+      const voice = await getVoiceRow(voiceId);
+      if (!voice || !voice.enabled) return fail("Pick a voice from the list.", "default_voice_id");
+      if (voice.language !== parsed.data.language) return fail("This voice does not speak the channel's language.", "default_voice_id");
+    }
     const ok = await updateChannel(slug, parsed.data, me.id);
     if (!ok) return fail("That channel is not here.");
     revalidatePath("/channels");

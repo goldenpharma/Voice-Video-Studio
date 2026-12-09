@@ -7,6 +7,9 @@ import { formatDate } from "@/lib/format";
 import { KEY_CARDS, type SecretName, type SecretStatus } from "@/lib/secret-names";
 import { removeKeyAction, saveKeyAction } from "./actions";
 import { WorkerTest } from "./WorkerTest";
+import { VoiceKeyTest } from "./VoiceKeyTest";
+
+const VOICE_TESTS: Record<string, "elevenlabs" | "google_chirp" | "sarvam"> = { elevenlabs: "elevenlabs", google: "google_chirp", sarvam: "sarvam" };
 
 function KeyField({ name, label, status }: { name: SecretName; label: string; status: SecretStatus | undefined }) {
   const toast = useToast();
@@ -126,6 +129,9 @@ export function KeysTab({ statuses }: { statuses: SecretStatus[] }) {
             ))}
             {card.id === "worker" ? (
               <WorkerTest connected={card.fields.every((f) => statuses.find((s) => s.name === f.name)?.connected)} />
+            ) : null}
+            {VOICE_TESTS[card.id] ? (
+              <VoiceKeyTest provider={VOICE_TESTS[card.id]!} connected={card.fields.every((f) => statuses.find((s) => s.name === f.name)?.connected)} />
             ) : null}
           </div>
         </Card>

@@ -130,6 +130,11 @@ const channelBase = z.object({
     min_words: z.number().int().min(0).max(100_000).nullable(),
     words_per_minute: z.number().int().min(60, "Use 60 to 400 words a minute.").max(400, "Use 60 to 400 words a minute."),
     brand_terms: list(100),
+    default_voice_id: z
+      .string()
+      .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, "Pick a voice from the list.")
+      .nullable()
+      .optional(),
     default_voice_note: z.string().trim().max(200),
     voice_usually_uploaded: z.boolean(),
     category_id: z.number().int().min(1).max(44),
@@ -171,6 +176,7 @@ export function channelToForm(c: Channel): ChannelForm {
     min_words: c.min_words,
     words_per_minute: c.words_per_minute,
     brand_terms: c.brand_terms ?? [],
+    default_voice_id: c.default_voice_id ?? null,
     default_voice_note: c.default_voice_note,
     voice_usually_uploaded: c.voice_usually_uploaded,
     category_id: c.category_id,

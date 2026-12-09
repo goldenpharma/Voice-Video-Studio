@@ -7,6 +7,7 @@ import { formatDuration } from "@/lib/format";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { ChannelBadge } from "@/components/channels/ChannelBadge";
 import { Card, EmptyState, ErrorState, Pill } from "@/components/ui";
+import { studioDb } from "@/lib/supabase/service";
 
 export const metadata: Metadata = { title: "Channels" };
 export const dynamic = "force-dynamic";
@@ -20,6 +21,14 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** Names of the channels' default voices (empty when the voices table cannot be read yet). */
+async function defaultVoiceNames(channels: Channel[]): Promise<Map<string, string>> {
+  const ids = [...new Set(channels.map((c) => c.default_voice_id).filter((v): v is string => Boolean(v)))];
+  if (!ids.length) return new Map();
+  const { data } = await studioDb().from("voices").select("id, name").in("id", ids);
+  return new Map(((data ?? []) as { id: string; name: string }[]).map((v) => [v.id, v.name]));
+}
+
 export default async function ChannelsPage() {
   await requireMember();
   let channels: Channel[] | null = null;
@@ -28,6 +37,7 @@ export default async function ChannelsPage() {
   } catch {
     channels = null;
   }
+  const voiceNames = await defaultVoiceNames(channels ?? []);
 
   return (
     <div>
@@ -52,7 +62,7 @@ export default async function ChannelsPage() {
                   <Row label="Look" value={LOOK_LABELS[c.default_look]} />
                   <Row label="Language" value={LANGUAGE_LABELS[c.language]} />
                   <Row label="Minimum length" value={formatDuration(c.min_length_seconds)} />
-                  <Row label="Default voice" value={c.default_voice_note || "Not set"} />
+                  <Row label="Default voice" value={(c.default_voice_id && voiceNames.get(c.default_voice_id)) || c.default_voice_note || "Not set"} />
                 </dl>
                 <div className="mt-3">
                   <Pill tone="grey">YouTube: Not connected</Pill>

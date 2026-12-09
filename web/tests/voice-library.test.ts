@@ -174,3 +174,23 @@ describe("Refresh list (ElevenLabs)", () => {
     expect(eleven).toHaveLength(3);
   });
 });
+
+describe("Settings → Test for voice keys", () => {
+  it("needs the saved key; ElevenLabs only lists voices (no money)", async () => {
+    expect(await lib.startKeyTest(OWNER, "elevenlabs")).toMatchObject({ ok: false, reason: "not_connected" });
+    saved.elevenlabs_api_key = "k-not-real";
+    expect(await lib.startKeyTest(OWNER, "elevenlabs")).toEqual({ ok: true, jobId: "job-1" });
+    expect(started[0]).toMatchObject({ type: "voice.key_test", keys: ["elevenlabs_api_key"], compute: "cpu", spend: null, input: { provider: "elevenlabs" } });
+  });
+
+  it("Sarvam makes one word: under ₹1, reserved against the cap", async () => {
+    saved.sarvam_api_key = "k-not-real";
+    await lib.startKeyTest(OWNER, "sarvam");
+    const spend = started[0]!.spend as { amountInr: number; provider: string };
+    expect(spend.provider).toBe("sarvam");
+    expect(spend.amountInr).toBeLessThan(1);
+    expect((started[0]!.input as Record<string, unknown>).char_budget).toBe(10);
+    spentInr = 10;
+    expect(await lib.startKeyTest(OWNER, "sarvam")).toMatchObject({ ok: false, reason: "cap_reached" });
+  });
+});

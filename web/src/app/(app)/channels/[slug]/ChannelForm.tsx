@@ -127,7 +127,9 @@ const toList = (v: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-export function ChannelForm({ slug, initial, canEdit }: { slug: string; initial: FormValues; canEdit: boolean }) {
+export type VoiceChoice = { id: string; name: string; language: "en-US" | "ta"; line: string };
+
+export function ChannelForm({ slug, initial, canEdit, voices = [] }: { slug: string; initial: FormValues; canEdit: boolean; voices?: VoiceChoice[] }) {
   const router = useRouter();
   const toast = useToast();
   const [saved, setSaved] = useState(initial);
@@ -340,8 +342,26 @@ export function ChannelForm({ slug, initial, canEdit }: { slug: string; initial:
         />
       </Section>
 
-      <Section title="Voice" hint="The voice usually used for this channel. A voice picker arrives with Voice Studio.">
-        <TextField label="Default voice" value={values.default_voice_note} disabled={disabled} onChange={(e) => set("default_voice_note", e.target.value)} />
+      <Section title="Voice" hint="The voice Voice Studio picks first for this channel's videos.">
+        <Select
+          label="Default voice"
+          value={values.default_voice_id ?? ""}
+          disabled={disabled}
+          onChange={(v) => set("default_voice_id", v || null)}
+          options={[
+            { value: "", label: "No default voice" },
+            ...voices
+              .filter((v) => v.language === values.language || v.id === values.default_voice_id)
+              .map((v) => ({ value: v.id, label: `${v.name} — ${v.line}` })),
+          ]}
+        />
+        <TextField
+          label="Voice note"
+          hint="Optional, e.g. the voice used in another tool."
+          value={values.default_voice_note}
+          disabled={disabled}
+          onChange={(e) => set("default_voice_note", e.target.value)}
+        />
         <Toggle
           label="Usually uploaded from another tool"
           hint="The voiceover is normally made elsewhere and uploaded."

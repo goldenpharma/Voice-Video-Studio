@@ -7,7 +7,9 @@ import { getChannelBySlug } from "@/lib/channels";
 import { channelToForm, type Channel } from "@/lib/channels-core";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { ErrorState } from "@/components/ui";
-import { ChannelForm } from "./ChannelForm";
+import { ChannelForm, type VoiceChoice } from "./ChannelForm";
+import { listVoiceCards } from "@/lib/voices";
+import { PROVIDERS } from "@/lib/voice-core";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,14 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
   }
   if (!channel) notFound();
   const isOwner = member.role === "owner";
+  // Voices that can be used now (paid services only once their key is saved). Empty if the list cannot be read.
+  const voices: VoiceChoice[] = await listVoiceCards(member.id)
+    .then((cards) =>
+      cards
+        .filter((c) => c.connected)
+        .map((c) => ({ id: c.id, name: c.name, language: c.language, line: `${c.isClone ? "Your voice" : PROVIDERS[c.provider].label}, ${c.isPaid ? "paid" : "free"}` })),
+    )
+    .catch(() => []);
 
   return (
     <div>
@@ -34,7 +44,7 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
         <ArrowLeft className="h-4 w-4" aria-hidden /> All channels
       </Link>
       <PageHeader title={channel.name} line="This channel's script rules, look, voice and upload defaults." />
-      <ChannelForm slug={channel.slug} initial={channelToForm(channel)} canEdit={isOwner} />
+      <ChannelForm slug={channel.slug} initial={channelToForm(channel)} canEdit={isOwner} voices={voices} />
     </div>
   );
 }

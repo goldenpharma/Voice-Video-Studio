@@ -115,3 +115,30 @@ export async function onListRemoteComplete(_job: JobRow, result: Record<string, 
   const gone = ((data ?? []) as { id: string; provider_voice_id: string }[]).filter((v) => !seen.has(v.provider_voice_id)).map((v) => v.id);
   if (gone.length) await db.from("voices").update({ enabled: false }).in("id", gone);
 }
+
+/** Settings → Test for a voice key (one word, or the ElevenLabs voice list). The words match the worker's TEST_WORDS. */
+export const KEY_TEST_TEXT: Record<"google_chirp" | "sarvam", string> = { google_chirp: "Hello.", sarvam: "வணக்கம்." };
+export type KeyTestProvider = "elevenlabs" | "google_chirp" | "sarvam";
+
+export async function startKeyTest(owner: Member, provider: KeyTestProvider): Promise<{ ok: true; jobId: string } | Fail> {
+  const info = PROVIDERS[provider];
+  const conn = await providerConnections();
+  if (!info.key || !conn[provider]) return { ok: false, reason: "not_connected", error: NOT_CONNECTED_MESSAGE };
+  const money = provider === "elevenlabs" ? null : await voiceMoney(provider, KEY_TEST_TEXT[provider].length, "voice.key_test");
+  if (money?.blocked) return { ok: false, reason: "cap_reached", error: money.line?.text ?? capReachedText((await getSettings()).budget_cap_inr) };
+  const started = await startJob({
+    type: "voice.key_test",
+    projectId: null,
+    title: `Testing the ${info.label} key`,
+    input: { provider, ...(money?.plan.paid ? { pricing: money.plan.pricing, char_budget: money.plan.charBudget } : {}) },
+    keys: [info.key],
+    compute: "cpu",
+    spend: money?.plan.paid && money.plan.reserveInr > 0 ? money.spend : null,
+    actor: { id: owner.id, name: owner.display_name || owner.email },
+  });
+  if (!started.ok) {
+    if (started.reason === "cap_reached") return { ok: false, reason: "cap_reached", error: capReachedText((await getSettings()).budget_cap_inr) };
+    return { ok: false, reason: started.reason === "not_connected" ? "not_connected" : undefined, error: started.message };
+  }
+  return { ok: true, jobId: started.jobId };
+}
