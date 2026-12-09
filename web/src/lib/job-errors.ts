@@ -115,3 +115,20 @@ export function failureText(type: string, code: string | null | undefined): Fail
   if (!code) return GENERIC;
   return FAILURE_TEXT_BY_TYPE[type]?.[code] ?? FAILURE_TEXT[code] ?? GENERIC;
 }
+
+// Phase 8 — photos & media. The texts the Photos tab shows when fetching or checking a photo fails.
+const PHOTO_GONE: FailureText = { what: "This photo was deleted after 24 hours.", try: "Press 'Fetch again' to get it back, or upload it again." };
+const DOWNLOAD_FAILED: FailureText = { what: "Could not download this photo.", try: "Open the source page, save the original file and upload it." };
+const ASSET_TEXT: Record<string, FailureText> = {
+  download_failed: DOWNLOAD_FAILED,
+  network: DOWNLOAD_FAILED,
+  provider_5xx: DOWNLOAD_FAILED,
+  bad_link: { what: "That address is not a photo on the open internet.", try: "Paste the address of the image itself (it usually ends in .jpg or .png), or upload the file." },
+  not_image: { what: "This file is not a photo the app can read.", try: "Upload a JPG, PNG or WebP file." },
+  not_video: { what: "This file is not a recording the app can read.", try: "Upload an MP4, MOV or WebM recording." },
+  too_large: { what: "This file is too big.", try: "Photos can be up to 60 MB and recordings up to 2 GB. Export a smaller copy and upload it." },
+  input_missing: PHOTO_GONE,
+  render_failed: { what: "Could not make this version of the photo.", try: "Try again, or pick another treatment." },
+  bad_input: { what: "The photo details were not complete.", try: "Pick the photo again." },
+};
+for (const t of ["asset.ingest", "asset.treat", "asset.auto_pick"]) FAILURE_TEXT_BY_TYPE[t] = ASSET_TEXT;

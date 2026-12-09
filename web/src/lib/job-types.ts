@@ -217,6 +217,16 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Planning one scene again",
   },
+  // Phase 8 — photos & media: fetch + quality gate, treatments, "Find photos for all". Free (CPU, Modal credit).
+  "asset.ingest": {
+    compute: "cpu",
+    keys: [],
+    uploads: { asset_original: "working", asset_preview: "working" },
+    tool: "media",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Fetching and checking a photo",
+  },
   "research.transcripts": {
     compute: "cpu",
     keys: [],

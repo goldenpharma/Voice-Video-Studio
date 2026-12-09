@@ -1,0 +1,12 @@
+{
+  "note": "Photo quality gate (rule 18, Phase 8): both web/src/lib/assets-core.ts and worker/studio_worker/assets/quality.py must give these answers. Sharpness below 90 is rejected; width below 2,400 px is small_only (photo card, cut-out or portrait pan; drawn at most width / 1.15); otherwise pass. The numbers are always in the message.",
+  "cases": [
+    { "width": 3872, "sharpness": 214.37, "gate": "pass", "lines": ["Width 3,872 px — good for full screen", "Sharpness 214 — good"], "max_draw_width": null },
+    { "width": 2400, "sharpness": 90, "gate": "pass", "lines": ["Width 2,400 px — good for full screen", "Sharpness 90 — good"], "max_draw_width": null },
+    { "width": 1600, "sharpness": 150.2, "gate": "small_only", "lines": ["Width 1,600 px — too narrow for full screen (needs about 2,400). It will be used smaller, as a photo card.", "Sharpness 150 — good"], "max_draw_width": 1391 },
+    { "width": 2399, "sharpness": 300, "gate": "small_only", "lines": ["Width 2,399 px — too narrow for full screen (needs about 2,400). It will be used smaller, as a photo card.", "Sharpness 300 — good"], "max_draw_width": 2086 },
+    { "width": 4000, "sharpness": 62.4, "gate": "reject", "lines": ["Width 4,000 px — good for full screen", "Sharpness 62 — too blurry (needs 90). Pick another photo."], "max_draw_width": null },
+    { "width": 1200, "sharpness": 89.6, "gate": "reject", "lines": ["Width 1,200 px — too narrow for full screen (needs about 2,400). It will be used smaller, as a photo card.", "Sharpness 89 — too blurry (needs 90). Pick another photo."], "max_draw_width": 1043 },
+    { "width": 125000, "sharpness": 1234567, "gate": "pass", "lines": ["Width 1,25,000 px — good for full screen", "Sharpness 12,34,567 — good"], "max_draw_width": null }
+  ]
+}
