@@ -1,37 +1,257 @@
-// Tiny stand-in for Supabase Auth + REST, used only by the Playwright shell tests.
+// Tiny stand-in for Supabase Auth + REST + Storage, used only by the Playwright smoke tests.
 // Run: node tests/e2e/fake-supabase.mjs <port> <role>
+// Keeps rows in memory (reset on restart) and understands the small part of PostgREST the studio uses.
 import http from "node:http";
+import { randomUUID } from "node:crypto";
 
 const port = Number(process.argv[2] ?? 54399);
 const role = process.argv[3] ?? "owner";
 const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated", email: "owner@example.com" };
-const members = [
-  { id: "10000000-0000-4000-8000-000000000001", email: "owner@example.com", display_name: "Sidfiy", role, user_id: user.id, active: true, created_at: "2026-12-09T00:00:00Z" },
-  { id: "10000000-0000-4000-8000-000000000002", email: "faizan@example.com", display_name: "Faizan", role: "editor", user_id: null, active: true, created_at: "2026-12-09T01:00:00Z" },
-];
+
+function channel(slug, name, extra) {
+  const row = {
+    id: randomUUID(),
+    slug,
+    name,
+    handle: "",
+    youtube_channel_id: null,
+    language: "en-US",
+    made_for_kids: false,
+    altered_content: "yes",
+    default_look: "doodle",
+    script_rules: "",
+    title_pattern: "",
+    title_max_chars: 90,
+    title_must_include: [],
+    chapter_rules: "",
+    min_length_seconds: 480,
+    target_min_seconds: 480,
+    target_max_seconds: 900,
+    min_words: null,
+    words_per_minute: 179,
+    brand_terms: [],
+    default_voice_id: null,
+    default_voice_note: "",
+    voice_usually_uploaded: false,
+    category_id: 28,
+    schedule_time_ist: "00:00:00",
+    default_tags: [],
+    description_footer: "",
+    competitors: [],
+    notes: "",
+    created_at: "2026-12-09T00:00:00Z",
+    updated_at: "2026-12-09T00:00:00Z",
+    updated_by: null,
+    ...extra,
+  };
+  const { id, slug: _s, sort: _o, created_at: _c, updated_at: _u, updated_by: _b, ...seed } = row;
+  void id;
+  return { ...row, seed };
+}
+
+const tables = {
+  members: [
+    { id: "10000000-0000-4000-8000-000000000001", email: "owner@example.com", display_name: "Sidfiy", role, user_id: user.id, active: true, created_at: "2026-12-09T00:00:00Z" },
+    { id: "10000000-0000-4000-8000-000000000002", email: "faizan@example.com", display_name: "Faizan", role: "editor", user_id: null, active: true, created_at: "2026-12-09T01:00:00Z" },
+  ],
+  channels: [
+    channel("handset-graveyard", "Handset Graveyard", {
+      handle: "@handsetgraveyard",
+      youtube_channel_id: "UCSKdlkmKyOKEVj0amwNn83w",
+      title_pattern: "Every [DEAD / FAILED / WORST] [group] Explained in N Minutes",
+      target_max_seconds: 720,
+      brand_terms: ["iDEN", "Cingular", "Amp'd"],
+      default_voice_note: "Caspian (made in Decible, uploaded)",
+      voice_usually_uploaded: true,
+      sort: 1,
+    }),
+    channel("prompt-to-frame", "Prompt To Frame", { handle: "@prompttoframes", default_look: "cards", min_words: 2200, target_max_seconds: 1800, sort: 2 }),
+    channel("the-vanishing-road", "The Vanishing Road", { handle: "@thevanishingroad", default_look: "maps", category_id: 27, sort: 3 }),
+    channel("golden-pharma", "Golden Pharma", { language: "ta", altered_content: "if_ai_narration", default_look: "cards", min_length_seconds: 60, target_min_seconds: 60, target_max_seconds: 600, category_id: 22, sort: 4 }),
+    channel("computer-world", "Computer World", { language: "ta", altered_content: "if_ai_narration", default_look: "cards", min_length_seconds: 60, target_min_seconds: 60, target_max_seconds: 600, category_id: 27, sort: 5 }),
+  ],
+  projects: [],
+  project_steps: [],
+  project_activity: [],
+  approvals: [],
+  media_files: [],
+  settings: [],
+};
+const objects = new Set();
+
+function cors(res) {
+  res.setHeader("access-control-allow-origin", "*");
+  res.setHeader("access-control-allow-headers", "*");
+  res.setHeader("access-control-allow-methods", "GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS");
+  res.setHeader("access-control-expose-headers", "*");
+}
 
 function send(res, status, body, accept = "") {
   let payload = body;
-  if (Array.isArray(body) && accept.includes("vnd.pgrst.object")) payload = body[0] ?? null;
+  if (Array.isArray(body) && accept.includes("vnd.pgrst.object")) {
+    if (body.length === 0 && status === 200) payload = null;
+    else payload = body[0];
+  }
+  cors(res);
   res.writeHead(status, { "content-type": "application/json", "content-range": "0-0/*" });
   res.end(payload === undefined ? "" : JSON.stringify(payload));
+}
+
+function parseValue(v) {
+  if (v === "null") return null;
+  if (v === "true") return true;
+  if (v === "false") return false;
+  return v;
+}
+function same(a, b) {
+  if (typeof a === "number") return String(a) === String(b);
+  return a === b;
+}
+function likeRe(p) {
+  const src = p
+    .replace(/[.+?^${}()|[\]]/g, "\\$&")
+    .replace(/\\\\([%_])/g, "\u0000$1")
+    .replace(/[%*]/g, ".*")
+    .replace(/_/g, ".")
+    .replace(/\u0000(.)/g, "\\$1");
+  return new RegExp(`^${src}$`, "is");
+}
+function filterFor(col, expr) {
+  let neg = false;
+  if (expr.startsWith("not.")) {
+    neg = true;
+    expr = expr.slice(4);
+  }
+  const dot = expr.indexOf(".");
+  const op = expr.slice(0, dot);
+  const val = expr.slice(dot + 1);
+  let f;
+  if (op === "eq") f = (r) => same(r[col], parseValue(val));
+  else if (op === "neq") f = (r) => !same(r[col], parseValue(val));
+  else if (op === "is") f = (r) => (r[col] ?? null) === parseValue(val);
+  else if (op === "in") {
+    const list = val.replace(/^\(|\)$/g, "").split(",").map((s) => s.replace(/^"|"$/g, ""));
+    f = (r) => list.includes(String(r[col]));
+  } else if (op === "ilike") f = (r) => likeRe(decodeURIComponent(val)).test(String(r[col] ?? ""));
+  else if (op === "gte") f = (r) => String(r[col]) >= val;
+  else if (op === "lte") f = (r) => String(r[col]) <= val;
+  else if (op === "lt") f = (r) => String(r[col]) < val;
+  else f = () => true;
+  return neg ? (r) => !f(r) : f;
+}
+
+function query(url) {
+  const filters = [];
+  let order = [];
+  let limit = null;
+  for (const [k, v] of url.searchParams) {
+    if (k === "select" || k === "on_conflict" || k === "columns") continue;
+    if (k === "order") order = v.split(",").map((o) => o.split("."));
+    else if (k === "limit") limit = Number(v);
+    else filters.push(filterFor(k, v));
+  }
+  return { match: (r) => filters.every((f) => f(r)), order, limit };
+}
+
+function rpc(name, args) {
+  if (name === "create_project_steps") {
+    for (let n = 1; n <= 13; n++) {
+      if (!tables.project_steps.some((s) => s.project_id === args.p_project && s.step_no === n)) {
+        tables.project_steps.push({ project_id: args.p_project, step_no: n, state: "todo", fail_count: 0, summary: null, fail_what: null, fail_try: null, skip_reason: null, updated_at: new Date().toISOString(), updated_by: null });
+      }
+    }
+    return null;
+  }
+  return 0;
+}
+
+function storage(req, res, path, body) {
+  // /storage/v1/object/upload/sign/studio-media/<path>   POST -> token, PUT -> upload
+  const signUpload = path.match(/^\/storage\/v1\/object\/upload\/sign\/studio-media\/(.+)$/);
+  if (signUpload) {
+    const p = decodeURIComponent(signUpload[1]);
+    if (req.method === "POST") return send(res, 200, { url: `/object/upload/sign/studio-media/${p}?token=fake-token` });
+    objects.add(p);
+    return send(res, 200, { Key: `studio-media/${p}` });
+  }
+  const sign = path.match(/^\/storage\/v1\/object\/sign\/studio-media\/(.+)$/);
+  if (sign) return send(res, 200, { signedURL: `/object/sign/studio-media/${sign[1]}?token=fake` });
+  if (path === "/storage/v1/object/list/studio-media") {
+    const { prefix = "", search = "" } = JSON.parse(body || "{}");
+    const out = [...objects]
+      .filter((o) => o.startsWith(`${prefix}/`) && o.slice(prefix.length + 1).includes(search))
+      .map((o) => ({ name: o.slice(prefix.length + 1), id: o, metadata: { size: 1000, mimetype: "audio/mpeg" } }));
+    return send(res, 200, out);
+  }
+  return send(res, 200, {});
 }
 
 http
   .createServer((req, res) => {
     const url = new URL(req.url, "http://x");
     const accept = String(req.headers.accept ?? "");
+    const prefer = String(req.headers.prefer ?? "");
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
+      if (req.method === "OPTIONS") {
+        cors(res);
+        res.writeHead(204);
+        return res.end();
+      }
       if (url.pathname === "/auth/v1/user") return send(res, 200, user);
       if (url.pathname.startsWith("/auth/v1/logout")) return send(res, 204);
-      if (url.pathname.startsWith("/rest/v1/rpc/")) return send(res, 200, 0);
+      if (url.pathname.startsWith("/storage/v1/")) return storage(req, res, url.pathname, body);
+      if (url.pathname.startsWith("/rest/v1/rpc/")) {
+        const name = url.pathname.replace("/rest/v1/rpc/", "");
+        return send(res, 200, rpc(name, JSON.parse(body || "{}")));
+      }
       const table = url.pathname.replace("/rest/v1/", "");
-      if (req.method !== "GET") return send(res, 200, []);
-      if (table === "members") {
-        const email = url.searchParams.get("email")?.replace(/^eq\./, "");
-        return send(res, 200, email ? members.filter((m) => m.email === email) : members, accept);
+      const rows = (tables[table] ??= []);
+      const q = query(url);
+      const wantRows = prefer.includes("return=representation");
+
+      if (req.method === "GET" || req.method === "HEAD") {
+        let out = rows.filter(q.match);
+        for (const [col, dir] of [...q.order].reverse()) {
+          out = [...out].sort((a, b) => {
+            const x = a[col] ?? "";
+            const y = b[col] ?? "";
+            return (x < y ? -1 : x > y ? 1 : 0) * (dir === "desc" ? -1 : 1);
+          });
+        }
+        if (q.limit !== null) out = out.slice(0, q.limit);
+        return send(res, 200, out, accept);
+      }
+      if (req.method === "POST") {
+        const input = JSON.parse(body || "[]");
+        const list = Array.isArray(input) ? input : [input];
+        const conflict = (url.searchParams.get("on_conflict") ?? "").split(",").filter(Boolean);
+        const out = [];
+        for (const p of list) {
+          const existing = conflict.length && prefer.includes("merge-duplicates") ? rows.find((r) => conflict.every((c) => same(r[c], p[c]))) : null;
+          if (existing) {
+            Object.assign(existing, p);
+            out.push(existing);
+          } else {
+            const now = new Date().toISOString();
+            const row = { id: randomUUID(), created_at: now, ...(table === "projects" ? { updated_at: now, archived_at: null, cover_path: null, status: "draft", current_step: 1, script_version: 1 } : {}), ...p };
+            rows.push(row);
+            out.push(row);
+          }
+        }
+        return send(res, 201, wantRows ? out : undefined, accept);
+      }
+      if (req.method === "PATCH") {
+        const patch = JSON.parse(body || "{}");
+        const out = rows.filter(q.match);
+        for (const r of out) Object.assign(r, patch);
+        return send(res, 200, wantRows ? out : undefined, accept);
+      }
+      if (req.method === "DELETE") {
+        const out = rows.filter(q.match);
+        tables[table] = rows.filter((r) => !q.match(r));
+        return send(res, 200, wantRows ? out : undefined, accept);
       }
       return send(res, 200, [], accept);
     });

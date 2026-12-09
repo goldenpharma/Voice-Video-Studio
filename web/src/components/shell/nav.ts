@@ -44,7 +44,6 @@ export const COMING_LATER: Record<string, { title: string; phase: number; line: 
   media: { title: "Photos & media", phase: 8, line: "Find free real photos or upload your own." },
   edit: { title: "Edit by text", phase: 13, line: "Delete words in the transcript to cut the video." },
   shorts: { title: "Shorts", phase: 14, line: "Find the best moments and make tall Shorts with big captions." },
-  channels: { title: "Channels", phase: 2, line: "The rules and upload defaults for each of your channels." },
   usage: { title: "Usage", phase: 17, line: "Every rupee and credit used, month by month." },
 };
 

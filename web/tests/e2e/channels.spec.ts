@@ -1,0 +1,34 @@
+import { expect, test } from "@playwright/test";
+import { expectNoSideScroll, fakeSignIn } from "./helpers";
+
+test.skip(!process.env.E2E_FAKE_SUPABASE, "Channel tests need the fake Supabase stand-in");
+test.describe.configure({ mode: "serial" });
+
+test.beforeEach(async ({ context, baseURL }) => {
+  await fakeSignIn(context, baseURL!);
+});
+
+test("channels list shows the five channels", async ({ page }) => {
+  await page.goto("/channels");
+  await expect(page.getByRole("heading", { name: "Channels", exact: true })).toBeVisible();
+  for (const name of ["Handset Graveyard", "Prompt To Frame", "The Vanishing Road", "Golden Pharma", "Computer World"]) {
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  }
+  await expect(page.getByText("Tamil").first()).toBeVisible();
+  await expectNoSideScroll(page);
+});
+
+test("owner edits a channel's title pattern and it stays after reload", async ({ page }, info) => {
+  const pattern = `Every WORST phone ${info.project.name}`;
+  await page.goto("/channels/handset-graveyard");
+  await expect(page.getByRole("heading", { name: "Handset Graveyard" })).toBeVisible();
+  await page.getByLabel("Title pattern").fill(pattern);
+  await page.getByLabel("Minimum length").fill("9:00");
+  await expect(page.getByText("You have unsaved changes.")).toBeVisible();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Channel rules saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Title pattern")).toHaveValue(pattern);
+  await expect(page.getByLabel("Minimum length")).toHaveValue("9:00");
+  await expectNoSideScroll(page);
+});

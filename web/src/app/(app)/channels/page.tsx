@@ -1,0 +1,67 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { requireMember } from "@/lib/auth";
+import { listChannels } from "@/lib/channels";
+import { LANGUAGE_LABELS, LOOK_LABELS, type Channel } from "@/lib/channels-core";
+import { formatDuration } from "@/lib/format";
+import { PageHeader } from "@/components/shell/PageHeader";
+import { ChannelBadge } from "@/components/channels/ChannelBadge";
+import { Card, EmptyState, ErrorState, Pill } from "@/components/ui";
+
+export const metadata: Metadata = { title: "Channels" };
+export const dynamic = "force-dynamic";
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-3 text-sm">
+      <dt className="text-zinc-500 dark:text-zinc-400">{label}</dt>
+      <dd className="min-w-0 truncate text-right">{value}</dd>
+    </div>
+  );
+}
+
+export default async function ChannelsPage() {
+  await requireMember();
+  let channels: Channel[] | null = null;
+  try {
+    channels = await listChannels();
+  } catch {
+    channels = null;
+  }
+
+  return (
+    <div>
+      <PageHeader title="Channels" line="The rules and upload defaults for each of your channels." />
+      {channels === null ? (
+        <ErrorState reason="Could not load your channels." fix="Check your internet and reload the page." />
+      ) : channels.length === 0 ? (
+        <EmptyState text="No channels yet. The owner's five channels appear here once the database is set up." />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {channels.map((c) => (
+            <Link key={c.id} href={`/channels/${c.slug}`} className="group">
+              <Card className="h-full transition-colors group-hover:border-indigo-500">
+                <div className="mb-3 flex items-center gap-3">
+                  <ChannelBadge slug={c.slug} name={c.name} />
+                  <div className="min-w-0">
+                    <h2 className="truncate font-heading text-xl leading-tight">{c.name}</h2>
+                    <p className="truncate text-sm text-zinc-500 dark:text-zinc-400">{c.handle || "No handle yet"}</p>
+                  </div>
+                </div>
+                <dl className="space-y-1">
+                  <Row label="Look" value={LOOK_LABELS[c.default_look]} />
+                  <Row label="Language" value={LANGUAGE_LABELS[c.language]} />
+                  <Row label="Minimum length" value={formatDuration(c.min_length_seconds)} />
+                  <Row label="Default voice" value={c.default_voice_note || "Not set"} />
+                </dl>
+                <div className="mt-3">
+                  <Pill tone="grey">YouTube: Not connected</Pill>
+                </div>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
