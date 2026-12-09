@@ -1,10 +1,44 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { UserPlus } from "lucide-react";
+import { useId, useState, useTransition } from "react";
+import { Eye, EyeOff, UserPlus } from "lucide-react";
 import { Button, Card, Dialog, EmptyState, Pill, TextField, inputClass, useToast } from "@/components/ui";
 import type { Member } from "@/lib/members";
 import { addMemberAction, changeRoleAction, removeMemberAction } from "./actions";
+
+/** Temporary password, hidden by default, with an eye button to show it (so it can be read out to the new member). */
+function PasswordField({ value, onChange, error }: { value: string; onChange: (v: string) => void; error: string | null }) {
+  const id = useId();
+  const [shown, setShown] = useState(false);
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-sm font-medium">
+        Temporary password
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type={shown ? "text" : "password"}
+          autoComplete="new-password"
+          aria-invalid={error ? true : undefined}
+          className={`${inputClass} pr-12`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <button
+          type="button"
+          onClick={() => setShown((x) => !x)}
+          aria-label={shown ? "Hide password" : "Show password"}
+          aria-pressed={shown}
+          className="absolute inset-y-0 right-0 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+        >
+          {shown ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+        </button>
+      </div>
+      {error ? <p className="mt-1 text-sm text-accent">{error}</p> : <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Used only if this email has no login yet. At least 10 characters.</p>}
+    </div>
+  );
+}
 
 function AddMemberDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const toast = useToast();
@@ -62,13 +96,9 @@ function AddMemberDialog({ open, onClose }: { open: boolean; onClose: () => void
           <option value="owner">Owner</option>
         </select>
       </div>
-      <TextField
-        label="Temporary password"
-        type="text"
-        autoComplete="off"
+      <PasswordField
         value={form.tempPassword}
-        onChange={(e) => setForm({ ...form, tempPassword: e.target.value })}
-        hint="Used only if this email has no login yet. At least 10 characters."
+        onChange={(v) => setForm({ ...form, tempPassword: v })}
         error={err("tempPassword")}
       />
       {error && !error.field ? <p className="text-sm text-accent">{error.text}</p> : null}
@@ -79,6 +109,7 @@ function AddMemberDialog({ open, onClose }: { open: boolean; onClose: () => void
 function MemberCard({ member, isMe }: { member: Member; isMe: boolean }) {
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
+  const [demoteSelf, setDemoteSelf] = useState(false);
   const [pending, start] = useTransition();
   const name = member.display_name || member.email;
 
@@ -86,6 +117,7 @@ function MemberCard({ member, isMe }: { member: Member; isMe: boolean }) {
     start(async () => {
       const r = await fn();
       setConfirm(false);
+      setDemoteSelf(false);
       if (r.ok) toast(r.message ?? "Done.");
       else toast(r.error ?? "Could not do that.", "error");
     });
@@ -108,7 +140,10 @@ function MemberCard({ member, isMe }: { member: Member; isMe: boolean }) {
           <Button
             variant="secondary"
             loading={pending}
-            onClick={() => run(() => changeRoleAction(member.id, member.role === "owner" ? "editor" : "owner"))}
+            onClick={() =>
+              // Making yourself an editor locks you out of Settings, so ask first.
+              isMe && member.role === "owner" ? setDemoteSelf(true) : run(() => changeRoleAction(member.id, member.role === "owner" ? "editor" : "owner"))
+            }
           >
             {member.role === "owner" ? "Make editor" : "Make owner"}
           </Button>
@@ -135,6 +170,23 @@ function MemberCard({ member, isMe }: { member: Member; isMe: boolean }) {
         <p className="text-sm">
           Remove {name} from the studio? They will not be able to sign in.
         </p>
+      </Dialog>
+      <Dialog
+        open={demoteSelf}
+        onClose={() => setDemoteSelf(false)}
+        title="Make yourself an editor?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDemoteSelf(false)}>
+              Cancel
+            </Button>
+            <Button variant="accent" loading={pending} onClick={() => run(() => changeRoleAction(member.id, "editor"))}>
+              Make me an editor
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">You will lose Settings, keys, budget and members straight away. Another owner would have to make you owner again.</p>
       </Dialog>
     </Card>
   );

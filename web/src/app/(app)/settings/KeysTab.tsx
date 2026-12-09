@@ -115,7 +115,7 @@ export function KeysTab({ statuses }: { statuses: SecretStatus[] }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {KEY_CARDS.map((card) => (
-        <Card key={card.id}>
+        <Card key={card.id} id={`key-card-${card.id}`} className="scroll-mt-20">
           <div className="mb-3 flex items-start gap-3">
             <KeyRound className="mt-1 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden />
             <div>

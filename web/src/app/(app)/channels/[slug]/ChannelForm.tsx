@@ -103,7 +103,8 @@ function Select({
 function Toggle({ label, checked, onChange, disabled, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled: boolean; hint?: string }) {
   const id = useId();
   return (
-    <div className="flex items-start gap-3">
+    // The whole row is the label, at least 44 px tall, so the tap target is big enough on a phone.
+    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm">
       <input
         id={id}
         type="checkbox"
@@ -112,11 +113,11 @@ function Toggle({ label, checked, onChange, disabled, hint }: { label: string; c
         onChange={(e) => onChange(e.target.checked)}
         className="mt-1 h-5 w-5 shrink-0 accent-indigo-600"
       />
-      <label htmlFor={id} className="text-sm">
+      <span>
         <span className="font-medium">{label}</span>
         {hint ? <span className="block text-xs text-zinc-500 dark:text-zinc-400">{hint}</span> : null}
-      </label>
-    </div>
+      </span>
+    </label>
   );
 }
 

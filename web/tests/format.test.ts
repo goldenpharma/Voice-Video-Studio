@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAgo, formatBytes, formatDate, formatDuration, formatExpiresIn, formatINR, formatTime, usdToInr } from "@/lib/format";
+import { formatAgo, formatBytes, formatDate, formatDuration, formatExpiresIn, formatINR, formatTime, formatUSD, meterAmounts, percentUsed, usdToInr } from "@/lib/format";
 
 describe("formatINR", () => {
   it("uses Indian grouping", () => {
@@ -53,5 +53,19 @@ describe("durations", () => {
     expect(formatBytes(500)).toBe("500 B");
     expect(formatBytes(1536)).toBe("1.5 KB");
     expect(formatBytes(250 * 1024 * 1024)).toBe("250 MB");
+  });
+});
+
+describe("budget meter text", () => {
+  it("shows the Claude credit in dollars and other meters in rupees", () => {
+    expect(formatUSD(0)).toBe("$0");
+    expect(formatUSD(2.4)).toBe("$2.40");
+    expect(meterAmounts({ meter: "claude", spentInr: 0, capInr: 9500, usdRate: 95 })).toBe("$0 of $100");
+    expect(meterAmounts({ meter: "paid", spentInr: 820, capInr: 1000 })).toBe("₹820 of ₹1,000");
+  });
+
+  it("says how much is used once the warning level is reached", () => {
+    expect(percentUsed(80)).toBe("80% used");
+    expect(percentUsed(83.7)).toBe("83% used");
   });
 });

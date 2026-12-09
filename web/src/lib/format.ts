@@ -18,6 +18,26 @@ export function usdToInr(usd: number, rate: number): number {
   return Math.round(usd * rate * 100) / 100;
 }
 
+/** $100 or $2.40 (cents only when there are some). */
+export function formatUSD(amount: number): string {
+  if (!Number.isFinite(amount)) return "$0";
+  const sign = amount < 0 ? "-" : "";
+  const cents = Math.round(Math.abs(amount) * 100);
+  return `${sign}$${cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2)}`;
+}
+
+/** The amount line of a budget meter: dollars for the Claude credit (set in $), rupees otherwise. */
+export function meterAmounts(r: { meter: string; spentInr: number; capInr: number | null; usdRate?: number }): string {
+  const cap = r.capInr ?? 0;
+  if (r.meter === "claude" && r.usdRate && r.usdRate > 0) return `${formatUSD(r.spentInr / r.usdRate)} of ${formatUSD(cap / r.usdRate)}`;
+  return `${formatINR(r.spentInr)} of ${formatINR(cap)}`;
+}
+
+/** "83% used", shown beside a meter once it reaches the warning level. */
+export function percentUsed(percent: number): string {
+  return `${Math.min(100, Math.floor(percent))}% used`;
+}
+
 function toDate(d: Date | string | number): Date {
   return d instanceof Date ? d : new Date(d);
 }

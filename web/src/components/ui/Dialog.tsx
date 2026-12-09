@@ -17,15 +17,27 @@ export function Dialog({ open, onClose, title, children, footer, className }: Di
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
 
+  // Kept in a ref so a new onClose on each parent render does not re-run the effect (and move focus while typing).
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") closeRef.current();
     };
     document.addEventListener("keydown", onKey);
-    panel.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+    // First field gets focus; with no field, the first footer/body button; the Close X only as a last resort.
+    const root = panel.current;
+    const first =
+      root?.querySelector<HTMLElement>('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])') ??
+      root?.querySelector<HTMLElement>("button:not([data-dialog-close]):not([disabled]), a[href]") ??
+      root?.querySelector<HTMLElement>("[data-dialog-close]");
+    first?.focus();
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (
@@ -50,6 +62,7 @@ export function Dialog({ open, onClose, title, children, footer, className }: Di
             type="button"
             onClick={onClose}
             aria-label="Close"
+            data-dialog-close
             className="-mr-2 -mt-2 inline-flex h-11 w-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
             <X className="h-5 w-5" aria-hidden />

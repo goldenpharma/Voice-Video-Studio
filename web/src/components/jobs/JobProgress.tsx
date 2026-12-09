@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Skeleton, useToast } from "@/components/ui";
 import { POLL_MS, isActive, type JobView } from "@/lib/jobs-core";
@@ -50,7 +51,17 @@ export function JobProgress({
   usePoll(load, POLL_MS, !job || isActive(job.status));
 
   if (!job) {
-    return lost ? <p className="text-sm text-zinc-500">This job could not be found.</p> : <Skeleton className="h-28" />;
+    return lost ? (
+      <p className="text-sm text-zinc-500">
+        This job could not be found.{" "}
+        <Link href="/jobs" className="font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-500 dark:text-indigo-400">
+          Open Jobs
+        </Link>{" "}
+        to see recent work.
+      </p>
+    ) : (
+      <Skeleton className="h-28" />
+    );
   }
   return (
     <JobCardView

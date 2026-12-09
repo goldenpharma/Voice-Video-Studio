@@ -8,6 +8,8 @@ export type MeterReading = {
   capInr: number | null;
   level: BudgetLevel;
   percent: number;
+  /** Rupees per dollar (the Claude credit is set and shown in dollars). */
+  usdRate?: number;
 };
 
 export function computeBudgetStatus(spentInr: number, capInr: number | null, warnPercent: number): { level: BudgetLevel; percent: number } {

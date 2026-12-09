@@ -15,6 +15,7 @@ test("channels list shows the five channels", async ({ page }) => {
     await expect(page.getByRole("heading", { name })).toBeVisible();
   }
   await expect(page.getByText("Tamil").first()).toBeVisible();
+  await expect(page.getByText("Yes if narration is AI").first()).toBeVisible();
   await expectNoSideScroll(page);
 });
 

@@ -1,5 +1,14 @@
+import Link from "next/link";
 import { PlugZap } from "lucide-react";
 import { cn } from "./cn";
+
+/** Settings → API keys card for each feature name the cards show (so the owner lands on the right card). */
+const KEY_CARD: Record<string, string> = { Worker: "worker", ElevenLabs: "elevenlabs", Google: "google", "Google Chirp": "google", Sarvam: "sarvam", RunPod: "runpod", Claude: "anthropic" };
+
+export function settingsKeysHref(what?: string): string {
+  const card = what ? KEY_CARD[what] : undefined;
+  return card ? `/settings?tab=keys#key-card-${card}` : "/settings?tab=keys";
+}
 
 /** Grey card for a feature whose key or account is missing. Never crashes the page. */
 export function NotConnected({ isOwner, what, className }: { isOwner: boolean; what?: string; className?: string }) {
@@ -13,7 +22,16 @@ export function NotConnected({ isOwner, what, className }: { isOwner: boolean; w
       <PlugZap className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <p>
         {what ? <span className="font-medium text-zinc-800 dark:text-zinc-200">{what}: </span> : null}
-        {isOwner ? "Not connected yet — add your key in Settings" : "Not connected yet — ask the owner to add the key in Settings"}
+        {isOwner ? (
+          <>
+            Not connected yet — add your key in{" "}
+            <Link href={settingsKeysHref(what)} className="font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-500 dark:text-indigo-400">
+              Settings
+            </Link>
+          </>
+        ) : (
+          "Not connected yet — ask the owner to add the key in Settings"
+        )}
       </p>
     </div>
   );

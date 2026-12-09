@@ -8,7 +8,7 @@ import { Spark, APP_NAME } from "@/components/brand/Wordmark";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { Pill } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
-import { formatINR } from "@/lib/format";
+import { formatINR, percentUsed } from "@/lib/format";
 import type { MeterReading } from "@/lib/budget-status";
 import { BudgetMeter, meterTone } from "./BudgetMeter";
 import { CREATE_ITEMS, HOME, MANAGE_ITEMS, NEW_VIDEO, SEARCH_ICON, isActive, titleForPath, type NavItem } from "./nav";
@@ -254,6 +254,7 @@ export function AppShell({ member, meters, children }: { member: ShellMember; me
           {meters ? (
             <Pill tone={meters.paid.level === "stopped" ? "red" : meters.paid.level === "warn" ? "amber" : "grey"} className="md:hidden">
               {formatINR(meters.paid.spentInr)} / {formatINR(meters.paid.capInr ?? 0)}
+              {meters.paid.level === "warn" ? ` · ${percentUsed(meters.paid.percent)}` : null}
             </Pill>
           ) : null}
         </header>

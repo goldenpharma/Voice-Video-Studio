@@ -1,4 +1,4 @@
-import { formatINR } from "@/lib/format";
+import { meterAmounts, percentUsed } from "@/lib/format";
 import type { MeterReading } from "@/lib/budget-status";
 import { ProgressBar } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
@@ -20,11 +20,12 @@ export function BudgetMeter({ reading, label, small = false }: { reading: MeterR
             reading.level === "warn" && "text-amber-600 dark:text-amber-400",
           )}
         >
-          {formatINR(reading.spentInr)} of {formatINR(cap)}
+          {meterAmounts(reading)}
         </span>
       </div>
       <ProgressBar value={reading.spentInr} max={cap || 1} tone={meterTone(reading.level)} />
       {reading.level === "stopped" ? <p className="mt-1 text-xs font-medium text-accent">Paid actions stopped</p> : null}
+      {reading.level === "warn" ? <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">{percentUsed(reading.percent)}</p> : null}
     </div>
   );
 }

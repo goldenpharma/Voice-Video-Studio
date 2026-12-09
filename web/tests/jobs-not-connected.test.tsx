@@ -13,7 +13,8 @@ describe("job buttons when the worker is not connected", () => {
       </JobButton>,
     );
     expect(screen.queryByRole("button", { name: "Make voice" })).toBeNull();
-    expect(screen.getByText("Not connected yet — add your key in Settings")).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === "P" && Boolean(el.textContent?.endsWith("Not connected yet — add your key in Settings")))).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings?tab=keys#key-card-worker");
   });
 
   it("editor is told to ask the owner", () => {

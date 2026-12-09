@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireMember } from "@/lib/auth";
 import { listChannels } from "@/lib/channels";
-import { LANGUAGE_LABELS, LOOK_LABELS, type Channel } from "@/lib/channels-core";
+import { ALTERED_LABELS, LANGUAGE_LABELS, LOOK_LABELS, type Channel } from "@/lib/channels-core";
 import { formatDuration } from "@/lib/format";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { ChannelBadge } from "@/components/channels/ChannelBadge";
@@ -61,6 +61,7 @@ export default async function ChannelsPage() {
                 <dl className="space-y-1">
                   <Row label="Look" value={LOOK_LABELS[c.default_look]} />
                   <Row label="Language" value={LANGUAGE_LABELS[c.language]} />
+                  <Row label="Altered content" value={ALTERED_LABELS[c.altered_content]} />
                   <Row label="Minimum length" value={formatDuration(c.min_length_seconds)} />
                   <Row label="Default voice" value={(c.default_voice_id && voiceNames.get(c.default_voice_id)) || c.default_voice_note || "Not set"} />
                 </dl>

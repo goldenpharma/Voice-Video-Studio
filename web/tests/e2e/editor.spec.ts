@@ -27,6 +27,10 @@ test("editor sees STOP buttons greyed with 'Waiting for the owner'", async ({ pa
   await expect(step4.getByRole("button", { name: "Ask for changes" })).toBeDisabled();
   await expect(step4.getByText("Waiting for the owner", { exact: true })).toBeVisible();
   await expect(page.getByText("Scene plan is waiting for the owner.")).toBeVisible();
+  // A STOP step that is still To do is not waiting for the owner yet.
+  await page.getByRole("button", { name: /5\. 2-minute sample/ }).click();
+  await expect(page.locator("#step-5").getByText("Not ready yet. Finish the steps above first.")).toBeVisible();
+  await expect(page.locator("#step-5").getByText("Waiting for the owner", { exact: true })).toHaveCount(0);
   await expectNoSideScroll(page);
 });
 

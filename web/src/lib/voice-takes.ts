@@ -312,7 +312,7 @@ export async function redoChunk(member: Member, takeId: string, idx: number, con
   if (take.project_id) channelId = (await getProject(take.project_id))?.channel_id ?? null;
   const [spoken] = await spokenFor([chunk.text], channelId, settings.fixPronunciations);
   const money = await voiceMoney(voice.provider, spoken!.length, "voice.redo_chunk");
-  if (money.blocked) return { ok: false, reason: "cap_reached", error: money.line?.text ?? "" };
+  if (money.blocked) return { ok: false, reason: "cap_reached", error: money.line?.text ?? capReachedText((await getSettings()).budget_cap_inr) };
   if (money.plan.needsConfirm && !confirmed) return { ok: false, reason: "confirm", error: "Please confirm the cost.", estimateInr: money.plan.estimateInr };
 
   const others = chunks.filter((c) => c.idx !== idx && c.audio_path);

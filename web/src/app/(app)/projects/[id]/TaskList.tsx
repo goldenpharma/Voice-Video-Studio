@@ -96,6 +96,8 @@ export function TaskList({
           const isOpen = open.has(info.no);
           const isCurrent = info.no === current;
           const ready = info.stop ? stopReady(steps, info.no) : true;
+          // A STOP step still "To do" whose earlier steps are not finished cannot be approved yet.
+          const notReady = Boolean(info.stop) && state === "todo" && !ready;
           const panelId = `step-panel-${info.no}`;
           const result = state === "skipped" ? (s?.skip_reason ? `Skipped: ${s.skip_reason}` : "Skipped.") : s?.summary;
           return (
@@ -175,7 +177,7 @@ export function TaskList({
                       <>
                         <Button
                           variant="accent"
-                          disabled={!isOwner || archived || pending}
+                          disabled={!isOwner || archived || pending || notReady}
                           loading={busy === `${info.no}:approve`}
                           onClick={() => run(info.no, "approve")}
                         >
@@ -200,7 +202,11 @@ export function TaskList({
                       </>
                     ) : null}
                   </div>
-                  {info.stop && state !== "done" && !isOwner ? <p className="text-sm text-zinc-500 dark:text-zinc-400">Waiting for the owner</p> : null}
+                  {notReady ? (
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400">Not ready yet. Finish the steps above first.</p>
+                  ) : info.stop && state !== "done" && !isOwner ? (
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400">{state === "todo" ? "Not ready yet. Send it to the owner when it is." : "Waiting for the owner"}</p>
+                  ) : null}
                 </div>
               ) : null}
             </li>

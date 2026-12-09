@@ -61,10 +61,11 @@ test("owner approves a STOP step; out-of-order approve is refused; phone has no 
   await expect(page.getByText("Scene plan is waiting for your approval.")).toBeVisible();
   await expectNoSideScroll(page);
 
-  // Step 5 cannot be approved before step 4.
+  // Step 5 cannot be approved before step 4: its Approve button is greyed out and says why
+  // (the server refuses it too: unit tests in steps-core and projects-steps-actions).
   await page.getByRole("button", { name: /5\. 2-minute sample/ }).click();
-  await page.locator("#step-5").getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByText("Approve the scene plan (step 4) first.")).toBeVisible();
+  await expect(page.locator("#step-5").getByRole("button", { name: "Approve" })).toBeDisabled();
+  await expect(page.locator("#step-5").getByText("Not ready yet. Finish the steps above first.")).toBeVisible();
 
   await page.locator("#step-4").getByRole("button", { name: "Approve" }).click();
   await expect(page.locator("#step-4").getByText("Approved by Sidfiy.")).toBeVisible();

@@ -22,7 +22,7 @@ export async function readMeters(settings?: StudioSettings): Promise<{ paid: Met
   const [paid, claude, modal] = await Promise.all([monthSpend("paid"), monthSpend("claude"), monthSpend("modal")]);
   const make = (meter: "paid" | "claude" | "modal", spentInr: number): MeterReading => {
     const capInr = capFor(meter, s);
-    return { meter, spentInr, capInr, ...computeBudgetStatus(spentInr, capInr, s.budget_warn_percent) };
+    return { meter, spentInr, capInr, ...computeBudgetStatus(spentInr, capInr, s.budget_warn_percent), ...(meter === "claude" ? { usdRate: s.usd_inr_rate } : {}) };
   };
   return { paid: make("paid", paid), claude: make("claude", claude), modal: make("modal", modal) };
 }

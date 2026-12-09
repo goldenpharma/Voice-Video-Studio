@@ -123,7 +123,7 @@ export function ParagraphList({
                       setDraft(c.text);
                       setEditing(c.idx);
                     }}
-                    className="w-full break-words text-left text-sm leading-relaxed hover:text-indigo-600 disabled:cursor-default disabled:hover:text-inherit dark:hover:text-indigo-300"
+                    className="min-h-11 w-full break-words text-left text-sm leading-relaxed hover:text-indigo-600 disabled:cursor-default disabled:hover:text-inherit dark:hover:text-indigo-300"
                   >
                     {c.text}
                   </button>
