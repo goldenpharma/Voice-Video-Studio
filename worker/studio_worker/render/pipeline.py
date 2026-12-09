@@ -79,6 +79,10 @@ def scene_key(scene: dict[str, Any], frames: int, args: EngineArgs) -> str:
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:24]
 
 
+def scene_is_recording(scene: dict[str, Any]) -> bool:
+    return str(scene.get("kind") or "") == "recording"
+
+
 def needed_files(scene: dict[str, Any]) -> list[str]:
     return [str(v["file"]) for v in (scene.get("slots") or {}).values() if isinstance(v, dict) and v.get("file")]
 
@@ -113,6 +117,46 @@ def _draw_scene(task: tuple[dict[str, Any], int, EngineArgs, str]) -> tuple[str,
         tmp.unlink(missing_ok=True)
 
 
+def footage_needs(scenes: list[dict[str, Any]], args: EngineArgs) -> dict[str, tuple[str, str]]:
+    """footage name → (file key, cache key) for the recordings the given scenes show.
+
+    Cards look: side slots ("A", "B", "C") from the sides list. Any look: a `recording` scene's own attached recording
+    ("file:<key>"), unless it names a side.
+    """
+    from .engines.cards import footage_slots
+
+    by_slot = {str(s.get("slot")): s for s in (args.sides or []) if s.get("file")}
+    out: dict[str, tuple[str, str]] = {}
+    for sc in scenes:
+        spec = sc.get("spec") if isinstance(sc.get("spec"), dict) else {}
+        kind = str(sc.get("kind") or "")
+        slots = footage_slots(kind, spec) if args.look == "cards" or (kind == "recording" and spec.get("side")) else []
+        for slot in slots:
+            side = by_slot.get(slot)
+            if side:
+                out[slot] = (str(side["file"]), str(side.get("asset_id") or side["file"]))
+        if kind == "recording" and not spec.get("side"):
+            main = (sc.get("slots") or {}).get("main") if isinstance(sc.get("slots"), dict) else None
+            if isinstance(main, dict) and main.get("file"):
+                out[f"file:{main['file']}"] = (str(main["file"]), str(main.get("asset_id") or main["file"]))
+    return out
+
+
+def prepare_footage(scenes: list[dict[str, Any]], args: EngineArgs, fetch_files: Callable[[list[str]], dict[str, str]] | None) -> None:
+    """Extracts (once, cached) the 15 fps frames of every recording the scenes show; fills args.footage."""
+    from . import footage
+
+    args.footage = dict(args.footage or {})
+    for name, (file_key, cache_key) in footage_needs(scenes, args).items():
+        hit = footage.cached(cache_key)
+        if hit is None:
+            local = (fetch_files([file_key]) if fetch_files else {}).get(file_key) or args.files.get(file_key)
+            if not local:
+                continue  # the engine shows a quiet panel in the sample, or refuses in the full film
+            hit = footage.extract(Path(local), cache_key)
+        args.footage[name] = str(hit)
+
+
 @dataclass
 class VideoResult:
     path: Path
@@ -143,8 +187,10 @@ def render_video(
         if not hit:
             todo.append((sp, path))
     if todo and fetch_files is not None:
-        wanted = sorted({f for sp, _ in todo for f in needed_files(scenes[sp.index])})
+        wanted = sorted({f for sp, _ in todo for f in needed_files(scenes[sp.index]) if not scene_is_recording(scenes[sp.index])})
         args.files.update(fetch_files(wanted))
+    if todo:
+        prepare_footage([scenes[sp.index] for sp, _ in todo], args, fetch_files)
     total = len(plan)
     done = total - len(todo)
     progress(done, total)

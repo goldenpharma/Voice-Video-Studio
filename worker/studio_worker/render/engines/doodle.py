@@ -76,6 +76,7 @@ class Prepared:
     push: bool = True
     texts: list[str] = field(default_factory=list)
     missing: bool = False
+    rec: Any = None  # (FrameSet, (t0, t1)) for a screen recording shown full screen (engines/shared.py)
 
 
 def seed_for(scene_id: str) -> int:
@@ -273,6 +274,18 @@ class DoodleEngine:
         if texts:
             self._text_card(prep, {"text": texts}, dur)
 
+    def _recording(self, scene: dict[str, Any], spec: dict[str, Any]) -> Any:
+        """A recording attached to this scene (its 15 fps frames were extracted by the pipeline), else None."""
+        from ..footage import FrameSet
+        from .shared import recording_window
+
+        main = (scene.get("slots") or {}).get("main") if isinstance(scene.get("slots"), dict) else None
+        folder = self.footage.get(f"file:{main['file']}") if isinstance(main, dict) and main.get("file") else None
+        if not folder:
+            return None
+        fs = FrameSet(folder)
+        return fs, recording_window(spec, {}, fs)
+
     # ------------------------------------------------------------ public
     def prepare(self, scene: dict[str, Any], frames: int) -> Prepared:
         spec = scene.get("spec") if isinstance(scene.get("spec"), dict) else {}
@@ -302,6 +315,9 @@ class DoodleEngine:
                 self._place(prep, c, (960, 560, 1000, 300), 0.3, "pop", 0.0, 0.0, dur, cap=1.0)
             else:
                 self._place(prep, sp.make("moneybag", rng, amount, "red"), (960, 580, 700, 760), 0.0, "pop", 0.0, 0.0, dur)
+        elif kind == "recording" and self._recording(scene, spec) is not None:
+            prep.rec = self._recording(scene, spec)
+            prep.push, prep.fade_in = False, False
         elif kind == "photo_full":
             a = self._asset(scene, 0)
             if a is None:
@@ -338,7 +354,11 @@ class DoodleEngine:
         """Frame i (0-based, inside the scene) as uint8 H×W×3."""
         ts = i / FPS
         dur = max(prep.frames, 1) / FPS
-        if prep.full is not None:
+        if prep.rec is not None:
+            from .shared import recording_frame
+
+            f = recording_frame(prep.rec[0], prep.rec[1], ts, PAPER).astype(np.float32)
+        elif prep.full is not None:
             f = photo.full_frame(prep.full, ts, dur, prep.move).copy()
         else:
             f = np.empty((H, W, 3), np.float32)

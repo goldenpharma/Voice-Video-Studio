@@ -222,6 +222,19 @@ class Side:
     footage: Any = None  # footage.FrameSet or None
 
 
+def footage_slots(kind: str, spec: dict[str, Any]) -> list[str]:
+    """Side slots a cards scene shows footage from (the pipeline extracts only these recordings)."""
+    if kind == "clip" or kind == "recording":
+        return [str(spec.get("side") or "A").upper()]
+    if kind == "score":
+        return [str(spec.get("side") or "A").upper()] if spec.get("section") else []
+    if kind in ("split", "hook"):
+        return [str(((spec.get(k) if isinstance(spec.get(k), dict) else {}) or {}).get("side") or ("A" if k == "a" else "B")).upper() for k in ("a", "b")]
+    if kind == "chat":
+        return sorted({str(m.get("side") or "A").upper() for m in spec.get("msgs") or [] if isinstance(m, dict) and m.get("kind") == "images"})
+    return []
+
+
 @dataclass
 class Prep:
     scene: dict[str, Any]
@@ -301,16 +314,7 @@ class CardsEngine:
         return fr
 
     def uses_footage(self, kind: str, spec: dict[str, Any]) -> list[str]:
-        """Side slots a scene shows footage from."""
-        if kind in ("clip", "score"):
-            return [str(spec.get("side") or "A").upper()] if kind == "clip" or spec.get("section") else []
-        if kind in ("split", "hook"):
-            return [str((spec.get(k) or {}).get("side") or ("A" if k == "a" else "B")).upper() for k in ("a", "b")]
-        if kind == "chat":
-            return sorted({str(m.get("side") or "A").upper() for m in spec.get("msgs") or [] if isinstance(m, dict) and m.get("kind") == "images"})
-        if kind == "recording":
-            return [str(spec.get("side") or "A").upper()]
-        return []
+        return footage_slots(kind, spec)
 
     # ------------------------------------------------------------ engine interface
     def draw_step(self, prep: Prep) -> int:
@@ -546,6 +550,246 @@ def k_prompt(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, p: floa
         chip(d, 960 - w / 2, 880, note, RED, a, size_c, maxw=1700)
 
 
+# ---------------------------------------------------------------- kinds with footage
+
+
+def _note_xy(i: int, n: int, box: tuple[int, int, int, int]) -> tuple[float, float]:
+    x0, y0, x1, y1 = box
+    return x1 - 40, y0 + 40 + i * 80
+
+
+def k_clip(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, p: float, t: float, s: dict[str, Any]) -> None:
+    side = eng.side(s.get("side"))
+    a = eo(seg(p, 0, 0.08))
+    title = str(s.get("title") or "")
+    top = 150 if title else 130
+    box = (280, top, 1640, top + 765)
+    card(img, d, box, eng.footage(side, s.get("section"), t, float(s.get("speed") or 1.0), s.get("crop")), a, tint=side.col)
+    label = side.name + (" · close-up" if s.get("crop") else "")
+    w = chip(d, 280, top - 72, label, side.col, a, maxw=700)
+    if title:
+        tx(d, (1640, top - 50), title, 40, 1640 - (280 + w + 40), INK, "rm")
+    notes = [n for n in (s.get("notes") or []) if isinstance(n, dict) and str(n.get("text") or "").strip()][:3]
+    bw, bh = box[2] - box[0], box[3] - box[1]
+    for i, n in enumerate(notes):
+        b = eo(seg(p, 0.15 + i * 0.15, 0.3 + i * 0.15))
+        if b <= 0:
+            continue
+        txt, size = clip(d, str(n["text"]), 32, 700)
+        w = tlen(d, txt, size) + 36
+        rx, ry = _note_xy(i, len(notes), box)
+        x, y = rx - w, ry
+        d.rounded_rectangle([x, y, x + w, y + 58], radius=14, fill=mix(WHITE, b), outline=mix(RED, b), width=4)
+        d.text((x + w / 2, y + 29), txt, font=F(size), fill=mix(INK, b), anchor="mm")
+        if isinstance(n.get("x"), (int, float)) and isinstance(n.get("y"), (int, float)):
+            tgt = (box[0] + cl(float(n["x"])) * bw, box[1] + cl(float(n["y"])) * bh)
+            sx = x + w / 2 if abs(tgt[0] - (x + w / 2)) < 300 else (x if tgt[0] < x else x + w)
+            sy = y + 58 if tgt[1] > y + 58 else (y if tgt[1] < y else y + 29)
+            d.line([(sx, sy), tgt], fill=mix(RED, b), width=5)
+            d.ellipse([tgt[0] - 9, tgt[1] - 9, tgt[0] + 9, tgt[1] + 9], fill=mix(RED, b))
+    if s.get("finished"):
+        d.text((1640, box[3] + 30), FINISHED_LABEL, font=F(24, False), fill=mix(GREY, a), anchor="rm")
+
+
+def _seg_of(s: dict[str, Any], k: str) -> dict[str, Any]:
+    v = s.get(k)
+    return v if isinstance(v, dict) else {}
+
+
+def k_split(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, p: float, t: float, s: dict[str, Any]) -> None:
+    a = eo(seg(p, 0, 0.08))
+    boxes = [(70, 250, 930, 734), (990, 250, 1850, 734)]
+    hi = str(s.get("hi") or "none")
+    badges = [str(x) for x in (s.get("badges") or [])]
+    for k, key in enumerate(("a", "b")):
+        g = _seg_of(s, key)
+        side = eng.side(g.get("side") or ("A" if key == "a" else "B"))
+        dim = 0.65 if hi in ("a", "b") and hi != key else 0.0
+        card(img, d, boxes[k], eng.footage(side, g.get("section"), t, 1.0, g.get("crop")), a, dim, border=(side.col if hi == key else None), tint=side.col)
+        chip(d, boxes[k][0], 175, side.name, side.col if dim == 0 else mix(side.col, 0.4), a, maxw=860)
+        if k < len(badges) and badges[k]:
+            b = eo(seg(p, 0.2 + k * 0.1, 0.35 + k * 0.1))
+            if b > 0:
+                tx(d, ((boxes[k][0] + boxes[k][2]) / 2, 810), badges[k], 54, 860, mix(side.col, b), "mm")
+    top = str(s.get("top") or "")
+    if top:
+        tx(d, (960, 100), top, 58, 1700, INK, "mm")
+
+
+def chat_window(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, box: tuple[int, int, int, int], head: str, user_msg: str, msgs: list[dict[str, Any]], p: float, t: float, dark: bool) -> None:
+    x0, y0, x1, y1 = box
+    pb = (30, 31, 36) if dark else WHITE
+    fg = (235, 235, 238) if dark else INK
+    sub = (150, 150, 158) if dark else GREY
+    bar = (44, 45, 52) if dark else (240, 239, 235)
+    d.rounded_rectangle([x0, y0, x1, y1], radius=22, fill=pb, outline=(60, 60, 66) if dark else LG, width=3)
+    d.rounded_rectangle([x0, y0, x1, y0 + 70], radius=22, fill=bar)
+    d.rectangle([x0, y0 + 48, x1, y0 + 70], fill=bar)
+    for i, c in enumerate([(236, 106, 94), (244, 190, 80), (98, 196, 98)]):
+        d.ellipse([x0 + 26 + i * 34, y0 + 24, x0 + 48 + i * 34, y0 + 46], fill=c)
+    if head:
+        tx(d, (x0 + 150, y0 + 35), head, 28, x1 - x0 - 190, sub, "lm", False)
+    y = y0 + 100
+    bottom = y1 - 30
+    if user_msg:
+        lines, size = fit_wrap(d, user_msg, 27, x1 - x0 - 300, 6, min_size=18)
+        lh = int(size * 1.4)
+        bh = len(lines) * lh + 30
+        bx = x1 - 40 - max(tlen(d, ln, size, False) for ln in lines) - 40
+        d.rounded_rectangle([bx, y, x1 - 40, y + bh], radius=18, fill=(58, 59, 68) if dark else (236, 234, 228))
+        for i, ln in enumerate(lines):
+            d.text((bx + 20, y + 15 + i * lh), ln, font=F(size, False), fill=fg)
+        y += bh + 30
+    n = len(msgs)
+    step = 0.75 / max(1, n)
+    for i, m in enumerate(msgs):
+        b = eo(seg(p, 0.08 + i * step, 0.08 + i * step + step * 0.6))
+        if b <= 0 or y > bottom - 40:
+            break
+        kind = str(m.get("kind") or "normal")
+        txt = str(m.get("text") or "")
+        if kind == "tool":
+            tx(d, (x0 + 50, y + 18), "▸ " + txt, 27, x1 - x0 - 100, mix(sub, b, pb), "lm", False, True)
+            y += 50
+        elif kind == "images":
+            side = eng.side(m.get("side"))
+            t0, t1 = eng.window(side, m.get("section"))
+            th = 150
+            if y + th > bottom:
+                break
+            for j, tt in enumerate((t0, t0 + (t1 - t0) / 2)):
+                fr = eng.footage(side, m.get("section"), tt - t0)
+                tile = fr.resize((267, th), Image.BILINEAR) if fr is not None else Image.new("RGB", (267, th), mix(side.col, 0.2, WHITE))
+                img.paste(Image.blend(Image.new("RGB", tile.size, pb), tile, b), (x0 + 50 + j * 290, int(y)))
+            y += th + 24
+        else:
+            col = RED if kind == "highlight" else fg
+            bold = kind == "highlight"
+            lines, size = fit_wrap(d, txt, 31, x1 - x0 - 100, 6, bold=bold, min_size=20)
+            lh = int(size * 1.42)
+            for ln in lines:
+                if y > bottom - lh:
+                    break
+                d.text((x0 + 50, y), ln, font=F(size, bold), fill=mix(col, b, pb))
+                y += lh
+            y += 18
+
+
+def k_chat(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, p: float, t: float, s: dict[str, Any]) -> None:
+    dark = str(s.get("style") or "light") == "dark"
+    msgs = [m for m in (s.get("msgs") or []) if isinstance(m, dict)][:10]
+    widgets = [w for w in (s.get("widgets") or []) if isinstance(w, dict)][:3]
+    right = 1360 if widgets else 1810
+    left = 110 if widgets else 110
+    chat_window(eng, d, img, (left, 90, right, 940), str(s.get("head") or ""), str(s.get("user") or ""), msgs, p, t, dark)
+    for i, w in enumerate(widgets):
+        at = 0.1 + i * 0.3
+        widget(d, 1420, 140 + i * 230, str(w.get("label") or ""), str(w.get("big") or ""), str(w.get("small") or ""), eo(seg(p, at, at + 0.1)), INK)
+
+
+# ---------------------------------------------------------------- the hook (hook.py): both recordings full screen
+
+
+def hook_pop(t: float, at: float, dur: float = 0.35) -> float:
+    return bo((t - at) / dur, 1.9) if t >= at else 0.0
+
+
+def _timed(items: Any) -> list[dict[str, Any]]:
+    out = [x for x in (items or []) if isinstance(x, dict) and isinstance(x.get("at"), (int, float))]
+    return sorted(out, key=lambda x: float(x["at"]))
+
+
+def hook_caption(s: dict[str, Any], t: float) -> dict[str, Any] | None:
+    """The caption on screen at scene time t: the last one whose time has come (pops on the word's timestamp)."""
+    shown = [c for c in _timed(s.get("captions")) if float(c["at"]) <= t + 1e-6]
+    return shown[-1] if shown else None
+
+
+def _strip(eng: CardsEngine, side: Side, g: dict[str, Any], t: float) -> Image.Image:
+    fr = eng.footage(side, g.get("section"), t)
+    if fr is None:
+        return Image.new("RGB", (956, H), mix(side.col, 0.35, HOOK_BG))
+    k = H / fr.height
+    big = fr.resize((max(956, int(round(fr.width * k))), H), Image.BILINEAR)
+    cx = cl(float(g.get("x") if isinstance(g.get("x"), (int, float)) else 0.5)) * big.width
+    x0 = int(min(max(0, cx - 478), big.width - 956))
+    return big.crop((x0, 0, x0 + 956, H))
+
+
+def _hook_card(img: Image.Image, cx: float, y: float, w: int, h: int, big: str, small: str, col: Col, s: float, big_size: int, small_size: int) -> None:
+    if s <= 0:
+        return
+    lay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(lay)
+    ld.rounded_rectangle([0, 0, w - 1, h - 1], radius=26, fill=(255, 255, 255, 242))
+    big, bs = clip(ld, big, big_size, w - 40)
+    ld.text((w / 2, h * 0.41 if small else h / 2), big, font=F(bs), fill=col, anchor="mm")
+    if small:
+        small, ss = clip(ld, small, small_size, w - 40, False)
+        ld.text((w / 2, h * 0.79), small, font=F(ss, False), fill=(90, 90, 96), anchor="mm")
+    ww, hh = max(1, int(w * s)), max(1, int(h * s))
+    lay = lay.resize((ww, hh), Image.LANCZOS)
+    img.paste(lay, (int(cx - ww / 2), int(y - hh / 2)), lay)
+
+
+def outline_text(d: ImageDraw.ImageDraw, xy: tuple[float, float], s: str, size: int) -> None:
+    f = F(size)
+    for dx in range(-5, 6, 2):
+        for dy in range(-5, 6, 2):
+            d.text((xy[0] + dx, xy[1] + dy), s, font=f, fill=(15, 15, 18), anchor="mm")
+    d.text(xy, s, font=f, fill=WHITE, anchor="mm")
+
+
+def k_hook(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, p: float, t: float, s: dict[str, Any]) -> None:
+    ga, gb = _seg_of(s, "a"), _seg_of(s, "b")
+    sa, sb = eng.side(ga.get("side") or "A"), eng.side(gb.get("side") or "B")
+    L, R = _strip(eng, sa, ga, t), _strip(eng, sb, gb, t)
+    labels = {str(x.get("side") or "").upper(): x for x in _timed(s.get("labels"))}
+    la, lb = labels.get(sa.slot), labels.get(sb.slot)
+    caps = _timed(s.get("captions"))
+    if la and lb and float(la["at"]) <= t < float(lb["at"]):
+        R = Image.blend(R, Image.new("RGB", R.size, HOOK_BG), 0.55)
+    if lb:
+        after = [float(c["at"]) for c in caps if float(c["at"]) > float(lb["at"])]
+        if float(lb["at"]) <= t < (after[0] if after else float(lb["at"]) + 4.0):
+            L = Image.blend(L, Image.new("RGB", L.size, HOOK_BG), 0.55)
+    img.paste(L, (0, 0))
+    img.paste(R, (964, 0))
+    grad = Image.linear_gradient("L").resize((W, 220)).point(lambda v: min(255, int(v * 1.7)))
+    img.paste(HOOK_BG, (0, H - 220), grad)
+    for side, cx in ((sa, 480), (sb, 1440)):
+        lab = labels.get(side.slot)
+        if lab:
+            _hook_card(img, cx, 115, 440, 130, side.name, str(lab.get("sub") or ""), side.col, hook_pop(t, float(lab["at"])), 46, 28)
+        shown = [b for b in _timed(s.get("badges")) if str(b.get("side") or "").upper() == side.slot and float(b["at"]) <= t]
+        if shown:
+            b = shown[-1]
+            col = RED if "/" in str(b.get("big") or "") else side.col
+            _hook_card(img, cx, 430, 520, 190, str(b.get("big") or ""), str(b.get("small") or ""), col, hook_pop(t, float(b["at"])), 76, 32)
+    cap = hook_caption(s, t)
+    if cap:
+        text = str(cap.get("text") or "")
+        big = bool(cap.get("big"))
+        st = float(cap["at"])
+        base, _ = clip(d, text, 130 if big else 84, 1700)
+        size_max = fitw(d, text, 130 if big else 84, 1600)
+        size = max(12, int(size_max * ((0.8 + 0.2 * bo((t - st) / 0.3, 1.9)) if big else (0.85 + 0.15 * bo((t - st) / 0.25, 1.9)))))
+        outline_text(d, (960, 760 if big else 900), base if tlen(d, base, size) <= 1760 else clip(d, text, size, 1700)[0], size)
+
+
+def k_recording(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, p: float, t: float, s: dict[str, Any]) -> None:
+    from .shared import recording_frame, recording_window
+
+    side = eng.side(s.get("side"))
+    if side.footage is None:
+        card(img, d, (160, 90, 1760, 990), None, 1.0, tint=side.col)
+        return
+    arr = recording_frame(side.footage, recording_window(s, side.sections, side.footage), t, BG)
+    img.paste(Image.fromarray(arr))
+    label = str(s.get("label") or side.name)
+    chip(d, 50, 80, label, side.col, 1.0, 30, maxw=900)
+
+
 def k_fallback(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, p: float, t: float, s: dict[str, Any]) -> None:
     """Kinds this look does not draw itself (AI pictures / clips until Phase 11): a quiet card in the look's colours."""
     card(img, d, (310, 170, 1610, 890), None, eo(seg(p, 0, 0.08)), tint=GREY)
@@ -563,4 +807,9 @@ KINDS: dict[str, Kind] = {
     "counter": k_counter,
     "score": k_score,
     "prompt": k_prompt,
+    "clip": k_clip,
+    "split": k_split,
+    "chat": k_chat,
+    "hook": k_hook,
+    "recording": k_recording,
 }

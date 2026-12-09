@@ -32,10 +32,17 @@ def footage_root() -> Path:
 
 
 def loop_time(t: float, t0: float, t1: float, speed: float = 1.0) -> float:
-    """The source time shown at scene time t, always inside [t0, t1 − one frame]."""
-    span = max(1.0 / FPS, float(t1) - float(t0))
-    st = float(t0) + ((max(0.0, float(t)) * max(0.01, float(speed))) % span)
-    return min(max(st, float(t0)), float(t0) + span - 1.0 / FPS + EPS)
+    """The source time shown at scene time t: t0 + ((t × speed) mod (t1 − t0)), snapped to a source frame whose own
+    time is inside [t0, t1) — so not even the frame just before the section's start can show."""
+    import math
+
+    t0, t1 = float(t0), float(t1)
+    span = max(1.0 / FPS, t1 - t0)
+    st = t0 + ((max(0.0, float(t)) * max(0.01, float(speed))) % span)
+    first = math.ceil(t0 * FPS - EPS)
+    last = max(first, math.ceil(t1 * FPS - EPS) - 1)
+    f = min(max(int(st * FPS + EPS), first), last)
+    return f / FPS + EPS
 
 
 def frame_index(st: float) -> int:
@@ -43,9 +50,18 @@ def frame_index(st: float) -> int:
     return int(st * FPS + EPS) + 1
 
 
+def folder_for(key: str) -> Path:
+    return footage_root() / "".join(c for c in key if c.isalnum() or c in "-_")[:80]
+
+
+def cached(key: str) -> Path | None:
+    f = folder_for(key)
+    return f if (f / "done.json").exists() else None
+
+
 def extract(video: Path, key: str) -> Path:
     """The 15 fps frame folder for a recording, made once (key = the recording's asset id)."""
-    folder = footage_root() / "".join(c for c in key if c.isalnum() or c in "-_")[:80]
+    folder = folder_for(key)
     done = folder / "done.json"
     if done.exists():
         return folder
