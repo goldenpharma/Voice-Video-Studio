@@ -48,6 +48,8 @@ export function CheckPanel({ projectId, data, isOwner, workerOn, readOnly }: Pro
   const [overriding, setOverriding] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [page, setPage] = useState(0);
+  // Ticks show at once; the server's answer (after refresh) is the truth and a refused tick goes back.
+  const [local, setLocal] = useState<Record<string, boolean>>({});
   const r = data.render;
 
   if (!r) {
@@ -70,8 +72,6 @@ export function CheckPanel({ projectId, data, isOwner, workerOn, readOnly }: Pro
       const res = await fn();
       if (!res.ok) return toast(res.error ?? "Something went wrong.", "error");
       if (!quiet) toast(res.message ?? "Saved.");
-      setOverriding(null);
-      setReason("");
       router.refresh();
     });
 
@@ -144,7 +144,16 @@ export function CheckPanel({ projectId, data, isOwner, workerOn, readOnly }: Pro
                   overriding === c.key ? (
                     <div className="mt-2 space-y-2 pl-6">
                       <textarea className={cn(inputClass, "min-h-16")} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Why is this OK?" placeholder="Why is this OK?" />
-                      <Button size="sm" onClick={() => act(() => overrideCheckAction(projectId, r.id, c.key, reason))} disabled={pending || reason.trim().length < 3}>
+                      <Button size="sm" onClick={() =>
+                          act(async () => {
+                            const res = await overrideCheckAction(projectId, r.id, c.key, reason);
+                            if (res.ok) {
+                              setOverriding(null);
+                              setReason("");
+                            }
+                            return res;
+                          })
+                        } disabled={pending || reason.trim().length < 3}>
                         Accept with this reason
                       </Button>
                     </div>
@@ -169,9 +178,17 @@ export function CheckPanel({ projectId, data, isOwner, workerOn, readOnly }: Pro
                 <input
                   type="checkbox"
                   className="h-5 w-5 accent-indigo-600"
-                  checked={ticks.has(m.key)}
-                  disabled={readOnly || pending}
-                  onChange={(e) => act(() => setTickAction(projectId, r.id, m.key, e.target.checked), true)}
+                  checked={local[m.key] ?? ticks.has(m.key)}
+                  disabled={readOnly}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setLocal((l) => ({ ...l, [m.key]: on }));
+                    act(async () => {
+                      const res = await setTickAction(projectId, r.id, m.key, on);
+                      if (!res.ok) setLocal((l) => ({ ...l, [m.key]: !on }));
+                      return res;
+                    }, true);
+                  }}
                   data-testid={`tick-${m.key}`}
                 />
                 {m.label}
