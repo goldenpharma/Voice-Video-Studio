@@ -1,0 +1,70 @@
+# Dhamaka Studio worker
+
+The rented computer that does the heavy work (voice, transcripts, frames, videos). The website sends it
+jobs; it reports progress back and uploads results with short-lived signed links. It never holds the
+Supabase service-role key.
+
+```
+studio_worker/          all job code (pure Python, no Modal imports)
+  common/               protocol (signing + sealing), app client, job context, runner, log filter, cache purge
+  jobs/                 one module per job type; jobs/__init__.py is the registry
+  server.py             the HTTP endpoints (/health, /jobs, /jobs/{id}/cancel)
+modal_app.py            thin Modal wrapper (images, volumes, CPU and GPU pools, hourly purge, web endpoint)
+local_server.py         the same endpoints on this computer, jobs in threads (no Modal account needed)
+tests/                  pytest
+```
+
+## Local work
+
+```bash
+cd worker
+python3.11 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest            # worker tests
+WORKER_SHARED_SECRET=<64 hex chars> APP_BASE_URL=http://localhost:3000 .venv/bin/python local_server.py
+```
+
+Then in `web/.env.local`: `WORKER_MODE=local`, `LOCAL_WORKER_URL=http://localhost:8787`,
+`LOCAL_WORKER_SECRET=<the same secret>` (or paste the address and secret in Settings → Keys → Worker).
+`web/tests/worker-local-e2e.test.ts` starts `local_server.py` itself and runs a ping end to end.
+
+## Deploy to Modal (main session, once the owner has a free Modal account)
+
+Builders do not deploy. The main session does this once (Assumed A3.5):
+
+1. Make the shared secret: `openssl rand -hex 32` (64 hex characters). Keep it to paste into Settings.
+2. Create the Modal secret (values never go in the repo):
+   ```bash
+   modal secret create dhamaka-worker WORKER_SHARED_SECRET=<the secret> APP_BASE_URL=https://<the app address>
+   ```
+3. Deploy: `modal deploy worker/modal_app.py`. Modal prints the web endpoint address of the `web` function
+   (`https://<workspace>--dhamaka-worker-web.modal.run`).
+4. In the app: Settings → Keys → Worker → paste the address and the secret → **Test**. It should say
+   "Worker is working".
+
+Check `modal_app.py` without an account: `python worker/modal_app.py --dry-run`.
+
+What it creates on Modal: app `dhamaka-worker`; CPU pool `run_cpu` (8 cores, 16 GB, 30-minute limit) and GPU
+pool `run_gpu` (one T4, 30-minute limit), both sleeping after 2 minutes idle (Assumed A3.1); volumes
+`dhamaka-models` (model files, downloaded once) and `dhamaka-cache` (scratch); dict `dhamaka-jobs` (running job →
+Modal call, for Stop); scheduled `purge_cache` every hour deleting cache files older than 24 hours (rule 6).
+
+## Protocol (see docs/plans/phase-3-worker.md)
+
+- `K_sign` / `K_seal` = HKDF-SHA256 of the shared secret (as pasted, trimmed, UTF-8; no salt), info
+  `dhamaka-sign` / `dhamaka-seal`, 32 bytes.
+- Every request both ways carries `X-Studio-Timestamp` and `X-Studio-Signature` =
+  hex HMAC-SHA256(`K_sign`, `timestamp + "." + body`); more than 300 s off is refused.
+- Keys for a job travel sealed: base64(iv ‖ AES-256-GCM ciphertext ‖ tag) with `K_seal` and the job id as
+  associated data. They are used in memory only, never logged or written to disk.
+- `shared/protocol-vectors.json` holds test vectors both sides check.
+- Callbacks go to the worker's own `APP_BASE_URL` + `/api/worker`; the request's signed `callback_base` is used
+  only when `APP_BASE_URL` is not set (local work).
+
+## Adding a job type (later phases)
+
+1. Write `handler(ctx, input) -> dict` in `studio_worker/jobs/<area>.py`; use `ctx.progress`, `ctx.upload`,
+   `ctx.download`, `ctx.key`, `ctx.cancelled`. Raise `JobError(code)` for known failures.
+2. Add it to `REGISTRY` and `COMPUTE` in `studio_worker/jobs/__init__.py`.
+3. Add the same type to `web/src/lib/job-types.ts` (compute, keys, upload kinds) and, if needed, its failure
+   text to `web/src/lib/job-errors.ts` and an on-complete handler to `web/src/lib/job-handlers.ts`.
