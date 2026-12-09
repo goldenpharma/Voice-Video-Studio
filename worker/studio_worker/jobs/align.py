@@ -12,7 +12,9 @@ import numpy as np
 from ..common.errors import JobError
 from ..voice import audio
 from ..align import measure
+from ..align.srt import make_cues, to_srt
 from ..align.transcribe import transcribe
+from ..align.transcript import clean_transcript, fix_word
 
 
 def _ext_of(url: str, default: str = ".bin") -> str:
@@ -100,7 +102,12 @@ def align_run(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     language = "ta" if data.get("language") == "ta" else "en-US"
     ctx.progress(20, "Matching the voice to the script")
     result = align(script, words, pauses, duration, language, _brand_map(data), data.get("overrides") or {})
-    ctx.progress(80, "Timing every sentence", force=True)
+    ctx.progress(70, "Timing every sentence", force=True)
+    terms = [str(t) for t in (data.get("brand_terms") or []) if isinstance(t, str)]
+    clean = clean_transcript(script, terms)
+    sub_words = [{**w, "w": fix_word(str(w["w"]), terms)} for w in result.words]
+    srt_text = to_srt(make_cues(sub_words, duration=duration))
+    ctx.progress(90, "Writing the subtitles", force=True)
     return {
         "voiceover_id": data.get("voiceover_id"),
         "script_version": data.get("script_version"),
@@ -108,7 +115,36 @@ def align_run(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "match_percent": result.match_percent,
         "unmatched_runs": result.unmatched_runs,
         "chapters": result.chapters,
-        "words": result.words,
+        "words": sub_words,
         "duration": duration,
+        "clean_text": clean.text,
+        "issues": clean.issues,
+        "srt": srt_text,
         "summary": f"Timed {len(result.sentences)} sentences; matched {result.match_percent:g}% of words.",
     }
+
+
+PREVIEW_SECONDS = 10.0
+
+
+def captions_preview(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """A 10-second clip: plain background, the voice, captions in the chosen style."""
+    from ..render.captions import CaptionStyle, render_preview
+
+    urls = data.get("file_urls") or {}
+    if not urls.get("audio"):
+        raise JobError("input_missing", "no voiceover file")
+    words = [w for w in (data.get("words") or []) if isinstance(w, dict) and "s" in w and "e" in w]
+    if not words:
+        raise JobError("bad_input", "no timed words")
+    t0 = max(0.0, float(data.get("t0") or 0.0))
+    seconds = max(2.0, min(PREVIEW_SECONDS, float(data.get("seconds") or PREVIEW_SECONDS)))
+    style = CaptionStyle.from_config(data.get("style") or {}, data.get("options") or {})
+    ctx.progress(10, "Getting the voice ready")
+    path = ctx.download(urls["audio"], "voice" + _ext_of(urls["audio"], ".wav"))
+    ctx.progress(30, "Drawing the captions", force=True)
+    size = (1920, 1080) if not data.get("small") else (480, 270)
+    out = render_preview(words, path, t0, seconds, style, ctx.scratch / "captions-preview.mp4", size=size)
+    ctx.progress(90, "Saving the preview", force=True)
+    preview_path = ctx.upload(out, "captions_preview", "video/mp4")
+    return {"preview_path": preview_path, "style": data.get("style_slug"), "seconds": seconds, "summary": "Caption preview ready."}

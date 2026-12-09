@@ -32,7 +32,7 @@ POOLS: dict[str, dict[str, Any]] = {
     "run_cpu": {"cpu": 8, "memory_mb": 16 * 1024, "gpu": None, "timeout": TIMEOUT_SECONDS, "image": "cpu"},
     "run_gpu": {"cpu": None, "memory_mb": None, "gpu": "T4", "timeout": TIMEOUT_SECONDS, "image": "gpu"},
 }
-APT_PACKAGES = ["ffmpeg", "fonts-dejavu-core", "fonts-noto-core", "fonts-noto-ui-core"]
+APT_PACKAGES = ["ffmpeg", "fonts-dejavu-core", "fonts-noto-core", "fonts-noto-ui-core", "fonts-inter"]
 GPU_PIP = ["torch", "faster-whisper", "kokoro", "chatterbox-tts"]
 ENV = {
     "WORKER_SCRATCH_DIR": "/cache/scratch",

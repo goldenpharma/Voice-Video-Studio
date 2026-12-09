@@ -19,6 +19,7 @@ REGISTRY: dict[str, Handler] = {
     "voice.key_test": voice.key_test,
     "voice.intake": align.voice_intake,
     "align.run": align.align_run,
+    "captions.preview": align.captions_preview,
 }
 
 # Which pool each job runs on (matches web/src/lib/job-types.ts). Voice jobs for paid providers are sent to
@@ -34,4 +35,5 @@ COMPUTE: dict[str, str] = {
     "voice.key_test": "cpu",
     "voice.intake": "gpu",
     "align.run": "cpu",
+    "captions.preview": "cpu",
 }
