@@ -16,6 +16,7 @@ import { publicSupabaseEnv } from "@/lib/env";
 import { studioDb } from "@/lib/supabase/service";
 import { addVoiceover, onScriptChanged } from "@/lib/voiceovers";
 import { onProjectScriptSaved } from "@/lib/research";
+import { approveScenePlan, askSceneChanges, hasScenePlan, sendScenePlan } from "@/lib/scenes";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -188,6 +189,16 @@ export async function stepAction(projectId: string, stepNo: number, action: Step
     const steps = await getSteps(projectId);
     const check = checkAction(steps, stepNo, action, me.role, note);
     if (!check.ok) return fail(check.error);
+
+    // Phase 7: once a scene plan exists, STOP 1 decisions go through the plan's checks (red items block,
+    // the summary lines are saved, the plan is marked approved). Owner-only is checked again inside.
+    if (stepNo === 4 && (action === "approve" || action === "changes" || action === "send") && (await hasScenePlan(projectId))) {
+      const r = action === "approve" ? await approveScenePlan(me, projectId) : action === "changes" ? await askSceneChanges(me, projectId, note) : await sendScenePlan(me, projectId);
+      if (!r.ok) return fail(r.error);
+      revalidatePath(`/projects/${projectId}`);
+      revalidatePath("/");
+      return { ok: true, message: r.message };
+    }
 
     const actor = actorOf(me);
     const info = stepInfo(stepNo);

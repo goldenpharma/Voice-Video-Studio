@@ -198,6 +198,25 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Testing the Claude key",
   },
+  // Phase 7 — scene plan (STOP 1). Claude on the `claude` meter, like Phase 6.
+  "llm.scene_plan": {
+    compute: "cpu",
+    keys: ["anthropic_api_key"],
+    uploads: {},
+    tool: "scenes",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Planning the scenes",
+  },
+  "llm.scene_redo": {
+    compute: "cpu",
+    keys: ["anthropic_api_key"],
+    uploads: {},
+    tool: "scenes",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Planning one scene again",
+  },
   "research.transcripts": {
     compute: "cpu",
     keys: [],

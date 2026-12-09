@@ -34,7 +34,7 @@ async function openProject(projectId: string) {
   return { p } as const;
 }
 
-function profile(ch: Channel): Record<string, unknown> {
+export function profile(ch: Channel): Record<string, unknown> {
   return {
     name: ch.name,
     script_rules: ch.script_rules,

@@ -7,6 +7,7 @@ import { onAlignComplete, onIntakeComplete, onSpliceComplete } from "@/lib/voice
 import { onCaptionsPreviewComplete } from "@/lib/captions";
 import { onResearchJobComplete } from "@/lib/research";
 import { onFactJobComplete } from "@/lib/facts";
+import { onScenePlanComplete, onSceneRedoComplete } from "@/lib/scenes";
 
 /**
  * "On complete" handlers, one per job type that needs extra work when it finishes well
@@ -31,6 +32,8 @@ export const JOB_COMPLETE_HANDLERS: Record<string, (job: JobRow, result: Record<
   "research.similarity": onResearchJobComplete,
   "llm.fact_list": onFactJobComplete,
   "llm.fact_check": onFactJobComplete,
+  "llm.scene_plan": onScenePlanComplete,
+  "llm.scene_redo": onSceneRedoComplete,
 };
 
 /** "On progress" handlers for progress that carries `detail` (Phase 4: one paragraph's state while a voice is made). */

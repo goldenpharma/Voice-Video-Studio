@@ -28,6 +28,8 @@ import { timingsView, transcriptView, type TimingsView, type TranscriptView } fr
 import { fileStem } from "@/lib/transcript-core";
 import { CaptionsCard } from "@/components/voiceover/CaptionsCard";
 import { captionsView, type CaptionsView } from "@/lib/captions";
+import { ScenesTab } from "@/components/scenes/ScenesTab";
+import { scenesView, type ScenesView } from "@/lib/scenes";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +37,7 @@ const TABS = [
   { id: "overview", label: "Overview", phase: null },
   { id: "script", label: "Script", phase: null },
   { id: "voice", label: "Voice", phase: null },
-  { id: "scenes", label: "Scenes", phase: 7 },
+  { id: "scenes", label: "Scenes", phase: null },
   { id: "photos", label: "Photos", phase: 8 },
   { id: "build", label: "Build", phase: null },
   { id: "check", label: "Check", phase: 9 },
@@ -163,6 +165,19 @@ async function BuildTab({ projectId, title, isOwner, archived }: { projectId: st
   );
 }
 
+/** Scenes tab: the scene plan with Claude and STOP 1 (Phase 7). */
+async function ScenesTabServer({ projectId, isOwner, archived }: { projectId: string; isOwner: boolean; archived: boolean }) {
+  let view: ScenesView | null;
+  let workerOn = false;
+  try {
+    [view, workerOn] = await Promise.all([scenesView(projectId), workerConnected()]);
+  } catch {
+    return <RetryError reason="Could not load the scenes." fix="Reload the page." />;
+  }
+  if (!view) return <RetryError reason="Could not load the scenes." fix="Reload the page." />;
+  return <ScenesTab projectId={projectId} data={view} isOwner={isOwner} workerOn={workerOn} readOnly={archived} />;
+}
+
 /** The project's Voice tab: the voiceover and its check (Phase 5), and Voice Studio tied to this video (Phase 4). */
 async function VoiceTab({
   member,
@@ -287,6 +302,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         </div>
       ) : tab === "build" ? (
         <BuildTab projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} />
+      ) : tab === "scenes" ? (
+        <ScenesTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
       ) : tab === "voice" ? (
         <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
       ) : (

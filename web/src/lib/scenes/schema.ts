@@ -132,7 +132,7 @@ export function validateValue(value: unknown, schemaIn: JsonSchema, path = "spec
     if (!def) return `${path} uses an unknown definition`;
     schema = def;
   }
-  if (schema.type && !typeOk(value, schema.type)) return `${path} must be ${schema.type === "array" ? "a list" : schema.type === "object" ? "an object" : schema.type === "string" ? "text" : `a ${schema.type}`}`;
+  if (schema.type && !typeOk(value, schema.type)) return `${path} must be ${schema.type === "array" ? "a list" : schema.type === "object" ? "an object" : schema.type === "string" ? "text" : schema.type === "integer" ? "a whole number" : `a ${schema.type}`}`;
   if (schema.enum && !schema.enum.includes(value)) return `${path} must be one of ${schema.enum.join(", ")}`;
   if (typeof value === "string") {
     if (schema.minLength !== undefined && value.trim().length < schema.minLength) return `${path} is empty`;
