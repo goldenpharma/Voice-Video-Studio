@@ -78,3 +78,37 @@ def voice_intake(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "too_short": bool(min_seconds and duration <= min_seconds),
         "summary": f"Voiceover is {int(duration // 60)}:{int(duration % 60):02d}.",
     }
+
+
+def _brand_map(data: dict[str, Any]) -> dict[str, str]:
+    raw = data.get("brand_map") or {}
+    return {str(k): str(v) for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(raw, dict) else {}
+
+
+def align_run(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Times every sentence of the script against the heard words and snaps each cut into a pause."""
+    from ..align.aligner import align
+
+    script = str(data.get("script") or "")
+    words = [w for w in (data.get("words") or []) if isinstance(w, dict)]
+    pauses = [p for p in (data.get("pauses") or []) if isinstance(p, (list, tuple)) and len(p) == 2]
+    duration = float(data.get("duration") or 0)
+    if not script.strip():
+        raise JobError("bad_input", "no script")
+    if not words or duration <= 0:
+        raise JobError("no_speech", "no heard words to match")
+    language = "ta" if data.get("language") == "ta" else "en-US"
+    ctx.progress(20, "Matching the voice to the script")
+    result = align(script, words, pauses, duration, language, _brand_map(data), data.get("overrides") or {})
+    ctx.progress(80, "Timing every sentence", force=True)
+    return {
+        "voiceover_id": data.get("voiceover_id"),
+        "script_version": data.get("script_version"),
+        "sentences": result.sentences,
+        "match_percent": result.match_percent,
+        "unmatched_runs": result.unmatched_runs,
+        "chapters": result.chapters,
+        "words": result.words,
+        "duration": duration,
+        "summary": f"Timed {len(result.sentences)} sentences; matched {result.match_percent:g}% of words.",
+    }
