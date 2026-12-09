@@ -14,6 +14,7 @@ REGISTRY: dict[str, Handler] = {
     "voice.generate": voice.generate,
     "voice.redo_chunk": voice.redo_chunk,
     "voice.preview": voice.preview,
+    "voice.clone_check": voice.clone_check,
 }
 
 # Which pool each job runs on (matches web/src/lib/job-types.ts). Voice jobs for paid providers are sent to
@@ -24,4 +25,5 @@ COMPUTE: dict[str, str] = {
     "voice.generate": "gpu",
     "voice.redo_chunk": "gpu",
     "voice.preview": "gpu",
+    "voice.clone_check": "gpu",
 }

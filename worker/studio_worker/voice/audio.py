@@ -107,3 +107,24 @@ def peaks(samples: np.ndarray, buckets: int = 240) -> list[float]:
 def tone(seconds: float, freq: float, rate: int = RATE, level: float = 0.3) -> np.ndarray:
     t = np.arange(int(round(seconds * rate)), dtype=np.float32) / rate
     return (level * np.sin(2 * np.pi * freq * t)).astype(np.float32)
+
+
+def change_speed(samples: np.ndarray, factor: float) -> np.ndarray:
+    """Faster/slower without changing pitch (ffmpeg atempo). 1.0 returns the samples untouched."""
+    if abs(factor - 1.0) < 0.01:
+        return samples
+    raw = _ffmpeg(
+        ["-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "pipe:0", "-filter:a", f"atempo={factor:.3f}", "-f", "f32le", "pipe:1"],
+        samples.astype("<f4").tobytes(),
+    )
+    return np.frombuffer(raw, dtype="<f4").astype(np.float32).copy()
+
+
+def frame_db(samples: np.ndarray, frame_seconds: float = 0.05, rate: int = RATE) -> np.ndarray:
+    """Loudness of each 50 ms frame in dBFS."""
+    n = int(frame_seconds * rate)
+    if len(samples) < n:
+        return np.array([-120.0])
+    frames = samples[: len(samples) // n * n].reshape(-1, n)
+    rms = np.sqrt(np.mean(frames.astype(np.float64) ** 2, axis=1))
+    return 20 * np.log10(np.maximum(rms, 1e-6))

@@ -16,6 +16,7 @@ from ..common.errors import JobError
 from ..voice import audio
 from ..voice.base import SynthResult, VoiceProvider, VoiceSettings, get_provider
 from ..voice.chunking import split_paragraph
+from ..voice.sample_check import check_sample
 from ..voice.verify import SAME_AUDIO_NOTE, CheckResult, compare, duplicate_groups, get_transcriber
 
 DEFAULT_PAUSE = 0.35  # Assumed A4.6
@@ -255,3 +256,43 @@ def preview(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     path = ctx.upload(mp3, "voice_preview", "audio/mpeg")
     return {"voice_row_id": data.get("voice_row_id"), "preview_path": path, "duration": audio.duration(samples), "chars": meter.chars}
 
+
+
+# A fixed sentence for the clone preview (the same for every clone, so they can be compared).
+CLONE_TEST_SENTENCE = "This is my own voice, made in Khasim's Dhamaka Studio. Every word here was read from a script."
+
+
+def clone_check(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Checks the owner's 20–60 second sample; if it is fine, keeps a clean copy and makes the preview.
+
+    A sample that fails a check is not an error: the job finishes with `ok: false` and the measured problems,
+    so the screen can say exactly what to fix.
+    """
+    urls = data.get("file_urls") or {}
+    if not urls.get("sample"):
+        raise JobError("bad_input", "no sample")
+    ctx.progress(10, "Listening to your recording")
+    raw = ctx.download(urls["sample"], "sample" + _ext_of(urls["sample"]))
+    samples = audio.decode_file(raw)
+    report = check_sample(samples)
+    if not report.ok:
+        return {"voice_row_id": data.get("voice_row_id"), "ok": False, "problems": report.problems, "measures": report.measures()}
+    ctx.progress(35, "Saving a clean copy of your recording", force=True)
+    clean = audio.write_wav(ctx.scratch / "sample-clean.wav", samples)
+    sample_path = ctx.upload(clean, "voice_sample", "audio/wav")
+    ctx.progress(50, "Making a preview in your voice", force=True)
+    provider = get_provider("chatterbox", keys=ctx.key, sample_path=str(clean))
+    meter = Meter({})
+    voice_clip = _fade_trim(synth_text(provider, CLONE_TEST_SENTENCE, "clone", VoiceSettings(), "en-US", meter), PREVIEW_SECONDS)
+    wav = audio.write_wav(ctx.scratch / "preview.wav", voice_clip)
+    mp3 = audio.write_mp3(wav, ctx.scratch / "preview.mp3", "128k")
+    preview_path = ctx.upload(mp3, "voice_preview", "audio/mpeg")
+    return {
+        "voice_row_id": data.get("voice_row_id"),
+        "ok": True,
+        "problems": [],
+        "measures": report.measures(),
+        "sample_path": sample_path,
+        "preview_path": preview_path,
+        "summary": "Your voice is ready.",
+    }

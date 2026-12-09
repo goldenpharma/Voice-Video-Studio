@@ -68,3 +68,28 @@ Modal call, for Stop); scheduled `purge_cache` every hour deleting cache files o
 2. Add it to `REGISTRY` and `COMPUTE` in `studio_worker/jobs/__init__.py`.
 3. Add the same type to `web/src/lib/job-types.ts` (compute, keys, upload kinds) and, if needed, its failure
    text to `web/src/lib/job-errors.ts` and an on-complete handler to `web/src/lib/job-handlers.ts`.
+
+## Voices (Phase 4)
+
+`studio_worker/voice/` holds one provider interface (`base.py`) with adapters for Kokoro, Chatterbox,
+ElevenLabs, Google Chirp 3 HD and Sarvam, plus `mock` (beeps and a fixed transcript). `VOICE_MOCK=1` swaps every
+provider and the speech check for the mock, so tests need no model, key or money. Jobs: `voice.generate`,
+`voice.redo_chunk`, `voice.preview`, `voice.clone_check`, `voice.list_remote`, `voice.key_test`
+(`studio_worker/jobs/voice.py`).
+
+The speech check uses faster-whisper `distil-large-v3` (English) and `large-v3` (Tamil). Models download once
+into the `dhamaka-models` volume (`HF_HOME=/models/huggingface`) on the first job, so the first voice job after a
+deploy is slow.
+
+### Testing the real models on the GPU (main session, after deploy)
+
+The build machine could not download model weights, so Kokoro, Chatterbox and faster-whisper were tested only
+with the mock. After `modal deploy`, check them once on the T4:
+
+1. Settings → Keys → Worker → **Test** (should say "Worker is working"), then the graphics-card check.
+2. Voice Studio → paste two short paragraphs → voice **Heart** (Kokoro) → **Generate voice**. Both paragraphs
+   should turn **Good** and the full take should play. This downloads Kokoro and `distil-large-v3`.
+3. Voices → **Create a Voice** → upload a clean 30-second recording of the owner, tick the permission box →
+   **Create voice**. The preview should sound like the owner (this downloads Chatterbox).
+4. Optional local GPU run: `pip install -r requirements-gpu.txt`, then
+   `.venv/bin/python -m pytest tests/test_voice_jobs.py -k real_kokoro` runs Kokoro on the machine for real.
