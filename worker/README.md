@@ -156,3 +156,18 @@ they are out of date). `studio_worker/scenes/validate.py` mirrors the app's plan
 AI clip cap, content rules, real products) and `scenes/content.py` the content check v2. There is no check of any
 kind for people, faces or animals (the owner removed that rule). Prompts: `llm/prompts/scene_plan*.md` and
 `scene_redo.md`. `LLM_MOCK=1` answers with a canned plan for each look.
+
+## Photos and media (Phase 8)
+
+`studio_worker/jobs/assets.py` runs on the CPU pool and costs nothing beyond Modal credit. Real photos only
+(rule 2): nothing here makes an AI picture.
+
+| Job | What it does |
+|---|---|
+| `asset.ingest` | Downloads a photo from a free photo site or a pasted link (60 MB cap, one quiet retry, private addresses refused) or takes an upload; strips metadata; measures width and sharpness (the owner's skill recipe: grey, 900 px wide, 3×3 Laplacian, variance) and gates it: sharpness < 90 → `reject`, width < 2,400 → `small_only`, else `pass`, always with the numbers. Stores a clean original and a 440-px preview. Recordings: probe, strip, poster frame and 15 fps proxy frames. |
+| `asset.treat` | Photo card (PNG), cut-out (PNG, tolerance 2–60), crop, or the portrait-pan windows. |
+| `asset.auto_pick` | "Find photos for all": for each empty photo slot, searches Wikimedia Commons then Openverse (no key needed) and keeps the first result that passes licence, width ≥ 2,400 px and sharpness ≥ 90, checking up to 5 ("Finding photos — scene 3 of 12"). |
+
+`studio_worker/assets/search.py` mirrors `web/src/lib/photo-search-core.ts`; both are tested against the recorded
+answers in `shared/photo-search/`. Recording proxy frames go to `WORKER_PROXY_DIR` (default: a `proxies` folder next
+to the job scratch folders).
