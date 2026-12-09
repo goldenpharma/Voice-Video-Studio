@@ -15,6 +15,7 @@ import { createUploadUrl, registerFile } from "@/lib/storage";
 import { publicSupabaseEnv } from "@/lib/env";
 import { studioDb } from "@/lib/supabase/service";
 import { addVoiceover, onScriptChanged } from "@/lib/voiceovers";
+import { onProjectScriptSaved } from "@/lib/research";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -270,6 +271,8 @@ export async function saveScriptAction(
       // Phase 5: time the sentences again against the new script (needs the voiceover's words).
       await onScriptChanged(projectId, actor).catch(() => null);
     }
+    // Phase 6: a video made from Research compares its script with the competitors again (free).
+    if (project.start_mode === "research") await onProjectScriptSaved(projectId, text).catch(() => null);
     revalidatePath(`/projects/${projectId}`);
     return {
       ok: true,

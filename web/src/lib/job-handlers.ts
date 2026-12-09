@@ -5,6 +5,7 @@ import { onListRemoteComplete } from "@/lib/voice-library";
 import { onCloneCheckComplete } from "@/lib/voice-clone";
 import { onAlignComplete, onIntakeComplete, onSpliceComplete } from "@/lib/voiceovers";
 import { onCaptionsPreviewComplete } from "@/lib/captions";
+import { onResearchJobComplete } from "@/lib/research";
 
 /**
  * "On complete" handlers, one per job type that needs extra work when it finishes well
@@ -21,6 +22,12 @@ export const JOB_COMPLETE_HANDLERS: Record<string, (job: JobRow, result: Record<
   "align.run": onAlignComplete,
   "voice.splice": onSpliceComplete,
   "captions.preview": onCaptionsPreviewComplete,
+  "llm.angles": onResearchJobComplete,
+  "llm.titles": onResearchJobComplete,
+  "llm.script_part": onResearchJobComplete,
+  "llm.rewrite_line": onResearchJobComplete,
+  "research.transcripts": onResearchJobComplete,
+  "research.similarity": onResearchJobComplete,
 };
 
 /** "On progress" handlers for progress that carries `detail` (Phase 4: one paragraph's state while a voice is made). */

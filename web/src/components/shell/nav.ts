@@ -40,7 +40,6 @@ export const MANAGE_ITEMS: NavItem[] = [
 
 /** Tools not built yet, with the phase that brings them. Remove entries as phases land. */
 export const COMING_LATER: Record<string, { title: string; phase: number; line: string }> = {
-  research: { title: "Research", phase: 6, line: "Find competitor videos, titles and a script, with every fact checked." },
   media: { title: "Photos & media", phase: 8, line: "Find free real photos or upload your own." },
   edit: { title: "Edit by text", phase: 13, line: "Delete words in the transcript to cut the video." },
   shorts: { title: "Shorts", phase: 14, line: "Find the best moments and make tall Shorts with big captions." },

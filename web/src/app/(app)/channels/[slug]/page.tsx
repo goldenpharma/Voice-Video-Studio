@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireMember } from "@/lib/auth";
-import { getChannelBySlug } from "@/lib/channels";
+import { getChannelBySlug, getCompetitorRules } from "@/lib/channels";
+import { CompetitorRulesCard } from "@/components/channels/CompetitorRulesCard";
+import { DEFAULT_COMPETITOR_RULES } from "@/lib/youtube-core";
 import { channelToForm, type Channel } from "@/lib/channels-core";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { ErrorState } from "@/components/ui";
@@ -37,6 +39,7 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
         .map((c) => ({ id: c.id, name: c.name, language: c.language, line: `${c.isClone ? "Your voice" : PROVIDERS[c.provider].label}, ${c.isPaid ? "paid" : "free"}` })),
     )
     .catch(() => []);
+  const rules = (await getCompetitorRules(channel.slug).catch(() => null)) ?? DEFAULT_COMPETITOR_RULES;
 
   return (
     <div>
@@ -45,6 +48,7 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
       </Link>
       <PageHeader title={channel.name} line="This channel's script rules, look, voice and upload defaults." />
       <ChannelForm slug={channel.slug} initial={channelToForm(channel)} canEdit={isOwner} voices={voices} />
+      <CompetitorRulesCard slug={channel.slug} initial={rules} canEdit={isOwner} />
     </div>
   );
 }

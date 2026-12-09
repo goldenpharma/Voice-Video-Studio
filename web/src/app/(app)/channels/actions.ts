@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { requireOwner, ForbiddenError } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { channelFormSchema, type ChannelForm } from "@/lib/channels-core";
-import { resetChannel, updateChannel } from "@/lib/channels";
+import { resetChannel, saveCompetitorRules, updateChannel } from "@/lib/channels";
+import type { CompetitorRules } from "@/lib/youtube-core";
 import { getVoiceRow } from "@/lib/voices";
 
 const NOT_OWNER = fail("Only the owner can change channel rules.");
@@ -54,5 +55,32 @@ export async function resetChannelAction(slug: string): Promise<ActionResult> {
     return { ok: true, message: "Starting rules are back." };
   } catch {
     return fail("Could not reset. Try again.");
+  }
+}
+
+/** Research → the owner's competitor picking rules (faceless, channel age, English for a US audience, face list). */
+export async function saveCompetitorRulesAction(slug: string, input: CompetitorRules): Promise<ActionResult> {
+  const me = await owner();
+  if (!me) return NOT_OWNER;
+  if (!input || typeof input !== "object") return fail("Check the rules.");
+  const months = Number(input.max_channel_age_months);
+  if (!Number.isInteger(months) || months < 1 || months > 240) return fail("Channel age must be 1 to 240 months.", "max_channel_age_months");
+  if (typeof input.faceless_only !== "boolean" || typeof input.english_us_only !== "boolean") return fail("Check the rules.");
+  if (!Array.isArray(input.face_channels) || input.face_channels.length > 200 || input.face_channels.some((c) => typeof c !== "string" || c.length > 120)) {
+    return fail("List up to 200 channel names, one per line.", "face_channels");
+  }
+  const rules: CompetitorRules = {
+    faceless_only: input.faceless_only,
+    max_channel_age_months: months,
+    english_us_only: input.english_us_only,
+    face_channels: [...new Set(input.face_channels.map((c) => c.trim()).filter(Boolean))],
+  };
+  try {
+    const ok = await saveCompetitorRules(slug, rules, me.id);
+    if (!ok) return fail("That channel is not here.");
+    revalidatePath(`/channels/${slug}`);
+    return { ok: true, message: "Competitor rules saved." };
+  } catch {
+    return fail("Could not save. Try again.");
   }
 }
