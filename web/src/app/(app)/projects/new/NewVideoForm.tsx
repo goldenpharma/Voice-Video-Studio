@@ -66,12 +66,13 @@ export function NewVideoForm({ channels, initialMode, initialChannel }: { channe
   const [time, setTime] = useState("00:00");
   const [facts, setFacts] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [target, setTarget] = useState<(UploadTarget & { fileKey: string }) | null>(null);
   const [upload, setUpload] = useState<UploadState>({ phase: "idle" });
   const [error, setError] = useState<{ field?: string; text: string } | null>(null);
   const [pending, start] = useTransition();
   const handle = useRef<UploadHandle | null>(null);
   const resolveUpload = useRef<((ok: boolean) => void) | null>(null);
+  // The upload target is kept in a ref so a just-prepared target is seen at once (no wait for a re-render).
+  const targetRef = useRef<(UploadTarget & { fileKey: string }) | null>(null);
 
   const channel = useMemo(() => channels.find((c) => c.id === channelId) ?? null, [channels, channelId]);
 
@@ -95,7 +96,7 @@ export function NewVideoForm({ channels, initialMode, initialChannel }: { channe
     }
     handle.current?.abort();
     setFile(f);
-    setTarget(null);
+    targetRef.current = null;
     setUpload({ phase: "idle" });
   };
 
@@ -154,7 +155,8 @@ export function NewVideoForm({ channels, initialMode, initialChannel }: { channe
   };
 
   const finish = async () => {
-    const vo = mode === "voiceover" && target && file ? { projectId: target.projectId, path: target.path, bytes: file.size, fileName: file.name } : null;
+    const t = targetRef.current;
+    const vo = mode === "voiceover" && t && file ? { projectId: t.projectId, path: t.path, bytes: file.size, fileName: file.name } : null;
     const r = await createProjectAction({
       channelId: channel!.id,
       title,
@@ -175,7 +177,7 @@ export function NewVideoForm({ channels, initialMode, initialChannel }: { channe
       if (!validate()) return;
       if (mode === "voiceover" && file && upload.phase !== "done") {
         const key = `${file.name}:${file.size}:${file.lastModified}`;
-        let t = target && target.fileKey === key ? target : null;
+        let t = targetRef.current && targetRef.current.fileKey === key ? targetRef.current : null;
         if (!t) {
           const prep = await prepareVoiceoverUploadAction(file.name, file.size);
           if (!prep.ok || !prep.data) {
@@ -183,7 +185,7 @@ export function NewVideoForm({ channels, initialMode, initialChannel }: { channe
             return;
           }
           t = { ...prep.data, fileKey: key };
-          setTarget(t);
+          targetRef.current = t;
         }
         const ok = upload.phase === "stopped" && handle.current ? await resumeUpload(file) : await runUpload(t, file);
         if (!ok) return;

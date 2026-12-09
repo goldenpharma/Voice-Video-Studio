@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { expectNoSideScroll, fakeSignIn } from "./helpers";
 
-test.skip(!process.env.E2E_FAKE_SUPABASE, "Channel tests need the fake Supabase stand-in");
+test.skip(!process.env.E2E_FAKE_SUPABASE || process.env.E2E_FAKE_ROLE === "editor", "Channel tests need the fake Supabase stand-in (owner)");
 test.describe.configure({ mode: "serial" });
 
 test.beforeEach(async ({ context, baseURL }) => {

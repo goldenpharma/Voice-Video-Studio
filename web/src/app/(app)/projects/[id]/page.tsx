@@ -1,0 +1,184 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Hourglass } from "lucide-react";
+import { requireMember } from "@/lib/auth";
+import { getChannelById } from "@/lib/channels";
+import { getProject, listActivity, listProjectFiles, type ActivityRow, type ProjectFile } from "@/lib/projects";
+import { getSteps } from "@/lib/steps";
+import { displayStatus, stepInfo, type Step } from "@/lib/steps-core";
+import { formatAgo, formatDateTime } from "@/lib/format";
+import { Card, Tabs } from "@/components/ui";
+import { RetryError } from "@/components/projects/RetryError";
+import type { Channel } from "@/lib/channels-core";
+import type { Project } from "@/lib/projects-core";
+import { ProjectTopBar } from "./ProjectTopBar";
+import { TaskList } from "./TaskList";
+import { ScriptTab } from "./ScriptTab";
+import { FilesCard } from "./FilesCard";
+
+export const dynamic = "force-dynamic";
+
+const TABS = [
+  { id: "overview", label: "Overview", phase: null },
+  { id: "script", label: "Script", phase: null },
+  { id: "voice", label: "Voice", phase: 4 },
+  { id: "scenes", label: "Scenes", phase: 7 },
+  { id: "photos", label: "Photos", phase: 8 },
+  { id: "build", label: "Build", phase: 9 },
+  { id: "check", label: "Check", phase: 9 },
+  { id: "upload", label: "Upload", phase: 15 },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  try {
+    const p = await getProject(id);
+    return { title: p?.title ?? "Video" };
+  } catch {
+    return { title: "Video" };
+  }
+}
+
+function NotHere() {
+  return (
+    <Card className="mx-auto mt-10 flex max-w-md flex-col items-center gap-3 text-center">
+      <p className="font-medium">That video is not here.</p>
+      <Link href="/" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500">
+        Go Home
+      </Link>
+    </Card>
+  );
+}
+
+function WhatsNext({ projectId, steps, current, isOwner, status }: { projectId: string; steps: Step[]; current: number; isOwner: boolean; status: string }) {
+  const failed = steps.find((s) => s.state === "failed");
+  const waiting = steps.find((s) => s.state === "needs_owner");
+  const info = stepInfo(failed?.step_no ?? waiting?.step_no ?? current);
+  let line: string;
+  let button: { href: string; label: string } = { href: `#step-${info.no}`, label: "Show step" };
+  if (status === "done") {
+    line = "This video is finished. Nice work.";
+    button = { href: "/", label: "Go Home" };
+  } else if (failed) {
+    line = `${info.name} failed twice. Read what failed and what to try instead.`;
+  } else if (waiting) {
+    line = isOwner ? `${info.name} is waiting for your approval.` : `${info.name} is waiting for the owner.`;
+    button = { href: `#step-${info.no}`, label: isOwner ? "Review and approve" : "Show step" };
+  } else {
+    line = `Next: ${info.name}.`;
+    if (info.tab !== "overview") button = { href: `/projects/${projectId}?tab=${info.tab}`, label: info.button };
+  }
+  return (
+    <Card>
+      <h2 className="font-heading text-xl">What&apos;s next</h2>
+      <p className="mt-2 text-sm">{line}</p>
+      <Link
+        href={button.href}
+        className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500"
+      >
+        {button.label}
+      </Link>
+    </Card>
+  );
+}
+
+function ActivityCard({ rows, now }: { rows: ActivityRow[]; now: Date }) {
+  return (
+    <Card>
+      <h2 className="font-heading text-xl">Activity</h2>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">Nothing yet. Every change to this video is listed here.</p>
+      ) : (
+        <ul className="mt-2 space-y-2">
+          {rows.map((a) => (
+            <li key={a.id} className="text-sm">
+              <p className="break-words">{a.text}</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">{formatAgo(a.created_at, now)}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function TabComingLater({ label, phase }: { label: string; phase: number }) {
+  return (
+    <Card className="flex flex-col items-start gap-3">
+      <Hourglass className="h-6 w-6 text-amber-500" aria-hidden />
+      <h2 className="font-heading text-xl">{label} arrives in a later phase</h2>
+      <p className="text-sm text-zinc-500 dark:text-zinc-400">Coming in Phase {phase}. Until then, use the task list on Overview to mark this step done or skip it.</p>
+    </Card>
+  );
+}
+
+export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+  const member = await requireMember();
+  const { id } = await params;
+  const { tab: rawTab } = await searchParams;
+  const tab: TabId = TABS.some((t) => t.id === rawTab) ? (rawTab as TabId) : "overview";
+
+  let project: Project | null;
+  let channel: Channel | null = null;
+  let steps: Step[] = [];
+  let activity: ActivityRow[] = [];
+  let files: ProjectFile[] = [];
+  try {
+    project = await getProject(id);
+    if (project) {
+      [channel, steps, activity, files] = await Promise.all([
+        getChannelById(project.channel_id),
+        getSteps(project.id),
+        listActivity(project.id),
+        listProjectFiles(project.id),
+      ]);
+    }
+  } catch {
+    return <RetryError reason="Could not load this video. Check your internet and try again." />;
+  }
+  if (!project) return <NotHere />;
+
+  const now = new Date();
+  const isOwner = member.role === "owner";
+  const status = displayStatus(project.status, project.planned_publish_at, now);
+  const archived = Boolean(project.archived_at);
+  const publishText = project.planned_publish_at ? `Publish ${formatDateTime(project.planned_publish_at)}` : "No publish time yet";
+  const tabInfo = TABS.find((t) => t.id === tab)!;
+
+  return (
+    <div>
+      <ProjectTopBar
+        project={{ id: project.id, title: project.title, archived }}
+        channel={{ slug: channel?.slug ?? "", name: channel?.name ?? "Unknown channel" }}
+        status={status}
+        publishText={publishText}
+      />
+      <div className="mb-4">
+        <Tabs label="Video sections" active={tab} items={TABS.map((t) => ({ id: t.id, label: t.label, href: `/projects/${project.id}?tab=${t.id}` }))} />
+      </div>
+
+      {tab === "overview" ? (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <TaskList projectId={project.id} steps={steps} current={project.current_step} isOwner={isOwner} archived={archived} />
+          <div className="space-y-4">
+            <WhatsNext projectId={project.id} steps={steps} current={project.current_step} isOwner={isOwner} status={status} />
+            <FilesCard files={files} now={now.toISOString()} />
+            <ActivityCard rows={activity} now={now} />
+          </div>
+        </div>
+      ) : tab === "script" ? (
+        <ScriptTab
+          projectId={project.id}
+          initial={project.script_text}
+          version={project.script_version}
+          wpm={channel?.words_per_minute ?? 179}
+          minSeconds={channel?.min_length_seconds ?? 0}
+          archived={archived}
+        />
+      ) : (
+        <TabComingLater label={tabInfo.label} phase={tabInfo.phase ?? 0} />
+      )}
+    </div>
+  );
+}
