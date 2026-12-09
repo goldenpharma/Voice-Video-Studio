@@ -10,7 +10,8 @@ test.beforeEach(async ({ context, baseURL }) => {
 test("new video from a pasted script shows the length and opens its 13-step task list", async ({ page }, info) => {
   const title = `Pasted script video ${info.project.name}`;
   await page.goto("/projects/new?start=script");
-  await page.getByRole("radio", { name: /Handset Graveyard/ }).click();
+  // The channels test edits Handset Graveyard's minimum length, so use a channel no test changes.
+  await page.getByRole("radio", { name: /The Vanishing Road/ }).click();
   await page.getByLabel("Script", { exact: true }).fill(Array.from({ length: 179 }, () => "word").join(" "));
   await expect(page.getByText("179 words · about 1:00 at 179 words a minute")).toBeVisible();
   await expect(page.getByText("This script is about 1:00. This channel needs at least 8:00.")).toBeVisible();
