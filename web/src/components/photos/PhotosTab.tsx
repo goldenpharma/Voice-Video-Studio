@@ -13,6 +13,7 @@ import type { PhotoResult } from "@/lib/photo-search-core";
 import { AssetCard, type AssetTarget } from "./AssetCard";
 import { PhotoSearch } from "./PhotoSearch";
 import { OtherWays } from "./OtherWays";
+import { CreditsDrawer } from "./CreditsDrawer";
 import { autoPickAction, ownerNeededAction, pickResultAction, syncAssetJobAction } from "@/app/(app)/projects/[id]/photos-actions";
 
 const STATE_TONE: Record<SlotState, PillTone> = { to_find: "grey", picked: "green", auto_picked: "amber", rejected: "red", owner_needed: "indigo" };
@@ -94,29 +95,32 @@ export function PhotosTab({
             <CardTitle>Photos</CardTitle>
             <CardHint>Real photos and screen recordings for every scene that needs one. Each photo is checked for size and sharpness, and its credit is saved.</CardHint>
           </div>
-          {!readOnly && data.scenes.length > 0 ? (
+          {data.scenes.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
-              <JobButton
-                connected={workerOn}
-                isOwner={isOwner}
-                disabled={starting || data.done === data.total}
-                onClick={async () => {
-                  setStarting(true);
-                  try {
-                    const r = await autoPickAction(projectId);
-                    if (!r.ok) toast(r.error, "error");
-                    else {
-                      if (r.data) setAutoJobId(r.data.jobId);
-                      toast(r.message ?? "Finding photos.");
+              <CreditsDrawer rows={data.credits} readOnly={readOnly} onChanged={refresh} />
+              {!readOnly ? (
+                <JobButton
+                  connected={workerOn}
+                  isOwner={isOwner}
+                  disabled={starting || data.done === data.total}
+                  onClick={async () => {
+                    setStarting(true);
+                    try {
+                      const r = await autoPickAction(projectId);
+                      if (!r.ok) toast(r.error, "error");
+                      else {
+                        if (r.data) setAutoJobId(r.data.jobId);
+                        toast(r.message ?? "Finding photos.");
+                      }
+                    } finally {
+                      setStarting(false);
                     }
-                  } finally {
-                    setStarting(false);
-                  }
-                }}
-              >
-                <Search className="h-4 w-4" aria-hidden /> Find photos for all
-              </JobButton>
-              {workerOn ? <CostTag inr={0} free /> : null}
+                  }}
+                >
+                  <Search className="h-4 w-4" aria-hidden /> Find photos for all
+                </JobButton>
+              ) : null}
+              {workerOn && !readOnly ? <CostTag inr={0} free /> : null}
             </div>
           ) : null}
         </div>

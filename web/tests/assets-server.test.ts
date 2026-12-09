@@ -298,3 +298,36 @@ describe("Find photos for all", () => {
     expect(db.rows("scenes").find((s) => s.id === S2)!.needs).toEqual([]);
   });
 });
+
+describe("media library", () => {
+  it("lists records across videos, keeps deleted files as records, and says where each is used", async () => {
+    const live = readyAsset({ title: "Live phone" });
+    const gone = readyAsset({ title: "Old phone" });
+    db.rows("media_files").find((f) => f.path === db.rows("assets").find((a) => a.id === gone)!.path)!.deleted_at = new Date().toISOString();
+    db.rows("scene_assets").push({ scene_id: S2, slot: "main", project_id: P, asset_id: live, state: "attached", created_by: "m1" });
+    const all = await A.libraryView({ projectId: null, kind: null, file: null });
+    expect(all.items.map((i) => i.title).sort()).toEqual(["Live phone", "Old phone"]);
+    const liveItem = all.items.find((i) => i.id === live)!;
+    expect(liveItem.usedIn).toEqual([{ projectId: P, projectTitle: "Dead phones", sceneIdx: 2 }]);
+    expect(liveItem.projectTitle).toBe("Dead phones");
+    expect((await A.libraryView({ projectId: null, kind: null, file: "deleted" })).items.map((i) => i.id)).toEqual([gone]);
+    expect((await A.libraryView({ projectId: null, kind: null, file: "here" })).items.map((i) => i.id)).toEqual([live]);
+    expect((await A.libraryView({ projectId: null, kind: "recording", file: null })).items).toEqual([]);
+  });
+
+  it("offers only the scenes that take media, with filled slots marked", async () => {
+    db.rows("scene_assets").push({ scene_id: S3, slot: "a", project_id: P, asset_id: readyAsset(), state: "attached", created_by: "m1" });
+    const r = await A.mediaTargets(P);
+    expect(r.ok && r.data.map((t) => [t.idx, t.slots])).toEqual([
+      [2, [{ slot: "main", filled: false }]],
+      [3, [{ slot: "a", filled: true }, { slot: "b", filled: false }]],
+    ]);
+  });
+
+  it("uses a library photo from another video, or one not tied to a video yet", async () => {
+    const other = readyAsset({ project_id: null, for_scene_id: null, for_slot: null });
+    const r = await A.attachAsset(EDITOR, { projectId: P, sceneId: S2, slot: "main" }, other, { treatment: "full", creditLine: "Phone — photo by Jane", privacyChecked: false });
+    expect(r.ok).toBe(true);
+    expect(db.rows("assets").find((a) => a.id === other)!.project_id).toBe(P);
+  });
+});

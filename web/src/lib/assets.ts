@@ -784,7 +784,7 @@ export async function attachAsset(me: Member, t: Target & { sceneId: string }, a
   const scene = target.scene!;
   const need = mediaNeedFor(scene.kind, scene.spec)!;
   const a = await getAsset(assetId);
-  if (!a || (a.project_id && a.project_id !== t.projectId)) return no("That photo is not here.");
+  if (!a) return no("That photo is not here.");
   const treatment = need === "photo" ? input.treatment : null;
   const problem = attachProblem(a, need, treatment);
   if (problem) return no(problem);
@@ -843,4 +843,74 @@ export async function saveCredit(me: Member, assetId: string, credit: string): P
   await studioDb().from("assets").update({ credit_line: text, updated_at: new Date().toISOString() }).eq("id", a.id);
   void me;
   return { ok: true, data: undefined, message: "Credit saved." };
+}
+
+// ---------------------------------------------------------------- media library (/assets)
+
+export type LibraryFilter = { projectId: string | null; kind: AssetKind | null; file: "here" | "deleted" | null };
+export type LibraryItem = AssetView & { projectTitle: string | null; usedIn: { projectId: string; projectTitle: string; sceneIdx: number }[] };
+export type LibraryView = { items: LibraryItem[]; projects: { id: string; title: string }[]; total: number };
+
+const LIBRARY_LIMIT = 120;
+
+/** Everything collected, newest first, across videos. Records stay after files are deleted (rule 6). */
+export async function libraryView(f: LibraryFilter): Promise<LibraryView> {
+  let q = studioDb().from("assets").select(ASSET_COLUMNS);
+  if (f.projectId) q = q.eq("project_id", f.projectId);
+  if (f.kind) q = q.eq("kind", f.kind);
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(LIBRARY_LIMIT);
+  if (error) throw new Error("Could not read the media library");
+  const rows = ((data ?? []) as AssetRow[]).map(normalise);
+  let views = await assetViews(rows);
+  if (f.file === "here") views = views.filter((v) => v.fetchState !== "failed" && !v.fileGone);
+  if (f.file === "deleted") views = views.filter((v) => v.fileGone);
+  const ids = views.map((v) => v.id);
+  const uses: SceneAssetRow[] = [];
+  if (ids.length) {
+    const { data: sa } = await studioDb().from("scene_assets").select("scene_id, slot, project_id, asset_id, state").in("asset_id", ids);
+    uses.push(...((sa ?? []) as SceneAssetRow[]));
+  }
+  const sceneIds = [...new Set(uses.map((u) => u.scene_id))];
+  const idxOf = new Map<string, number>();
+  if (sceneIds.length) {
+    const { data: sc } = await studioDb().from("scenes").select("id, idx").in("id", sceneIds);
+    for (const s of (sc ?? []) as { id: string; idx: number }[]) idxOf.set(s.id, s.idx);
+  }
+  const { data: pr } = await studioDb().from("projects").select("id, title, archived_at").order("created_at", { ascending: false }).limit(200);
+  const projects = ((pr ?? []) as { id: string; title: string; archived_at: string | null }[]);
+  const titleOf = new Map(projects.map((p) => [p.id, p.title]));
+  const items: LibraryItem[] = views.map((v) => ({
+    ...v,
+    projectTitle: v.projectId ? (titleOf.get(v.projectId) ?? null) : null,
+    usedIn: uses
+      .filter((u) => u.asset_id === v.id && idxOf.has(u.scene_id))
+      .map((u) => ({ projectId: u.project_id, projectTitle: titleOf.get(u.project_id) ?? "A video", sceneIdx: idxOf.get(u.scene_id)! }))
+      .sort((a, b) => a.sceneIdx - b.sceneIdx),
+  }));
+  return { items, projects: projects.filter((p) => !p.archived_at).map((p) => ({ id: p.id, title: p.title })), total: items.length };
+}
+
+export type SceneTarget = { sceneId: string; idx: number; kind: string; need: "photo" | "recording"; description: string; slots: { slot: Slot; filled: boolean }[] };
+
+/** "Use in a project": the scenes of a video that take a photo or a recording, with which slots are filled. */
+export async function mediaTargets(projectId: string): Promise<R<SceneTarget[]>> {
+  const bad = await openProject(projectId);
+  if (bad) return bad;
+  const plan = await getPlan(projectId);
+  if (!plan) return no("This video has no scene plan yet. Plan the scenes first.");
+  const [scenes, slots] = await Promise.all([listScenes(plan.id), slotRows(projectId)]);
+  const out: SceneTarget[] = [];
+  for (const s of scenes) {
+    const need = mediaNeedFor(s.kind, s.spec);
+    if (!need) continue;
+    out.push({
+      sceneId: s.id,
+      idx: s.idx,
+      kind: s.kind,
+      need,
+      description: s.description.slice(0, 160),
+      slots: slotsFor(s.kind).map((slot) => ({ slot, filled: slots.some((x) => x.scene_id === s.id && x.slot === slot && x.asset_id) })),
+    });
+  }
+  return { ok: true, data: out };
 }

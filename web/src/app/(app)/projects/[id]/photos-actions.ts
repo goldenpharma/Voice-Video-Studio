@@ -21,6 +21,8 @@ import {
   fetchLink,
   fetchSearchResult,
   startAutoPick,
+  mediaTargets,
+  type SceneTarget,
   type LinkInput,
 } from "@/lib/assets";
 import { getProject } from "@/lib/projects";
@@ -162,4 +164,10 @@ export async function syncAssetJobAction(projectId: string | null, jobId: string
 export async function autoPickAction(projectId: string): Promise<ActionResult<{ jobId: string; count: number }>> {
   const me = await requireMember();
   return run([projectId], page(projectId), () => startAutoPick(me, projectId), "Could not start finding photos. Try again.");
+}
+
+/** Media library → "Use in a project": the scenes of a video that take a photo or a recording. */
+export async function mediaTargetsAction(projectId: string): Promise<ActionResult<SceneTarget[]>> {
+  await requireMember();
+  return run([projectId], [], () => mediaTargets(projectId), "Could not read the scenes. Try again.");
 }

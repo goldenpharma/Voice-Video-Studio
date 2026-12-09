@@ -19,6 +19,7 @@ export function OtherWays({
   isOwner,
   workerOn,
   onDone,
+  library = false,
 }: {
   projectId: string | null;
   sceneId: string | null;
@@ -27,6 +28,7 @@ export function OtherWays({
   isOwner: boolean;
   workerOn: boolean;
   onDone: () => void;
+  library?: boolean;
 }) {
   const toast = useToast();
   const [realPerson, setRealPerson] = useState(false);
@@ -42,7 +44,7 @@ export function OtherWays({
   if (!workerOn) {
     return (
       <div className="space-y-2">
-        <h3 className="font-heading text-lg">Other ways</h3>
+        <h3 className="font-heading text-lg">{library ? "Upload" : "Other ways"}</h3>
         <NotConnected isOwner={isOwner} what="Worker" />
       </div>
     );
@@ -50,7 +52,7 @@ export function OtherWays({
 
   return (
     <div className="space-y-4">
-      <h3 className="font-heading text-lg">Other ways</h3>
+      <h3 className="font-heading text-lg">{library ? "Upload" : "Other ways"}</h3>
       <div className="space-y-2">
         <UploadDrop
           label={need === "recording" ? "Upload a screen recording" : "Upload a file"}
@@ -90,7 +92,7 @@ export function OtherWays({
         ) : null}
       </div>
 
-      {need !== "recording" ? (
+      {need !== "recording" && !library ? (
         <form
           className="space-y-2"
           onSubmit={async (e) => {

@@ -27,7 +27,7 @@ export const CREATE_ITEMS: NavItem[] = [
   { href: "/voice", label: "Voice Studio", icon: Mic },
   { href: "/voices", label: "Voices", icon: AudioLines },
   { href: "/research", label: "Research", icon: FileText },
-  { href: "/media", label: "Photos & media", icon: Images },
+  { href: "/assets", label: "Photos & media", icon: Images },
   { href: "/edit", label: "Edit by text", icon: Clapperboard },
   { href: "/shorts", label: "Shorts", icon: Scissors },
 ];
@@ -40,7 +40,6 @@ export const MANAGE_ITEMS: NavItem[] = [
 
 /** Tools not built yet, with the phase that brings them. Remove entries as phases land. */
 export const COMING_LATER: Record<string, { title: string; phase: number; line: string }> = {
-  media: { title: "Photos & media", phase: 8, line: "Find free real photos or upload your own." },
   edit: { title: "Edit by text", phase: 13, line: "Delete words in the transcript to cut the video." },
   shorts: { title: "Shorts", phase: 14, line: "Find the best moments and make tall Shorts with big captions." },
   usage: { title: "Usage", phase: 17, line: "Every rupee and credit used, month by month." },
