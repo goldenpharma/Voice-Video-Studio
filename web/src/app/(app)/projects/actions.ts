@@ -5,10 +5,10 @@ import { z } from "zod";
 import { requireMember } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { LOOKS } from "@/lib/channels-core";
-import { getChannelById } from "@/lib/channels";
-import { createProject, getProject, hasVoiceover, updateProject } from "@/lib/projects";
+import { getChannelById, listChannels } from "@/lib/channels";
+import { createProject, getProject, hasVoiceover, searchProjects, updateProject } from "@/lib/projects";
 import { addActivity, getSteps, setStep } from "@/lib/steps";
-import { activityText, checkAction, stepInfo, type StepAction } from "@/lib/steps-core";
+import { STATUS_LABELS, activityText, checkAction, stepInfo, type ProjectStatus, type StepAction } from "@/lib/steps-core";
 import { createDownloadUrl } from "@/lib/storage";
 import { VOICEOVER_TYPES, checkVoiceoverFile } from "@/lib/projects-core";
 import { createUploadUrl, registerFile } from "@/lib/storage";
@@ -312,5 +312,30 @@ export async function fileLinkAction(fileId: string): Promise<ActionResult<{ url
     return { ok: true, data: { url: link.url } };
   } catch {
     return fail("Could not open the file. Try again.");
+  }
+}
+
+// ---------------------------------------------------------------- Search
+
+export type SearchHit = { id: string; title: string; channel: string; status: string };
+
+/** Sidebar search: titles containing the words typed, across videos that are not archived. */
+export async function searchProjectsAction(q: string): Promise<ActionResult<SearchHit[]>> {
+  await requireMember();
+  if (!q.trim()) return { ok: true, data: [] };
+  try {
+    const [hits, channels] = await Promise.all([searchProjects(q), listChannels()]);
+    const names = new Map(channels.map((c) => [c.id, c.name]));
+    return {
+      ok: true,
+      data: hits.map((h) => ({
+        id: h.id,
+        title: h.title,
+        channel: names.get(h.channel_id) ?? "",
+        status: STATUS_LABELS[h.status as ProjectStatus] ?? "",
+      })),
+    };
+  } catch {
+    return fail("Could not search. Check your internet and try again.");
   }
 }

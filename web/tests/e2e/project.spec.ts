@@ -89,3 +89,20 @@ test("unknown video says it is not here", async ({ page }) => {
   await page.goto("/projects/00000000-0000-4000-8000-00000000abcd");
   await expect(page.getByText("That video is not here.")).toBeVisible();
 });
+
+test("sidebar search finds a video by part of its title", async ({ page, request }, info) => {
+  const title = `Searchable Motorola flop ${info.project.name}`;
+  await seedProject(request, { title, channel: "handset-graveyard", status: "draft", currentStep: 1 });
+  await page.goto("/");
+  if (page.viewportSize()!.width < 768) {
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Search" }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Search" }).click();
+  }
+  await page.getByLabel("Project title").fill(`motorola flop ${info.project.name}`);
+  const results = page.getByRole("list", { name: "Search results" });
+  await expect(results.getByRole("link", { name: new RegExp(title) })).toBeVisible();
+  await results.getByRole("link", { name: new RegExp(title) }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+});

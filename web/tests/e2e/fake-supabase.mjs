@@ -132,7 +132,7 @@ function filterFor(col, expr) {
   else if (op === "in") {
     const list = val.replace(/^\(|\)$/g, "").split(",").map((s) => s.replace(/^"|"$/g, ""));
     f = (r) => list.includes(String(r[col]));
-  } else if (op === "ilike") f = (r) => likeRe(decodeURIComponent(val)).test(String(r[col] ?? ""));
+  } else if (op === "ilike") f = (r) => likeRe(val).test(String(r[col] ?? ""));
   else if (op === "gte") f = (r) => String(r[col]) >= val;
   else if (op === "lte") f = (r) => String(r[col]) <= val;
   else if (op === "lt") f = (r) => String(r[col]) < val;
