@@ -3,9 +3,10 @@ import { expect, type APIRequestContext, type BrowserContext, type Page } from "
 /**
  * Waits until the page is really ready to use: every streamed part of the page has been revealed and React has
  * hydrated it. `page.goto` only waits for the `load` event, which can come before that:
- * - React 19 reveals streamed Suspense content (our `loading.tsx` boundary) on a short timer (up to 300 ms), so for
- *   a moment the page text exists twice: the server copy in a hidden `<div id="S:…">` and, if React already rendered
- *   that part itself, a visible copy. Locators then match two elements ("strict mode violation").
+ * - React 19 reveals streamed Suspense content on a short timer (up to 300 ms), so for a moment the page text can
+ *   exist twice: the server copy in a hidden `<div id="S:…">` and, if React already rendered that part itself, a
+ *   visible copy. Locators then match two elements ("strict mode violation"). (The route-wide `loading.tsx` that
+ *   streamed every page this way was removed in the tidy-up pass; this guard stays for any Suspense a page adds.)
  * - Before hydration, buttons and menus have no click handlers and typed text can be reset, so a click or fill is lost.
  */
 export async function waitForApp(page: Page) {
