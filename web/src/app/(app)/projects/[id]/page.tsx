@@ -24,6 +24,8 @@ import { TimingsPanel } from "@/components/voiceover/TimingsPanel";
 import { TranscriptPanel } from "@/components/voiceover/TranscriptPanel";
 import { timingsView, transcriptView, type TimingsView, type TranscriptView } from "@/lib/timings";
 import { fileStem } from "@/lib/transcript-core";
+import { CaptionsCard } from "@/components/voiceover/CaptionsCard";
+import { captionsView, type CaptionsView } from "@/lib/captions";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +35,7 @@ const TABS = [
   { id: "voice", label: "Voice", phase: null },
   { id: "scenes", label: "Scenes", phase: 7 },
   { id: "photos", label: "Photos", phase: 8 },
-  { id: "build", label: "Build", phase: 9 },
+  { id: "build", label: "Build", phase: null },
   { id: "check", label: "Check", phase: 9 },
   { id: "upload", label: "Upload", phase: 15 },
 ] as const;
@@ -136,6 +138,23 @@ async function ScriptPanels({ projectId, title, archived }: { projectId: string;
       <TimingsPanel projectId={projectId} data={timings} readOnly={archived} />
       <TranscriptPanel projectId={projectId} fileStem={fileStem(title)} data={transcript} readOnly={archived} />
     </>
+  );
+}
+
+/** Build tab: for now only the Captions card (Phase 5); building the video comes in Phase 9. */
+async function BuildTab({ projectId, title, isOwner, archived }: { projectId: string; title: string; isOwner: boolean; archived: boolean }) {
+  let captions: CaptionsView | null;
+  let workerOn = false;
+  try {
+    [captions, workerOn] = await Promise.all([captionsView(projectId), workerConnected()]);
+  } catch {
+    return <RetryError reason="Could not load the captions." fix="Reload the page." />;
+  }
+  return (
+    <div className="space-y-4">
+      {captions ? <CaptionsCard projectId={projectId} fileStem={fileStem(title)} data={captions} workerOn={workerOn} isOwner={isOwner} readOnly={archived} /> : null}
+      <TabComingLater label="Building the video" phase={9} />
+    </div>
   );
 }
 
@@ -261,6 +280,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           />
           <ScriptPanels projectId={project.id} title={project.title} archived={archived} />
         </div>
+      ) : tab === "build" ? (
+        <BuildTab projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} />
       ) : tab === "voice" ? (
         <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
       ) : (

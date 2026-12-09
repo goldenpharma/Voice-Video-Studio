@@ -23,6 +23,11 @@ export type Project = {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Phase 5 columns: read on their own (CAPTION_COLUMNS), not part of PROJECT_COLUMNS. */
+  caption_style_id?: string | null;
+  burn_captions?: boolean;
+  caption_options?: Record<string, unknown>;
+  voiceover_changed_at?: string | null;
 };
 
 export const PROJECT_COLUMNS =
