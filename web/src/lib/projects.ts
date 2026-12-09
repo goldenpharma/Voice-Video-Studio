@@ -114,5 +114,9 @@ export async function listProjectFiles(projectId: string): Promise<ProjectFile[]
 export async function hasVoiceover(projectId: string): Promise<boolean> {
   const files = await listProjectFiles(projectId);
   const now = Date.now();
-  return files.some((f) => f.kind === "voiceover" && (!f.expires_at || new Date(f.expires_at).getTime() > now));
+  if (files.some((f) => f.kind === "voiceover" && (!f.expires_at || new Date(f.expires_at).getTime() > now))) return true;
+  // Phase 5: a current voiceover row counts too (its audio may live under another kind, such as a chosen take).
+  const { data, error } = await studioDb().from("voiceovers").select("id").eq("project_id", projectId).eq("is_current", true).limit(1);
+  if (error) return false;
+  return (data ?? []).length > 0;
 }

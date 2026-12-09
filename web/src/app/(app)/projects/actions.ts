@@ -14,6 +14,7 @@ import { VOICEOVER_TYPES, checkVoiceoverFile } from "@/lib/projects-core";
 import { createUploadUrl, registerFile } from "@/lib/storage";
 import { publicSupabaseEnv } from "@/lib/env";
 import { studioDb } from "@/lib/supabase/service";
+import { addVoiceover } from "@/lib/voiceovers";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -120,6 +121,8 @@ export async function createProjectAction(input: CreateProjectInput): Promise<Ac
         contentType: VOICEOVER_TYPES[ext] ?? null,
         userId: me.id,
       });
+      // Phase 5: the uploaded voiceover is checked straight away (best effort; the Voice tab can start it again).
+      await addVoiceover(actor, id, { source: "upload", path: v.voiceover.path, name: v.voiceover.fileName }).catch(() => null);
     }
     revalidatePath("/");
     return { ok: true, data: { id } };

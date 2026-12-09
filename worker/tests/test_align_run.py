@@ -90,6 +90,7 @@ def test_changed_sentence_is_reported_as_an_unmatched_run(case):
     assert a.sentences[3]["matched"] is False
     assert all(s["matched"] for i, s in enumerate(a.sentences) if i != 3)
     assert 60 <= a.match_percent < 100
+    assert 75 <= a.heard_percent < 100
 
 
 def test_every_cut_lies_inside_a_pause(case):

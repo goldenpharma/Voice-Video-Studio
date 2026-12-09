@@ -113,6 +113,7 @@ def align_run(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "script_version": data.get("script_version"),
         "sentences": result.sentences,
         "match_percent": result.match_percent,
+        "heard_percent": result.heard_percent,
         "unmatched_runs": result.unmatched_runs,
         "chapters": result.chapters,
         "words": sub_words,
@@ -148,3 +149,91 @@ def captions_preview(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     ctx.progress(90, "Saving the preview", force=True)
     preview_path = ctx.upload(out, "captions_preview", "video/mp4")
     return {"preview_path": preview_path, "style": data.get("style_slug"), "seconds": seconds, "summary": "Caption preview ready."}
+
+
+XFADE = 0.02  # 20 ms crossfades at each join (Assumed A5.7)
+LINE_LEAD = 0.12
+LINE_TAIL = 0.2
+
+
+def _trim_silence(samples: np.ndarray, floor_db: float = -40.0) -> np.ndarray:
+    db = audio.frame_db(samples, 0.01)
+    loud = np.flatnonzero(db > floor_db)
+    if len(loud) == 0:
+        return samples[:0]
+    step = int(0.01 * audio.RATE)
+    a = max(0, int(loud[0]) * step - step)
+    b = min(len(samples), (int(loud[-1]) + 2) * step)
+    return samples[a:b]
+
+
+def crossfade_join(parts: list[np.ndarray], seconds: float = XFADE) -> np.ndarray:
+    """Joins clips with a short overlap: the end of one fades out while the next fades in."""
+    n = int(round(seconds * audio.RATE))
+    out = parts[0].astype(np.float32)
+    for nxt in parts[1:]:
+        nxt = nxt.astype(np.float32)
+        k = min(n, len(out), len(nxt))
+        if k == 0:
+            out = np.concatenate([out, nxt])
+            continue
+        ramp = np.linspace(0.0, 1.0, k, dtype=np.float32)
+        mid = out[-k:] * (1.0 - ramp) + nxt[:k] * ramp
+        out = np.concatenate([out[:-k], mid, nxt[k:]])
+    return out
+
+
+def voice_splice(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Replaces one sentence's audio: cut at the pauses around it, put the new line in with 20 ms crossfades."""
+    urls = data.get("file_urls") or {}
+    if not urls.get("audio"):
+        raise JobError("input_missing", "no voiceover file")
+    cut = data.get("cut") or []
+    try:
+        a, b = float(cut[0]), float(cut[1])
+    except (TypeError, ValueError, IndexError) as exc:
+        raise JobError("bad_input", "no cut points") from exc
+    ctx.progress(10, "Getting the voiceover")
+    _p, original = _load_audio(ctx, urls["audio"], "voiceover")
+    total = audio.duration(original)
+    if not (0 <= a < b <= total + 0.01):
+        raise JobError("bad_input", "cut points outside the audio")
+
+    ctx.progress(30, "Getting the new line", force=True)
+    generate = data.get("generate") if isinstance(data.get("generate"), dict) else None
+    if urls.get("line"):
+        _lp, line = _load_audio(ctx, urls["line"], "line")
+    elif generate:
+        from ..voice.base import VoiceSettings, get_provider
+        from .voice import Meter, synth_text
+
+        provider = get_provider(str(generate.get("provider") or ""), keys=ctx.key)
+        if provider.capabilities.paid:
+            raise JobError("bad_input", "only free voices make a single line here")
+        text = str(generate.get("text") or "").strip()
+        if not text:
+            raise JobError("bad_input", "no text for the line")
+        line = synth_text(provider, text, str(generate.get("voice") or ""), VoiceSettings.from_input(generate.get("settings")), "en-US", Meter({}))
+    else:
+        raise JobError("bad_input", "no new line given")
+    line = _trim_silence(line)
+    if len(line) == 0:
+        raise JobError("no_speech", "the new line is silent")
+
+    ctx.progress(60, "Putting the new line in", force=True)
+    ia, ib = int(round(a * audio.RATE)), int(round(b * audio.RATE))
+    lead = np.zeros(int(LINE_LEAD * audio.RATE), dtype=np.float32)
+    tail = np.zeros(int(LINE_TAIL * audio.RATE), dtype=np.float32)
+    parts = [p for p in (original[:ia], np.concatenate([lead, line, tail]), original[ib:]) if len(p)]
+    joined = crossfade_join(parts)
+    wav = audio.write_wav(ctx.scratch / "voiceover-spliced.wav", joined)
+    ctx.progress(85, "Saving the new voiceover", force=True)
+    path = ctx.upload(wav, "voiceover", "audio/wav")
+    return {
+        "voiceover_id": data.get("voiceover_id"),
+        "sentence_index": data.get("sentence_index"),
+        "path": path,
+        "duration": audio.duration(joined),
+        "line_seconds": audio.duration(line),
+        "summary": "Line replaced.",
+    }

@@ -17,6 +17,9 @@ import { ScriptTab } from "./ScriptTab";
 import { FilesCard } from "./FilesCard";
 import { VoiceStudio } from "@/components/voice/VoiceStudio";
 import { loadVoiceStudio } from "@/lib/voice-studio-data";
+import { VoiceoverPanel } from "@/components/voiceover/VoiceoverPanel";
+import { voiceoverView, type VoiceoverView } from "@/lib/voiceovers";
+import { workerConnected } from "@/lib/worker-config";
 
 export const dynamic = "force-dynamic";
 
@@ -115,8 +118,20 @@ function TabComingLater({ label, phase }: { label: string; phase: number }) {
   );
 }
 
-/** The project's Voice tab: Voice Studio tied to this video's script and channel (Phase 4). */
-async function VoiceTab({ member, project, archived }: { member: Awaited<ReturnType<typeof requireMember>>; project: Project; archived: boolean }) {
+/** The project's Voice tab: the voiceover and its check (Phase 5), and Voice Studio tied to this video (Phase 4). */
+async function VoiceTab({
+  member,
+  project,
+  channel,
+  archived,
+  make,
+}: {
+  member: Awaited<ReturnType<typeof requireMember>>;
+  project: Project;
+  channel: Channel | null;
+  archived: boolean;
+  make: boolean;
+}) {
   if (archived) {
     return (
       <Card>
@@ -124,19 +139,45 @@ async function VoiceTab({ member, project, archived }: { member: Awaited<ReturnT
       </Card>
     );
   }
-  let props;
+  let view: VoiceoverView | null;
+  let workerOn = false;
   try {
-    props = await loadVoiceStudio(member, { project });
+    [view, workerOn] = await Promise.all([voiceoverView(project.id), workerConnected()]);
   } catch {
-    return <RetryError reason="Could not load Voice Studio." fix="Reload the page." />;
+    return <RetryError reason="Could not load the voiceover." fix="Reload the page." />;
   }
-  return <VoiceStudio {...props} />;
+  let studio: Awaited<ReturnType<typeof loadVoiceStudio>> | null = null;
+  if (make || !view) {
+    try {
+      studio = await loadVoiceStudio(member, { project });
+    } catch {
+      studio = null;
+    }
+  }
+  const showStudio = Boolean(studio && (make || studio.history.length > 0));
+  return (
+    <div className="space-y-4">
+      <VoiceoverPanel
+        projectId={project.id}
+        isOwner={member.role === "owner"}
+        workerOn={workerOn}
+        canMakeLine={(channel?.language ?? "en-US") === "en-US"}
+        view={view}
+        studioOpen={showStudio}
+      />
+      {showStudio && studio ? (
+        <section id="voice-studio" aria-label="Voice Studio" className="scroll-mt-4">
+          <VoiceStudio {...studio} />
+        </section>
+      ) : null}
+    </div>
+  );
 }
 
-export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; make?: string }> }) {
   const member = await requireMember();
   const { id } = await params;
-  const { tab: rawTab } = await searchParams;
+  const { tab: rawTab, make } = await searchParams;
   const tab: TabId = TABS.some((t) => t.id === rawTab) ? (rawTab as TabId) : "overview";
 
   let project: Project | null;
@@ -197,7 +238,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           archived={archived}
         />
       ) : tab === "voice" ? (
-        <VoiceTab member={member} project={project} archived={archived} />
+        <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
       ) : (
         <TabComingLater label={tabInfo.label} phase={tabInfo.phase ?? 0} />
       )}

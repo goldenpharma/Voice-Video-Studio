@@ -11,6 +11,8 @@ export function isRetryable(code: string | null | undefined): boolean {
 export type FailureText = { what: string; try: string };
 
 /** Error text table shared by every job type (Phase 3). Later phases add rows or per-type overrides. */
+const AUDIO_UNREADABLE_TEXT: FailureText = { what: "Could not read this audio file.", try: "Export it again as MP3 or WAV and upload." };
+
 export const FAILURE_TEXT: Record<string, FailureText> = {
   worker_unreachable: {
     what: "The worker did not answer.",
@@ -38,6 +40,10 @@ export const FAILURE_TEXT: Record<string, FailureText> = {
   bad_input: { what: "The voice service did not accept this text or voice.", try: "Check the text and the chosen voice, then try again." },
   bad_audio: { what: "The worker could not read the audio.", try: "Try again. For a voice sample, upload a WAV, MP3 or M4A file." },
   input_missing: { what: "A file this job needs is gone (files are deleted after 24 hours).", try: "Make the voiceover again." },
+  // Phase 5
+  audio_unreadable: AUDIO_UNREADABLE_TEXT,
+  no_speech: { what: "No speech found in this file.", try: "Check you uploaded the voiceover and not the music or a silent file." },
+  render_failed: { what: "Could not draw the picture.", try: "Try again." },
 };
 
 const GENERIC: FailureText = { what: "The job did not finish.", try: "Try again. If it fails again, open the Jobs page and tell the owner." };
@@ -47,9 +53,36 @@ const VOICE_SERVICE_DOWN: FailureText = {
   what: "The voice service did not answer.",
   try: "Switch to a free voice for this paragraph, or try again later.",
 };
+// Phase 5 — voiceover check, timings, captions, one-line replacement.
+const AUDIO_UNREADABLE: FailureText = { what: "Could not read this audio file.", try: "Export it again as MP3 or WAV and upload." };
+const NO_SPEECH: FailureText = { what: "No speech found in this file.", try: "Check you uploaded the voiceover and not the music or a silent file." };
+const VOICEOVER_GONE: FailureText = { what: "This voiceover was deleted after 24 hours.", try: "Upload it again to continue." };
 export const FAILURE_TEXT_BY_TYPE: Record<string, Record<string, FailureText>> = {
   "voice.generate": { provider_5xx: VOICE_SERVICE_DOWN, network: VOICE_SERVICE_DOWN },
   "voice.redo_chunk": { provider_5xx: VOICE_SERVICE_DOWN, network: VOICE_SERVICE_DOWN },
+  "voice.intake": {
+    audio_unreadable: AUDIO_UNREADABLE,
+    bad_audio: AUDIO_UNREADABLE,
+    no_speech: NO_SPEECH,
+    input_missing: VOICEOVER_GONE,
+    model_missing: { what: "The worker could not load the speech model.", try: "Try again in a few minutes. If it happens again, the worker needs an update." },
+  },
+  "align.run": {
+    no_speech: NO_SPEECH,
+    bad_input: { what: "There is no script to match the voice to.", try: "Paste the script on the Script tab, then press Check again." },
+  },
+  "voice.splice": {
+    audio_unreadable: { what: "Could not read the new line.", try: "Export it again as MP3 or WAV and upload." },
+    bad_audio: { what: "Could not read the new line.", try: "Export it again as MP3 or WAV and upload." },
+    no_speech: { what: "The new line is silent.", try: "Upload the recording of the line again." },
+    input_missing: VOICEOVER_GONE,
+    bad_input: { what: "This line could not be replaced.", try: "Press Check again on the voiceover, then try once more." },
+  },
+  "captions.preview": {
+    render_failed: { what: "Could not draw the caption preview.", try: "Try again, or pick another style." },
+    input_missing: VOICEOVER_GONE,
+    bad_input: { what: "There are no timed words for the preview yet.", try: "Check the voiceover first." },
+  },
 };
 
 export function failureText(type: string, code: string | null | undefined): FailureText {

@@ -328,7 +328,7 @@ export function NewVideoForm({ channels, initialMode, initialChannel }: { channe
                 </div>
               ) : null}
               {upload.phase === "done" ? <p className="mt-2 text-sm text-green-700 dark:text-green-400">Voiceover uploaded.</p> : null}
-              <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">The voiceover is stored now. Its checks run in a later phase.</p>
+              <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">The voiceover is checked as soon as the video is made (length, silences, distortion and changed lines).</p>
             </div>
             <div>
               <label htmlFor={ids.script} className="mb-1 block text-sm font-medium">

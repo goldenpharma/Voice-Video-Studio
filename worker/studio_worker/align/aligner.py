@@ -93,6 +93,8 @@ class Alignment:
     unmatched_runs: list[dict[str, Any]]
     chapters: list[dict[str, Any]]
     words: list[dict[str, Any]] = field(default_factory=list)
+    # Share of script words outside unmatched runs of 6+ (the "heard" figure on the check card).
+    heard_percent: float = 100.0
 
 
 def _heard_tokens(words: list[dict[str, Any]], lang: str) -> tuple[list[str], list[float], list[int]]:
@@ -250,7 +252,10 @@ def align(
     if words_out:
         words_out[-1]["e"] = round(min(max(words_out[-1]["e"], words_out[-1]["s"]), duration), 3)
 
-    return Alignment(sentences, match_percent, _unmatched(s_names, s_word, disp, anchors, anchor_heard, h_src, heard_words, times), chapters, words_out)
+    runs = _unmatched(s_names, s_word, disp, anchors, anchor_heard, h_src, heard_words, times)
+    missed = sum(int(r["words"]) for r in runs)
+    heard_percent = round(100.0 * (1 - missed / len(s_names)), 1) if s_names else 0.0
+    return Alignment(sentences, match_percent, runs, chapters, words_out, heard_percent)
 
 
 def _unmatched(

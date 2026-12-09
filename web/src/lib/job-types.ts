@@ -97,6 +97,43 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Testing a voice key",
   },
+  // Phase 5 — voiceover check, sentence timings, captions and one-line replacement.
+  "voice.intake": {
+    compute: "gpu",
+    keys: [],
+    uploads: { voiceover_wav: "working" },
+    tool: "voice",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Checking the voiceover",
+  },
+  "align.run": {
+    compute: "cpu",
+    keys: [],
+    uploads: {},
+    tool: "voice",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Timing every sentence",
+  },
+  "captions.preview": {
+    compute: "cpu",
+    keys: [],
+    uploads: { captions_preview: "working" },
+    tool: "voice",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Making a caption preview",
+  },
+  "voice.splice": {
+    compute: "cpu",
+    keys: [],
+    uploads: { voiceover: "working" },
+    tool: "voice",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Replacing one line",
+  },
 } as const satisfies Record<string, JobTypeDef>;
 
 export type JobType = keyof typeof JOB_TYPES;

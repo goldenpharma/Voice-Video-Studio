@@ -87,7 +87,23 @@ const tables = {
   voice_takes: [],
   voice_chunks: [],
   pronunciations: [],
+  // Phase 5: voiceover check, timings, chapters, subtitles and caption styles.
+  voiceovers: [],
+  transcripts: [],
+  alignments: [],
+  chapters: [],
+  subtitle_texts: [],
+  caption_styles: [
+    captionStyle("30000000-0000-4000-8000-000000000001", "clean-bar", "Clean bar", { mode: "line", sizes: { S: 40, M: 50, L: 62 }, color: "#FFFFFF", highlight: null, box: { color: "#18181C", opacity: 0.62 }, position: "bottom", words_per_cue: 8, uppercase: false }, 1),
+    captionStyle("30000000-0000-4000-8000-000000000002", "bold-pop", "Bold pop", { mode: "pop", sizes: { S: 58, M: 72, L: 90 }, color: "#FFFFFF", highlight: "#D03F2D", outline: { color: "#000000", width: 6 }, position: "middle", words_per_cue: 3, uppercase: true }, 2),
+    captionStyle("30000000-0000-4000-8000-000000000003", "big-outline", "Big outline", { mode: "line", sizes: { S: 60, M: 76, L: 96 }, color: "#FFFFFF", outline: { color: "#000000", width: 8 }, position: "bottom", words_per_cue: 5, uppercase: false }, 3),
+    captionStyle("30000000-0000-4000-8000-000000000004", "typewriter", "Typewriter", { mode: "typewriter", sizes: { S: 40, M: 50, L: 62 }, color: "#FFFFFF", outline: { color: "#000000", width: 4 }, position: "bottom", words_per_cue: 8, uppercase: false }, 4),
+  ],
 };
+
+function captionStyle(id, slug, name, config, sort) {
+  return { id, slug, name, config, builtin: true, created_at: `2026-12-09T00:00:0${sort}Z` };
+}
 
 function voice(id, provider, pvid, name, style, accent, category, extra = {}) {
   return {
@@ -278,7 +294,7 @@ http
             out.push(existing);
           } else {
             const now = new Date().toISOString();
-            const row = { id: randomUUID(), created_at: now, ...(table === "projects" ? { updated_at: now, archived_at: null, cover_path: null, status: "draft", current_step: 1, script_version: 1 } : {}), ...p };
+            const row = { id: randomUUID(), created_at: now, ...(table === "projects" ? { updated_at: now, archived_at: null, cover_path: null, status: "draft", current_step: 1, script_version: 1, caption_style_id: null, burn_captions: false, caption_options: {}, voiceover_changed_at: null } : {}), ...p };
             rows.push(row);
             out.push(row);
           }

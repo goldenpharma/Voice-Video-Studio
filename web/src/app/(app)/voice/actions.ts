@@ -6,6 +6,8 @@ import { fail, type ActionResult } from "@/lib/action-result";
 import { studioDb } from "@/lib/supabase/service";
 import { acceptChunk, chooseTake, deleteTake, editChunk, generateTake, listTakes, redoChunk, retryTake, takeAudioUrl, type TakeSummary } from "@/lib/voice-takes";
 import { listPronunciations } from "@/lib/voices";
+import { loadTake } from "@/lib/voice-takes";
+import { addVoiceover } from "@/lib/voiceovers";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -72,7 +74,20 @@ export async function chooseTakeAction(takeId: string): Promise<ActionResult> {
   const member = await requireMember();
   if (!UUID.test(takeId)) return fail("That voiceover is not here.");
   const r = await chooseTake(member, takeId);
-  return r.ok ? { ok: true, message: "This voiceover is chosen for the video." } : fail(r.error);
+  if (!r.ok) return fail(r.error);
+  // Phase 5: the chosen take goes straight to the Voiceover check.
+  const take = await loadTake(takeId);
+  if (take?.project_id && take.wav_path) {
+    const added = await addVoiceover({ id: member.id, name: member.display_name || member.email }, take.project_id, {
+      source: "take",
+      takeId: take.id,
+      path: take.wav_path,
+      name: `Voice Studio take (${new Date(take.created_at).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" })})`,
+    }).catch(() => null);
+    if (added && !added.ok) return { ok: true, message: `This voiceover is chosen for the video. ${added.error}` };
+    if (added?.message) return { ok: true, message: `This voiceover is chosen for the video. ${added.message}` };
+  }
+  return { ok: true, message: "This voiceover is chosen for the video. Checking it now." };
 }
 
 export async function deleteTakeAction(takeId: string): Promise<ActionResult> {
