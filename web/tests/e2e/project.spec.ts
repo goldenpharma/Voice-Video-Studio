@@ -82,8 +82,8 @@ test("script tab saves and shows paragraph numbers", async ({ page, request }, i
   await page.getByRole("button", { name: "Show paragraph numbers" }).click();
   await expect(page.getByText("Third part.")).toBeVisible();
   await expect(page.getByText(/^3 paragraphs/)).toBeVisible();
-  await open(page, `/projects/${id}?tab=photos`);
-  await expect(page.getByText("Photos arrives in a later phase")).toBeVisible();
+  await open(page, `/projects/${id}?tab=check`);
+  await expect(page.getByText("Check arrives in a later phase")).toBeVisible();
   await expectNoSideScroll(page);
 });
 
