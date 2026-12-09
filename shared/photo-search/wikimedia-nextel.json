@@ -1,0 +1,782 @@
+{
+  "batchcomplete": "",
+  "continue": {
+    "gsroffset": 30,
+    "continue": "gsroffset||"
+  },
+  "query": {
+    "pages": {
+      "9001": {
+        "pageid": 9001,
+        "ns": 6,
+        "title": "File:Nextel i1000plus.jpg",
+        "index": 3,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Nextel_i1000plus.jpg/440px-Nextel_i1000plus.jpg",
+            "thumbwidth": 440,
+            "thumbheight": 294,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Nextel_i1000plus.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nextel_i1000plus.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9001",
+            "width": 3872,
+            "height": 2592,
+            "size": 2509056,
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Motorola i1000plus phone",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "Nextel phones|Motorola mobile phones|Self-published work",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "<a href=\"//commons.wikimedia.org/wiki/User:JaneDoe\" title=\"User:JaneDoe\">Jane&nbsp;Doe</a>",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "<p>A Motorola i1000plus phone, sold by Nextel.</p>",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 4.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "License": {
+                "value": "cc-by-sa-4.0",
+                "source": "commons-templates",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/4.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "9002": {
+        "pageid": 9002,
+        "ns": 6,
+        "title": "File:Old Nextel store 2004.jpg",
+        "index": 1,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Old_Nextel_store_2004.jpg/440px-Old_Nextel_store_2004.jpg",
+            "thumbwidth": 440,
+            "thumbheight": 293,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Old_Nextel_store_2004.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Old_Nextel_store_2004.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9002",
+            "width": 2400,
+            "height": 1600,
+            "size": 960000,
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Old Nextel store 2004",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "Nextel|Shops in Illinois",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "<span>Bob Lee</span> from Chicago",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "A Nextel store front in 2004.",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY 2.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "License": {
+                "value": "cc-by-2.0",
+                "source": "commons-templates",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by/2.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "9003": {
+        "pageid": 9003,
+        "ns": 6,
+        "title": "File:Phone tower in Texas.jpg",
+        "index": 2,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Phone_tower_in_Texas.jpg/440px-Phone_tower_in_Texas.jpg",
+            "thumbwidth": 440,
+            "thumbheight": 586,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Phone_tower_in_Texas.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Phone_tower_in_Texas.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9003",
+            "width": 3000,
+            "height": 4000,
+            "size": 3000000,
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Phone tower in Texas",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "Cell towers in Texas|PD-USGov",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "Unknown author",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "A phone tower.",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "Public domain",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "License": {
+                "value": "pd",
+                "source": "commons-templates",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "9004": {
+        "pageid": 9004,
+        "ns": 6,
+        "title": "File:Nextel flip phone tiny.png",
+        "index": 4,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Nextel_flip_phone_tiny.png/440px-Nextel_flip_phone_tiny.png",
+            "thumbwidth": 440,
+            "thumbheight": 330,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Nextel_flip_phone_tiny.png",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nextel_flip_phone_tiny.png",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9004",
+            "width": 1024,
+            "height": 768,
+            "size": 196608,
+            "mime": "image/png",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Nextel flip phone tiny",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "Nextel phones",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "Sam",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "License": {
+                "value": "cc0",
+                "source": "commons-templates",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "9005": {
+        "pageid": 9005,
+        "ns": 6,
+        "title": "File:Tim Donahue 2005.jpg",
+        "index": 5,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Tim_Donahue_2005.jpg/440px-Tim_Donahue_2005.jpg",
+            "thumbwidth": 440,
+            "thumbheight": 550,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Tim_Donahue_2005.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Tim_Donahue_2005.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9005",
+            "width": 2800,
+            "height": 3500,
+            "size": 2450000,
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Tim Donahue 2005",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "1949 births|Living people|Businesspeople from Pennsylvania",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "Press office",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "Tim Donahue, CEO of Nextel.",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 3.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "License": {
+                "value": "cc-by-sa-3.0",
+                "source": "commons-templates",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/3.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "9006": {
+        "pageid": 9006,
+        "ns": 6,
+        "title": "File:Nextel boardroom.jpg",
+        "index": 6,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Nextel_boardroom.jpg/440px-Nextel_boardroom.jpg",
+            "thumbwidth": 440,
+            "thumbheight": 288,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Nextel_boardroom.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nextel_boardroom.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9006",
+            "width": 3200,
+            "height": 2100,
+            "size": 1680000,
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Nextel boardroom",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "Portraits of businesspeople|Nextel",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "Ann",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "Portrait of the board.",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 2.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "License": {
+                "value": "cc-by-sa-2.0",
+                "source": "commons-templates",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/2.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "9007": {
+        "pageid": 9007,
+        "ns": 6,
+        "title": "File:Nextel manual scan.jpg",
+        "index": 7,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Nextel_manual_scan.jpg/440px-Nextel_manual_scan.jpg",
+            "thumbwidth": 440,
+            "thumbheight": 575,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Nextel_manual_scan.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nextel_manual_scan.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9007",
+            "width": 2600,
+            "height": 3400,
+            "size": 2210000,
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Nextel manual scan",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "Nextel phones",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "Carl",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "GFDL",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "License": {
+                "value": "gfdl",
+                "source": "commons-templates",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "https://www.gnu.org/copyleft/fdl.html",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "9008": {
+        "pageid": 9008,
+        "ns": 6,
+        "title": "File:Nextel ad.jpg",
+        "index": 8,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Nextel_ad.jpg/440px-Nextel_ad.jpg",
+            "thumbwidth": 440,
+            "thumbheight": 293,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Nextel_ad.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nextel_ad.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9008",
+            "width": 3000,
+            "height": 2000,
+            "size": 1500000,
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Nextel ad",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "Non-free logos",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "Nextel",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "Fair use",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "NonFree": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "9009": {
+        "pageid": 9009,
+        "ns": 6,
+        "title": "File:Nextel phone on desk.jpg",
+        "index": 9,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Nextel_phone_on_desk.jpg/440px-Nextel_phone_on_desk.jpg",
+            "thumbwidth": 440,
+            "thumbheight": 330,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Nextel_phone_on_desk.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nextel_phone_on_desk.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9009",
+            "width": 4000,
+            "height": 3000,
+            "size": 3000000,
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Nextel phone on desk",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "Nextel phones",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "Dee",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-NC-SA 2.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "License": {
+                "value": "cc-by-nc-sa-2.0",
+                "source": "commons-templates",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-nc-sa/2.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "9010": {
+        "pageid": 9010,
+        "ns": 6,
+        "title": "File:Nextel two-way radio.jpg",
+        "index": 10,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Nextel_two-way_radio.jpg/440px-Nextel_two-way_radio.jpg",
+            "thumbwidth": 440,
+            "thumbheight": 289,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Nextel_two-way_radio.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nextel_two-way_radio.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9010",
+            "width": 3500,
+            "height": 2300,
+            "size": 2012500,
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Nextel two-way radio",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "Nextel phones",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "Eve",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-ND 4.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "License": {
+                "value": "cc-by-nd-4.0",
+                "source": "commons-templates",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-nd/4.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "9011": {
+        "pageid": 9011,
+        "ns": 6,
+        "title": "File:Nextel Direct Connect badge.svg",
+        "index": 11,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Nextel_Direct_Connect_badge.svg/440px-Nextel_Direct_Connect_badge.svg",
+            "thumbwidth": 440,
+            "thumbheight": 440,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Nextel_Direct_Connect_badge.svg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nextel_Direct_Connect_badge.svg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=9011",
+            "width": 3000,
+            "height": 3000,
+            "size": 2250000,
+            "mime": "image/svg+xml",
+            "extmetadata": {
+              "DateTime": {
+                "value": "2019-05-02 10:11:12",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "ObjectName": {
+                "value": "Nextel Direct Connect badge",
+                "source": "mediawiki-metadata",
+                "hidden": ""
+              },
+              "Categories": {
+                "value": "Nextel",
+                "source": "commons-categories",
+                "hidden": ""
+              },
+              "Artist": {
+                "value": "Fay",
+                "source": "commons-desc-page"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "ImageDescription": {
+                "value": "",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY 4.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "License": {
+                "value": "cc-by-4.0",
+                "source": "commons-templates",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by/4.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
