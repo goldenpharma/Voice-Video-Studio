@@ -79,7 +79,8 @@ test("Jobs page shows a running job with its sentence and a failed one with what
 
 test("Settings worker card has a Test button that waits for the address and secret", async ({ page }) => {
   await page.goto("/settings?tab=keys");
-  await expect(page.getByRole("button", { name: "Test" })).toBeDisabled();
+  // The worker card is the first key card (Phase 4 added Test buttons to the voice key cards too).
+  await expect(page.getByRole("button", { name: "Test" }).first()).toBeDisabled();
   await expect(page.getByText("Save the address and secret first.")).toBeVisible();
   await expectNoSideScroll(page);
 });

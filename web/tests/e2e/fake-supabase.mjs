@@ -76,7 +76,43 @@ const tables = {
   approvals: [],
   media_files: [],
   settings: [],
+  // Phase 4: a few seeded voices (the real seeds are in the migration).
+  voices: [
+    voice("20000000-0000-4000-8000-000000000001", "kokoro", "af_heart", "Heart", "Warm narrator", "American", "Documentary"),
+    voice("20000000-0000-4000-8000-000000000002", "kokoro", "am_michael", "Michael", "Deep storyteller", "American", "Storytelling"),
+    voice("20000000-0000-4000-8000-000000000003", "google_chirp", "en-US-Chirp3-HD-Kore", "Kore", "Clear announcer", "American", "Announcer", { is_paid: true }),
+    voice("20000000-0000-4000-8000-000000000004", "sarvam", "anushka", "Anushka", "Friendly", "Indian", "Tamil", { is_paid: true, language: "ta" }),
+  ],
+  voice_favourites: [],
+  voice_takes: [],
+  voice_chunks: [],
+  pronunciations: [],
 };
+
+function voice(id, provider, pvid, name, style, accent, category, extra = {}) {
+  return {
+    id,
+    provider,
+    provider_voice_id: pvid,
+    name,
+    style,
+    accent,
+    language: "en-US",
+    category,
+    is_paid: false,
+    is_clone: false,
+    sample_path: null,
+    preview_path: null,
+    consent_text: null,
+    consent_by: null,
+    consent_at: null,
+    default_settings: {},
+    enabled: true,
+    created_by: null,
+    created_at: "2026-12-09T00:00:00Z",
+    ...extra,
+  };
+}
 const objects = new Set();
 
 function cors(res) {
