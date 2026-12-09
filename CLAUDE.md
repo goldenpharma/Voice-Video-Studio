@@ -1,7 +1,7 @@
-# Voice Video Studio
+# Khasim's Dhamaka Studio
 
 ## What this app is
-A private voiceover + video making studio for Sidfiy (Md Safiyullah) and his team, modelled on ElevenLabs (voices), Descript (edit by text) and Viducer (auto video builder).
+"Khasim's Dhamaka Studio" (repo: voice-video-studio) is a private voiceover + video making studio for Sidfiy (Md Safiyullah) and his team, modelled on ElevenLabs (voices), Descript (edit by text) and Viducer (auto video builder).
 It turns a script into a finished, captioned 1080p video for his faceless YouTube channels and schedules it on YouTube.
 It replaces paid per-credit tools (Decibel, Viducer, vidIQ credits) with free open-source voices on a rented GPU, keeping running costs inside ₹1,000 a month for 20–30 videos.
 Approved plan: docs/approved-plan.md (approved by the owner on 09/12/2026).
@@ -86,3 +86,8 @@ Auto-merge: no
 
 ## Roadmap
 See docs/plans/roadmap.md for phases and status.
+
+## Must-read references (added 09/12/2026)
+- docs/reference/build-decisions.md — the owner's second round of answers. Where it differs from this file or docs/approved-plan.md, it wins (dark + light themes with dark default; Research section using the owner's Claude API key on its own meter; only the owner approves scene plan / 2-minute sample / schedule; sound effects but never music; nothing against Islamic rules).
+- docs/reference/producer-workflow-video5.txt — the 13-step workflow every project in the app follows.
+- docs/reference/skills/ — the owner's working video skills and scripts; reuse their methods.

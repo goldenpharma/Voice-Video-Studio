@@ -31,7 +31,7 @@ A task list with ticks is shown for every project. Plans shown for approval are 
 - AI-painted scene styles: our own versions of the looks Viducer offers (whiteboard doodle, rough doodle, napkin sketch, soft crayon, deadpan vector, cutaway, field guide, painted stage, cinematic illustration, epic comic, chunky cartoon) — own prompts and own names, objects/places/machines/maps only, never people, faces or animals.
 - Sound: voice + simple sound effects (clicks, whooshes, ticks). NO background music, ever.
 - Team: owner + editors. Editors prepare everything; ONLY the owner can approve the scene plan, the 2-minute sample and scheduling.
-- App name: owner asked for a suggestion ("YouTube Dhamaka or something else"). Working name: "Dhamaka Studio" (Assumed until the owner confirms).
+- App name: "Khasim's Dhamaka Studio" (confirmed by the owner 09/12/2026). Shown on the login page, sidebar and browser tab.
 
 ## Extra content rules from the owner's skills (apply everywhere)
 - Nothing against Islamic rules in any generated content: no gambling, alcohol, music-based content, dating, magic/fortune telling, idol stories, immodest images, riba products.
