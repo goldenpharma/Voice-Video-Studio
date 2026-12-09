@@ -10,7 +10,8 @@ Automatic checks, each {key, ok, line, ...numbers}:
   under 3 on the frame minus the paper background, or on the frame itself);
 - delays: an item whose delay is longer than its scene (it would never appear);
 - labels: no "AI illustration"-style label words in any on-screen text (rule 3);
-- chapters: the chapter label in the header matches the chapter being spoken at each sampled frame.
+- chapters: the chapter label in the header matches the chapter being spoken at each sampled frame;
+- cards and maps looks: the extra checks in qc_looks.py (sections, hook words, quote sources, map labels).
 Spelling of on-screen text is checked by the app (same list as the scene plan check).
 """
 
@@ -40,7 +41,7 @@ PAUSE_SLACK = 0.05
 BLANK_STD = 3.0
 SHEET_FRAMES = 16
 TILE = (480, 270)
-MOVING_KINDS = ("clip", "split", "recording", "ai_clip")
+MOVING_KINDS = ("clip", "split", "recording", "ai_clip", "hook")
 LABEL_WORDS = re.compile(
     r"\b(ai[\s-]*(illustration|illustrated|generated|image|picture|art|artwork|render(ed)?|made|created)|"
     r"(illustration|image|picture|art)\s+(by|from|made\s+(by|with))\s+ai|made\s+with\s+ai|generated\s+by\s+ai|"
@@ -163,6 +164,10 @@ def run(video: Path, scenes: list[dict[str, Any]], spans: list[Any], data: dict[
             if spoken and int(spoken.get("no", shown)) != shown:
                 wrong.append(f"{clock(t, 0)} shows {shown:02d}, voice is on {int(spoken['no']):02d}")
         checks.append(_check("chapters", not wrong, "Chapter label matches the voice — OK" if not wrong else "; ".join(wrong[:6])))
+
+    from .qc_looks import run as look_checks
+
+    checks += look_checks(scenes, spans, data)
 
     return {"duration_video": round(v, 3) if v is not None else None, "duration_audio": round(a, 3) if a is not None else None, "lufs": loud.lufs, "true_peak_db": loud.true_peak_db, "auto_checks": checks}
 

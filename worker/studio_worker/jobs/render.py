@@ -11,6 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 from ..common.errors import JobError
 from ..render import audio, encode, qc
 from ..render import timeline as tl
@@ -196,3 +198,42 @@ def contact_sheet(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     ctx.progress(40, f"Making frames — {len(times)} scenes", force=True)
     out = qc.frames_at(ctx, Path(video), times, spans, scenes, data, sheet=False)
     return {"render_id": data.get("render_id"), "page": page, "pages": (len(spans) + 15) // 16, **out}
+
+
+STILL_AT = (("start", 0.12), ("middle", 0.5), ("end", 0.92))
+
+
+def scene_stills(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """"Preview this scene" (Phase 10): three stills (start, middle, end) of one scene, for any look, without encoding.
+
+    The scene's photos and the recordings it shows are fetched; a missing photo shows the quiet placeholder.
+    """
+    from ..render import pipeline
+    from ..render.engines import make, scene_frames
+
+    sc = data.get("scene")
+    if not isinstance(sc, dict):
+        raise JobError("bad_input", "no scene")
+    t0, t1 = float(sc.get("t0") or 0), float(sc.get("t1") or 0)
+    if t1 <= t0:
+        t1 = t0 + float(data.get("seconds") or 4.0)
+    sc = {**sc, "t0": t0, "t1": t1}
+    frames = scene_frames(sc)
+    args = _engine_args(data, True)
+    fetch = _fetcher(ctx, data)
+    ctx.progress(10, "Getting the scene's photos and recordings", force=True)
+    if not pipeline.scene_is_recording(sc):
+        args.files.update(fetch(pipeline.needed_files(sc)))
+    pipeline.prepare_footage([sc], args, fetch)
+    ctx.progress(40, "Drawing three stills", force=True)
+    eng = make(args.project())
+    prep = eng.prepare(sc, frames)
+    step = eng.draw_step(prep)
+    out = []
+    for name, at in STILL_AT:
+        i = min(frames - 1, int(frames * at))
+        i -= i % step
+        p = ctx.scratch / f"still_{name}.jpg"
+        Image.fromarray(eng.frame(prep, i)).resize((960, 540), Image.LANCZOS).save(p, quality=85)
+        out.append({"at": name, "t": round(i / tl.FPS, 3), "path": ctx.upload(p, "scene_still", "image/jpeg")})
+    return {"scene_id": sc.get("id"), "look": args.look, "stills": out}

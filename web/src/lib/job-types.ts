@@ -300,6 +300,16 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Making more frames",
   },
+  // Phase 10 — "Preview this scene": three stills of one scene, any look (worker CPU pool, no ₹ cost).
+  "render.scene_stills": {
+    compute: "cpu",
+    keys: [],
+    uploads: { scene_still: "working" },
+    tool: "render",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Previewing a scene",
+  },
   "music.generate": {
     compute: "cpu",
     keys: ["elevenlabs_api_key"],

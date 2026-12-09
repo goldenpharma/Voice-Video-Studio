@@ -39,6 +39,7 @@ REGISTRY: dict[str, Handler] = {
     "render.full": render.full,
     "render.join": render.join,
     "render.contact_sheet": render.contact_sheet,
+    "render.scene_stills": render.scene_stills,
     "music.generate": music.generate,
     "music.ingest": music.ingest,
 }
@@ -76,6 +77,7 @@ COMPUTE: dict[str, str] = {
     "render.full": "cpu",
     "render.join": "cpu",
     "render.contact_sheet": "cpu",
+    "render.scene_stills": "cpu",
     "music.generate": "cpu",
     "music.ingest": "cpu",
 }

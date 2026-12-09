@@ -143,7 +143,7 @@ const RENDER_TEXT: Record<string, FailureText> = {
   input_missing: { what: "A file this build needs was deleted after 24 hours.", try: "Upload the voiceover or photos again, then build again." },
   bad_input: { what: "The scene list could not be built.", try: "Open the Scenes tab, check the plan, then build again." },
 };
-for (const t of ["render.sample", "render.full", "render.join", "render.contact_sheet"]) FAILURE_TEXT_BY_TYPE[t] = RENDER_TEXT;
+for (const t of ["render.sample", "render.full", "render.join", "render.contact_sheet", "render.scene_stills"]) FAILURE_TEXT_BY_TYPE[t] = RENDER_TEXT;
 const MUSIC_TEXT: Record<string, FailureText> = {
   music_unreadable: { what: "The music track could not be read.", try: "Export it again as MP3 or WAV and upload." },
   content_blocked: { what: "The music description hit a content rule.", try: "Describe the music differently (instruments, mood, speed)." },

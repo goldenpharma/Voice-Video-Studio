@@ -295,6 +295,10 @@ export const CHECK_NAMES: Record<string, string> = {
   labels: "No “AI illustration” labels",
   chapters: "Chapter labels",
   spelling: "On-screen spelling",
+  sections: "Footage stays in its section",
+  hook_words: "Hook captions match the words",
+  quote_sources: "Every quote has a source",
+  map_labels: "Map labels fit on screen",
 };
 
 export type TickRow = { key: string; ticked_by: string | null; ticked_at: string; override_reason: string | null };
