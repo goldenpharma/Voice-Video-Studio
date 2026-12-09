@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Crop as CropIcon, Film, Plus, Trash2, X } from "lucide-react";
-import { Button, Card, CardHint, CardTitle, EmptyState, NotConnected, Pill, cn, inputClass, useToast } from "@/components/ui";
+import { Button, Card, CardHint, CardTitle, Dialog, EmptyState, NotConnected, Pill, cn, inputClass, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { UploadDrop } from "@/components/voiceover/UploadDrop";
 import { formatDuration, formatExpiresIn } from "@/lib/format";
@@ -16,6 +16,7 @@ import {
   RECORDING_EXPIRED,
   SIDE_COLOURS,
   clockText,
+  containedRect,
   cropProblem,
   parseClock,
   sectionProblem,
@@ -45,6 +46,8 @@ export function RecordingsSection({ projectId, data, isOwner, workerOn, readOnly
   const toast = useToast();
   const refresh = useCallback(() => router.refresh(), [router]);
   const anyUploaded = data.sides.some((s) => s.recording);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   return (
     <Card className="space-y-4" data-testid="recordings">
@@ -55,14 +58,7 @@ export function RecordingsSection({ projectId, data, isOwner, workerOn, readOnly
         </div>
         {!readOnly ? (
           data.hasThird ? (
-            <Button
-              variant="ghost"
-              onClick={async () => {
-                const r = await removeThirdSideAction(projectId);
-                if (!r.ok) toast(r.error, "error");
-                else refresh();
-              }}
-            >
+            <Button variant="ghost" onClick={() => setConfirmRemove(true)}>
               <X className="h-4 w-4" aria-hidden /> Remove side C
             </Button>
           ) : (
@@ -79,6 +75,39 @@ export function RecordingsSection({ projectId, data, isOwner, workerOn, readOnly
           )
         ) : null}
       </div>
+      <Dialog
+        open={confirmRemove}
+        onClose={() => setConfirmRemove(false)}
+        title="Remove side C?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmRemove(false)}>
+              Keep side C
+            </Button>
+            <Button
+              variant="danger"
+              loading={removing}
+              onClick={async () => {
+                setRemoving(true);
+                try {
+                  const r = await removeThirdSideAction(projectId);
+                  if (!r.ok) toast(r.error, "error");
+                  else {
+                    setConfirmRemove(false);
+                    refresh();
+                  }
+                } finally {
+                  setRemoving(false);
+                }
+              }}
+            >
+              Remove side C
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">Remove side C and its sections and close-ups?</p>
+      </Dialog>
       {!anyUploaded ? <EmptyState icon={<Film className="h-6 w-6" aria-hidden />} text={NO_RECORDINGS} /> : null}
       {!workerOn ? <NotConnected isOwner={isOwner} what="Worker" /> : null}
       <div className={cn("grid gap-4", data.sides.length === 3 ? "xl:grid-cols-3" : "lg:grid-cols-2")}>
@@ -247,7 +276,7 @@ function Sections({ projectId, side, time, duration, readOnly, onSeek, onChanged
     <div className="space-y-2">
       <h4 className="font-medium">Sections</h4>
       {duration ? (
-        <div className="relative h-8 w-full rounded bg-zinc-200 dark:bg-zinc-800" aria-label="Sections on the recording">
+        <div className="relative h-12 w-full rounded bg-zinc-200 dark:bg-zinc-800" aria-label="Sections on the recording">
           {side.sections.map((s) => (
             <button
               key={s.id}
@@ -255,11 +284,11 @@ function Sections({ projectId, side, time, duration, readOnly, onSeek, onChanged
               title={`${s.name} ${clockText(s.t0)}–${clockText(s.t1)}`}
               aria-label={`Go to ${s.name}`}
               onClick={() => onSeek(s.t0)}
-              className="absolute top-1 h-6 rounded"
+              className="absolute top-0.5 h-11 min-w-11 rounded"
               style={{ left: `${(s.t0 / total) * 100}%`, width: `${Math.max(1, ((s.t1 - s.t0) / total) * 100)}%`, background: COLOUR_HEX[side.colour], opacity: 0.75 }}
             />
           ))}
-          <span className="absolute top-0 h-8 w-0.5 bg-accent" style={{ left: `${Math.min(100, (time / total) * 100)}%` }} aria-hidden />
+          <span className="pointer-events-none absolute top-0 h-12 w-0.5 bg-accent" style={{ left: `${Math.min(100, (time / total) * 100)}%` }} aria-hidden />
         </div>
       ) : null}
       {side.sections.length ? (
@@ -348,6 +377,8 @@ function Crops({ projectId, side, video, width, height, readOnly, onChanged }: {
   const box = useRef<HTMLDivElement | null>(null);
   const w = width ?? 1920;
   const h = height ?? 1080;
+  // The frame is drawn letterboxed inside the 16:9 box; the pointer is measured against the drawn picture only.
+  const drawn = containedRect(w, h);
 
   const grab = () => {
     const v = video.current;
@@ -401,33 +432,37 @@ function Crops({ projectId, side, video, width, height, readOnly, onChanged }: {
       {!readOnly ? (
         frame ? (
           <div className="space-y-2">
-            <div
-              ref={box}
-              className="relative aspect-video w-full touch-none select-none overflow-hidden rounded-lg bg-black"
-              onPointerDown={(e) => {
-                e.currentTarget.setPointerCapture(e.pointerId);
-                const p = at(e);
-                setDrag({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
-              }}
-              onPointerMove={(e) => {
-                if (!drag || !e.buttons) return;
-                const p = at(e);
-                setDrag({ ...drag, x1: p.x, y1: p.y });
-              }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={frame} alt="Frame to crop" className="absolute inset-0 h-full w-full object-contain" draggable={false} />
-              <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3" aria-hidden>
-                {Array.from({ length: 9 }, (_, k) => (
-                  <span key={k} className="border border-white/30" />
-                ))}
+            <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
+              <div
+                ref={box}
+                data-testid="crop-area"
+                className="absolute touch-none select-none"
+                style={{ left: `${drawn.left}%`, top: `${drawn.top}%`, width: `${drawn.width}%`, height: `${drawn.height}%` }}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  const p = at(e);
+                  setDrag({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+                }}
+                onPointerMove={(e) => {
+                  if (!drag || !e.buttons) return;
+                  const p = at(e);
+                  setDrag({ ...drag, x1: p.x, y1: p.y });
+                }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={frame} alt="Frame to crop" className="absolute inset-0 h-full w-full object-fill" draggable={false} />
+                <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3" aria-hidden>
+                  {Array.from({ length: 9 }, (_, k) => (
+                    <span key={k} className="border border-white/30" />
+                  ))}
+                </div>
+                {source ? (
+                  <span
+                    className="pointer-events-none absolute border-2 border-accent bg-accent/10"
+                    style={{ left: `${(source.x0 / w) * 100}%`, top: `${(source.y0 / h) * 100}%`, width: `${((source.x1 - source.x0) / w) * 100}%`, height: `${((source.y1 - source.y0) / h) * 100}%` }}
+                  />
+                ) : null}
               </div>
-              {source ? (
-                <span
-                  className="pointer-events-none absolute border-2 border-accent bg-accent/10"
-                  style={{ left: `${(source.x0 / w) * 100}%`, top: `${(source.y0 / h) * 100}%`, width: `${((source.x1 - source.x0) / w) * 100}%`, height: `${((source.y1 - source.y0) / h) * 100}%` }}
-                />
-              ) : null}
             </div>
             <form
               className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"

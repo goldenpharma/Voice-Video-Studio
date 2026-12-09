@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDb } from "./helpers/fake-db";
 import { DEFAULT_SETTINGS } from "@/lib/settings-schema";
-import { clockText, cropProblem, parseClock, sectionProblem, snapBox } from "@/lib/recordings-core";
+import { clockText, containedRect, cropProblem, parseClock, sectionProblem, snapBox } from "@/lib/recordings-core";
 
 let db: FakeDb;
 vi.mock("@/lib/supabase/service", () => ({ studioDb: () => db }));
@@ -174,5 +174,25 @@ describe("sections and close-ups", () => {
     });
     expect(w.sides[1]).toMatchObject({ slot: "B", asset_id: null, sections: [] });
     expect(w.files).toEqual({ side_A: rec.path });
+  });
+});
+
+describe("crop helper letterboxing", () => {
+  it("a 16:9 recording fills the box", () => {
+    expect(containedRect(1920, 1080)).toEqual({ left: 0, top: 0, width: 100, height: 100 });
+  });
+  it("a 4:3 recording is drawn with bars left and right", () => {
+    const r = containedRect(1440, 1080);
+    expect(r.top).toBe(0);
+    expect(r.height).toBe(100);
+    expect(r.width).toBeCloseTo(75, 5);
+    expect(r.left).toBeCloseTo(12.5, 5);
+  });
+  it("a very wide recording is drawn with bars top and bottom", () => {
+    const r = containedRect(2560, 1080);
+    expect(r.left).toBe(0);
+    expect(r.width).toBe(100);
+    expect(r.height).toBeCloseTo(75, 5);
+    expect(r.top).toBeCloseTo(12.5, 5);
   });
 });

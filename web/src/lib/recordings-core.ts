@@ -104,6 +104,20 @@ export function normaliseBox(b: CropBox): CropBox {
   return { x0: Math.round(Math.min(b.x0, b.x1)), y0: Math.round(Math.min(b.y0, b.y1)), x1: Math.round(Math.max(b.x0, b.x1)), y1: Math.round(Math.max(b.y0, b.y1)) };
 }
 
+/**
+ * Where an `object-contain` picture of width×height is drawn inside a 16:9 box, in percent of the box (letterboxing
+ * taken into account). The crop helper measures the pointer against this rectangle, not the whole box.
+ */
+export function containedRect(width: number, height: number, boxAspect = 16 / 9): { left: number; top: number; width: number; height: number } {
+  const a = width > 0 && height > 0 ? width / height : boxAspect;
+  if (a >= boxAspect) {
+    const h = (boxAspect / a) * 100;
+    return { left: 0, top: (100 - h) / 2, width: 100, height: h };
+  }
+  const w = (a / boxAspect) * 100;
+  return { left: (100 - w) / 2, top: 0, width: w, height: 100 };
+}
+
 /** Snap a box (source pixels) to a 16:9 shape around its centre, so a close-up fills a card without bars. */
 export function snapBox(b: CropBox, width: number, height: number): CropBox {
   const n = normaliseBox(b);

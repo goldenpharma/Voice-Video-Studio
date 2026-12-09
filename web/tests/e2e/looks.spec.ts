@@ -89,6 +89,14 @@ test("cards: Recordings section shows sides A and B, adds side C, and lists a re
 
   await rec.getByRole("button", { name: "Add side C" }).click();
   await expect(rec.getByRole("region", { name: "Side C" })).toBeVisible();
+  // Removing side C asks first (its sections and close-ups go with it).
+  await rec.getByRole("button", { name: "Remove side C" }).click();
+  const confirm = page.getByRole("dialog", { name: "Remove side C?" });
+  await expect(confirm.getByText("Remove side C and its sections and close-ups?")).toBeVisible();
+  if (info.project.name === "phone-380") await expectNoSideScroll(page);
+  await confirm.getByRole("button", { name: "Keep side C" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(rec.getByRole("region", { name: "Side C" })).toBeVisible();
   const a = rec.getByRole("region", { name: "Side A" });
   await a.getByLabel("Name").fill("CLAUDE APP");
   await a.getByRole("button", { name: "Save side A" }).click();

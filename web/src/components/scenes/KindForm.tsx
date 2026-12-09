@@ -283,10 +283,10 @@ function RegionPicker({ value, readOnly, onChange }: { value: string[]; readOnly
       </label>
       <div className="mb-2 flex flex-wrap gap-2">
         {value.map((r) => (
-          <span key={r} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-accent/10 px-3 text-sm">
+          <span key={r} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-accent/10 px-3 text-sm">
             {r}
             {!readOnly ? (
-              <button type="button" aria-label={`Remove ${r}`} className="min-h-9 min-w-9" onClick={() => onChange(value.filter((x) => x !== r))}>
+              <button type="button" aria-label={`Remove ${r}`} className="min-h-11 min-w-11" onClick={() => onChange(value.filter((x) => x !== r))}>
                 <X className="mx-auto h-4 w-4" aria-hidden />
               </button>
             ) : null}
