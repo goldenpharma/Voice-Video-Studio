@@ -1,4 +1,4 @@
-"""Writes schema_data.py from shared/scene-schema/*.json and shared/sfx.json (Modal ships only .py files):
+"""Writes schema_data.py from shared/scene-schema/*.json, shared/sfx.json and shared/device-brands.json (Modal ships only .py files):
 
     python -m studio_worker.scenes.build_data
 
@@ -18,7 +18,8 @@ FILES = ["common", "doodle", "cards", "maps", "painted"]
 def load_shared() -> dict:
     schemas = {name: json.loads((SHARED / "scene-schema" / f"{name}.json").read_text(encoding="utf-8")) for name in FILES}
     sfx = json.loads((SHARED / "sfx.json").read_text(encoding="utf-8"))
-    return {"schemas": schemas, "sfx": sfx}
+    devices = json.loads((SHARED / "device-brands.json").read_text(encoding="utf-8"))
+    return {"schemas": schemas, "sfx": sfx, "devices": devices}
 
 
 def render_module() -> str:
@@ -28,6 +29,7 @@ def render_module() -> str:
         "import json\n\n"
         f"SCHEMAS = json.loads({json.dumps(data['schemas'], sort_keys=True)!r})\n"
         f"SFX = json.loads({json.dumps(data['sfx'], sort_keys=True)!r})\n"
+        f"DEVICES = json.loads({json.dumps(data['devices'], sort_keys=True)!r})\n"
     )
 
 
