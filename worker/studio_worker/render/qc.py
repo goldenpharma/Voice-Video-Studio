@@ -28,7 +28,8 @@ from ..align.measure import loudness
 from ..common.errors import JobError
 from . import encode
 from .canvas import PAPER
-from .engines.doodle import chapter_label, on_screen_texts
+from .engines import on_screen_texts
+from .engines.doodle import chapter_label
 from .timeline import FPS, chapter_at
 
 SYNC_MAX = 0.05

@@ -15,7 +15,7 @@ from ..common.errors import JobError
 from ..render import audio, encode, qc
 from ..render import timeline as tl
 from ..render.pipeline import EngineArgs, render_video
-from ..render.engines.doodle import on_screen_texts
+from ..render.engines import on_screen_texts
 
 MAX_SCENES = 2000
 LOOKS = ("doodle", "cards", "maps", "painted")
@@ -54,7 +54,16 @@ def _engine_args(data: dict[str, Any], allow_missing: bool) -> EngineArgs:
         character_style=str(data.get("character_style") or "stick"),
         files={},
         allow_missing=allow_missing,
+        look=_look(data),
+        sides=[x for x in (data.get("sides") or []) if isinstance(x, dict)],
     )
+
+
+def _look(data: dict[str, Any]) -> str:
+    look = str(data.get("look") or "doodle")
+    if look not in ("doodle", "cards", "maps"):
+        raise JobError("bad_input", "this look is not built yet")
+    return look
 
 
 def _picture(ctx: Any, data: dict[str, Any], scenes: list[dict[str, Any]], spans: list[tl.Span], allow_missing: bool, label: str) -> Any:

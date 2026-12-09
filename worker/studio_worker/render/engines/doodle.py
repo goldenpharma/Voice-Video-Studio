@@ -109,13 +109,22 @@ def chapter_label(no: int, title: str) -> str:
 
 
 class DoodleEngine:
-    def __init__(self, channel_name: str, chapters: list[dict[str, Any]], character_style: str = "stick", files: dict[str, str] | None = None, allow_missing: bool = False) -> None:
+    """The doodle look on the engine interface (engines/__init__.py)."""
+
+    look = "doodle"
+    version = ENGINE_VERSION
+
+    def __init__(self, channel_name: str, chapters: list[dict[str, Any]], character_style: str = "stick", files: dict[str, str] | None = None, allow_missing: bool = False, footage: dict[str, str] | None = None) -> None:
         self.channel_name = str(channel_name or "").upper()
         self.chapters = {int(c.get("no", i + 1)): str(c.get("title", "")) for i, c in enumerate(chapters or [])}
         self.character_style = character_style if character_style in ("stick", "round_head", "none") else "stick"
         self.files = files or {}
         self.allow_missing = allow_missing
+        self.footage = footage or {}
         self._headers: dict[int, anim.Layer] = {}
+
+    def draw_step(self, prep: Any) -> int:
+        return 1
 
     # ------------------------------------------------------------ header
     def header(self, chapter_no: int) -> anim.Layer:
@@ -377,14 +386,7 @@ def on_screen_texts(scene: dict[str, Any]) -> list[str]:
 
 
 def stills(engine: DoodleEngine, scenes: list[dict[str, Any]], spans: list[Any], times: list[float]) -> list[Image.Image]:
-    """Stills mode: renders the given timestamps (seconds) as images without encoding (owner's skill)."""
-    out: list[Image.Image] = []
-    cache: dict[int, Prepared] = {}
-    for t in times:
-        f = int(round(t * FPS))
-        span = next((s for s in spans if s.f0 <= f < s.f1), spans[-1])
-        if span.index not in cache:
-            cache[span.index] = engine.prepare(scenes[span.index], span.frames)
-        out.append(Image.fromarray(engine.frame(cache[span.index], min(span.frames - 1, max(0, f - span.f0)))))
-    return out
+    """Stills mode (kept for Phase 9 callers): see engines.stills."""
+    from . import stills as any_stills
 
+    return any_stills(engine, scenes, spans, times)

@@ -23,7 +23,8 @@ from typing import Any, Callable
 
 from ..common.errors import JobCancelled, JobError
 from . import encode
-from .engines.doodle import ENGINE_VERSION, AssetMissing, DoodleEngine, chapter_label
+from . import engines
+from .engines.doodle import AssetMissing, chapter_label
 from .timeline import FPS, Span
 
 
@@ -49,20 +50,32 @@ class EngineArgs:
     character_style: str
     files: dict[str, str]
     allow_missing: bool
+    look: str = "doodle"
+    sides: list[dict[str, Any]] | None = None
+    footage: dict[str, str] | None = None
 
-    def engine(self) -> DoodleEngine:
-        return DoodleEngine(self.channel_name, self.chapters, self.character_style, self.files, self.allow_missing)
+    def project(self) -> engines.Project:
+        return engines.Project(self.look, self.channel_name, self.chapters, self.character_style, self.files, self.allow_missing, self.sides or [], self.footage or {})
+
+    def engine(self) -> engines.Engine:
+        return engines.make(self.project())
+
+
+def _sides_key(args: EngineArgs) -> list[Any]:
+    """What of the sides a cards scene depends on (names, colours, sections, close-ups, which recording)."""
+    return [{k: s.get(k) for k in ("slot", "name", "colour", "asset_id", "sections", "crops")} for s in (args.sides or [])]
 
 
 def scene_key(scene: dict[str, Any], frames: int, args: EngineArgs) -> str:
     chapters = {int(c.get("no", 0)): str(c.get("title", "")) for c in args.chapters}
     ch = int(scene.get("chapter_no") or 1)
     slots = {k: {f: v.get(f) for f in ("asset_id", "made", "crop", "gate", "max_draw_width")} for k, v in sorted((scene.get("slots") or {}).items()) if isinstance(v, dict)}
-    blob = json.dumps(
-        [ENGINE_VERSION, scene.get("kind"), scene.get("spec"), scene.get("id"), slots, frames, chapter_label(ch, chapters.get(ch, "")), args.channel_name, args.character_style, args.allow_missing],
-        sort_keys=True,
-        default=str,
-    )
+    parts: list[Any] = [engines.version(args.look), scene.get("kind"), scene.get("spec"), scene.get("id"), slots, frames, chapter_label(ch, chapters.get(ch, "")), args.channel_name, args.character_style, args.allow_missing]
+    if args.look != "doodle":
+        parts += [args.look, _sides_key(args)]
+    elif scene.get("kind") == "recording":
+        parts += [_sides_key(args)]
+    blob = json.dumps(parts, sort_keys=True, default=str)
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:24]
 
 
@@ -80,8 +93,12 @@ def _draw_scene(task: tuple[dict[str, Any], int, EngineArgs, str]) -> tuple[str,
         eng = args.engine()
         prep = eng.prepare(scene, frames)
         writer = encode.FrameWriter(tmp)
+        step = max(1, int(eng.draw_step(prep)))
+        last = None
         for i in range(frames):
-            writer.write(eng.frame(prep, i))
+            if i % step == 0 or last is None:  # drawn at 30/step fps, each frame written `step` times
+                last = eng.frame(prep, i - i % step)
+            writer.write(last)
         writer.close()
         writer = None
         os.replace(tmp, out)
