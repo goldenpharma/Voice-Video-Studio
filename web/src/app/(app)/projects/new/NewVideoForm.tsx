@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileText, Mic, Search, UploadCloud } from "lucide-react";
 import { Button, Card, CardHint, CardTitle, ProgressBar, TextField, inputClass } from "@/components/ui";
@@ -348,11 +349,21 @@ export function NewVideoForm({ channels, initialMode, initialChannel }: { channe
         ) : null}
 
         {mode === "research" ? (
-          <div className="mt-4 rounded-xl border border-dashed border-zinc-300 p-4 text-sm dark:border-zinc-700">
-            <p className="font-medium">Coming in a later phase</p>
-            <p className="mt-1 text-zinc-500 dark:text-zinc-400">
-              Research opens for this channel once it is built. You can still create the video now and add the script later.
+          <div className="mt-4 flex flex-col items-start gap-3 rounded-xl border border-dashed border-zinc-300 p-4 text-sm dark:border-zinc-700">
+            <p className="text-zinc-600 dark:text-zinc-400">
+              Research searches YouTube first, then suggests an angle, 3 titles and a script in this channel&apos;s rules. Its last step creates the video for you.
             </p>
+            {channel ? (
+              <Link
+                href={`/research?channel=${channel.slug}`}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500"
+              >
+                <Search className="h-4 w-4" aria-hidden /> Open Research for {channel.name}
+              </Link>
+            ) : (
+              <p className="font-medium">Pick a channel first (step 1).</p>
+            )}
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">Or create an empty video now and add the script later.</p>
           </div>
         ) : null}
       </Card>
