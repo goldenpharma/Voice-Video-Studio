@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-inter: "Inter Variable", "Inter";
+  --font-barlow: "Barlow Condensed";
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+  overflow-x: hidden;
+}
+
+.font-heading {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
