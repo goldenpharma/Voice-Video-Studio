@@ -1,0 +1,16 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { handleProgress } from "@/lib/worker-callbacks";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** Worker callback (HMAC-signed, no login). The body is read raw so the signature covers exactly what was sent. */
+export async function POST(request: NextRequest) {
+  const raw = await request.text();
+  try {
+    const r = await handleProgress(raw, request.headers);
+    return NextResponse.json(r.body, { status: r.status });
+  } catch {
+    return NextResponse.json({ ok: false, error: "server_error" }, { status: 500 });
+  }
+}

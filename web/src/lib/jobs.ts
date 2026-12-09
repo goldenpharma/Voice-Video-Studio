@@ -1,0 +1,336 @@
+import "server-only";
+import { studioDb } from "@/lib/supabase/service";
+import { getSecret } from "@/lib/secrets";
+import { getSettings } from "@/lib/settings";
+import { releaseSpend, reserveSpend, settleSpend } from "@/lib/budget";
+import { setStep, type Actor } from "@/lib/steps";
+import { appBaseUrl } from "@/lib/env";
+import { deriveKeys, seal } from "@/lib/worker-protocol";
+import { getWorkerConfig, type WorkerConfig } from "@/lib/worker-config";
+import { postSigned } from "@/lib/worker-client";
+import { jobTypeDef, type SpendSpec } from "@/lib/job-types";
+import { failureText, isRetryable } from "@/lib/job-errors";
+import {
+  DEFAULT_MODAL_PRICES,
+  isActive,
+  isSilent,
+  modalCostUsd,
+  publicInput,
+  toView,
+  type JobRow,
+  type JobView,
+  type ModalPrices,
+} from "@/lib/jobs-core";
+import type { SecretName } from "@/lib/secret-names";
+
+export const JOB_COLUMNS =
+  "id, project_id, type, title, compute, status, percent, message, input, result, error_code, error_what, error_try, attempt, last_seq, compute_seconds, step_no, ledger_id, created_by, created_at, started_at, last_heard_at, finished_at";
+
+/** Signed links handed to the worker for input files are valid for 2 hours. */
+export const WORKER_LINK_SECONDS = 7200;
+
+export const NOT_CONNECTED_MESSAGE = "Not connected yet — add your key in Settings";
+
+export type StartJobInput = {
+  type: string;
+  projectId?: string | null;
+  stepNo?: number | null;
+  title?: string;
+  /** Plain job input. Never put keys or signed links here; they are added when the job is sent. */
+  input?: Record<string, unknown>;
+  /** Input files by name → storage path; the worker gets 2-hour signed links for them. */
+  files?: Record<string, string>;
+  /** Keys to seal into the request (defaults to the job type's list). */
+  keys?: SecretName[];
+  compute?: "cpu" | "gpu";
+  /** Paid actions: reserved before the job is sent (conventions C8). */
+  spend?: SpendSpec | null;
+  actor: Actor;
+};
+
+export type StartJobResult =
+  | { ok: true; jobId: string; sent: boolean }
+  | { ok: false; reason: "not_connected" | "cap_reached" | "unknown_type" | "failed"; message: string };
+
+export async function loadJob(id: string): Promise<JobRow | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await studioDb().from("jobs").select(JOB_COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw new Error("Could not read the job");
+  return (data as JobRow | null) ?? null;
+}
+
+async function patchJob(id: string, patch: Partial<JobRow>): Promise<void> {
+  const { error } = await studioDb().from("jobs").update(patch).eq("id", id);
+  if (error) throw new Error("Could not save the job");
+}
+
+/** Marks the linked step; a job failure that the step engine would turn into a retry is pushed to Failed. */
+async function stepAfter(job: JobRow, state: "running" | "done" | "needs_owner" | "failed" | "todo", opts: { what?: string; tryText?: string; actor?: Actor; activity?: string | null; allowAutoRetry?: boolean } = {}) {
+  if (!job.project_id || !job.step_no) return;
+  try {
+    const r = await setStep(job.project_id, job.step_no, state, state === "running" ? job.title : undefined, {
+      actor: opts.actor ?? null,
+      failWhat: opts.what,
+      failTry: opts.tryText,
+      activity: opts.activity,
+    });
+    if (state === "failed" && r.autoRetry && !opts.allowAutoRetry) {
+      // The job system has already used its one automatic retry (or the error cannot be retried).
+      await setStep(job.project_id, job.step_no, "failed", undefined, { actor: opts.actor ?? null, failWhat: opts.what, failTry: opts.tryText });
+    }
+  } catch {
+    // A step that cannot be updated never blocks the job record.
+  }
+}
+
+async function modalPrices(): Promise<ModalPrices> {
+  const { data } = await studioDb().from("price_table").select("key, price_usd").eq("meter", "modal");
+  const rows = (data ?? []) as { key: string; price_usd: number | string | null }[];
+  const get = (k: string, d: number) => {
+    const v = Number(rows.find((r) => r.key === k)?.price_usd);
+    return Number.isFinite(v) && v > 0 ? v : d;
+  };
+  return {
+    cpuCoreSecond: get("modal.cpu_core_second", DEFAULT_MODAL_PRICES.cpuCoreSecond),
+    t4Second: get("modal.t4_second", DEFAULT_MODAL_PRICES.t4Second),
+    memoryGbSecond: get("modal.memory_gb_second", DEFAULT_MODAL_PRICES.memoryGbSecond),
+  };
+}
+
+/** Writes the information-only `modal` ledger row for the time a job ran. */
+export async function recordModalUsage(job: JobRow, seconds: number): Promise<void> {
+  if (!Number.isFinite(seconds) || seconds <= 0) return;
+  try {
+    const [prices, settings] = await Promise.all([modalPrices(), getSettings()]);
+    const usd = modalCostUsd(job.compute, seconds, prices);
+    const inr = usd * settings.usd_inr_rate;
+    const r = await reserveSpend({ meter: "modal", provider: "modal", action: job.type, amountInr: inr, amountUsd: usd, projectId: job.project_id, userId: job.created_by });
+    if (r.ok) await settleSpend(r.id, { amountInr: inr, amountUsd: usd, units: Math.round(seconds * 10) / 10, unitLabel: "seconds", jobId: job.id });
+  } catch {
+    // Information only; never fails the job.
+  }
+}
+
+/** Builds and sends the request for a stored job. Keys and signed links are added here and never stored. */
+export async function sendJob(job: JobRow, cfgIn?: WorkerConfig | null): Promise<{ ok: true } | { ok: false; code: string }> {
+  const def = jobTypeDef(job.type);
+  if (!def) return { ok: false, code: "unknown_job" };
+  const cfg = cfgIn ?? (await getWorkerConfig());
+  if (!cfg) return { ok: false, code: "worker_unreachable" };
+  const input = job.input ?? {};
+
+  const keyNames = (Array.isArray(input._keys) ? (input._keys as SecretName[]) : def.keys) ?? [];
+  const keys: Record<string, string> = {};
+  for (const name of keyNames) {
+    const v = await getSecret(name).catch(() => null);
+    if (!v) return { ok: false, code: "missing_key" };
+    keys[name] = v;
+  }
+
+  const fileUrls: Record<string, string> = {};
+  const files = (input._files ?? {}) as Record<string, string>;
+  for (const [name, path] of Object.entries(files)) {
+    const s = await studioDb().bucket().createSignedUrl(path, WORKER_LINK_SECONDS);
+    if (s.error || !s.data) return { ok: false, code: "input_missing" };
+    fileUrls[name] = s.data.signedUrl;
+  }
+
+  const body = {
+    job_id: job.id,
+    type: job.type,
+    compute: job.compute,
+    input: { ...publicInput(input), ...(Object.keys(fileUrls).length ? { file_urls: fileUrls } : {}) },
+    sealed_keys: keyNames.length ? seal(deriveKeys(cfg.secret).seal, job.id, keys) : null,
+    callback_base: `${appBaseUrl()}/api/worker`,
+  };
+  const out = await postSigned(cfg, "/jobs", body);
+  if (!out.ok) return { ok: false, code: out.code === "worker_timeout" ? "worker_unreachable" : out.code };
+  const now = new Date().toISOString();
+  await patchJob(job.id, { status: "running", started_at: job.started_at ?? now, last_heard_at: now, message: job.message ?? "Starting…" });
+  return { ok: true };
+}
+
+/**
+ * Handles a failed attempt. Retries once automatically when the error can be retried and this was the
+ * first attempt; otherwise the job ends Failed with what failed and what to try (conventions C7). Never loops.
+ */
+export async function handleFailure(job: JobRow, code: string, extra: { computeSeconds?: number; seq?: number } = {}): Promise<"retried" | "failed"> {
+  const text = failureText(job.type, code);
+  const now = new Date().toISOString();
+  if (extra.computeSeconds) await recordModalUsage(job, extra.computeSeconds);
+
+  if (isRetryable(code) && job.attempt < 2) {
+    await patchJob(job.id, {
+      attempt: 2,
+      status: "queued",
+      percent: 0,
+      message: "Trying again…",
+      error_code: code,
+      last_seq: 0,
+      last_heard_at: now,
+      started_at: null,
+    });
+    await stepAfter(job, "failed", { what: text.what, tryText: text.try, allowAutoRetry: true });
+    const retried: JobRow = { ...job, attempt: 2, status: "queued", last_seq: 0, started_at: null };
+    const sent = await sendJob(retried);
+    if (sent.ok) return "retried";
+    return handleFailure(retried, sent.code);
+  }
+
+  await patchJob(job.id, {
+    status: "failed",
+    error_code: code,
+    error_what: text.what,
+    error_try: text.try,
+    message: text.what,
+    finished_at: now,
+    ...(extra.seq ? { last_seq: Math.max(job.last_seq, extra.seq) } : {}),
+  });
+  if (job.ledger_id) await releaseSpend(job.ledger_id).catch(() => false);
+  await stepAfter(job, "failed", { what: text.what, tryText: text.try });
+  return "failed";
+}
+
+/** Creates a job, reserves money if it is a paid action, marks its step Working and sends it to the worker. */
+export async function startJob(req: StartJobInput): Promise<StartJobResult> {
+  const def = jobTypeDef(req.type);
+  if (!def) return { ok: false, reason: "unknown_type", message: "This kind of job does not exist." };
+  const cfg = await getWorkerConfig();
+  if (!cfg) return { ok: false, reason: "not_connected", message: NOT_CONNECTED_MESSAGE };
+
+  let ledgerId: string | null = null;
+  if (req.spend) {
+    const r = await reserveSpend({ ...req.spend, projectId: req.projectId ?? null, userId: req.actor?.id ?? null });
+    if (!r.ok) return { ok: false, reason: r.reason === "cap_reached" ? "cap_reached" : "failed", message: r.message };
+    ledgerId = r.id;
+  }
+
+  const input: Record<string, unknown> = { ...(req.input ?? {}) };
+  for (const k of Object.keys(input)) if (k.startsWith("_")) delete input[k];
+  if (req.files && Object.keys(req.files).length) input._files = req.files;
+  if (req.keys) input._keys = req.keys;
+  if (req.spend) input._spend = req.spend;
+
+  const row = {
+    project_id: req.projectId ?? null,
+    type: req.type,
+    title: (req.title ?? def.defaultTitle).slice(0, 200),
+    compute: req.compute ?? def.compute,
+    status: "queued",
+    percent: 0,
+    message: "Waiting for the worker…",
+    input,
+    attempt: 1,
+    last_seq: 0,
+    step_no: req.stepNo ?? null,
+    ledger_id: ledgerId,
+    created_by: req.actor?.id ?? null,
+  };
+  const { data, error } = await studioDb().from("jobs").insert(row).select(JOB_COLUMNS).single();
+  if (error || !data) {
+    if (ledgerId) await releaseSpend(ledgerId).catch(() => false);
+    return { ok: false, reason: "failed", message: "Could not start the job. Try again." };
+  }
+  const job = data as JobRow;
+  await stepAfter(job, "running", { actor: req.actor });
+
+  const sent = await sendJob(job, cfg);
+  if (!sent.ok) {
+    await handleFailure(job, sent.code);
+    return { ok: true, jobId: job.id, sent: false };
+  }
+  return { ok: true, jobId: job.id, sent: true };
+}
+
+/** Stops a running job: marks it Stopped, gives back any reserved money and tells the worker (best effort). */
+export async function cancelJob(id: string, actor: Actor): Promise<{ ok: boolean; message: string }> {
+  const job = await loadJob(id);
+  if (!job) return { ok: false, message: "That job is not here." };
+  if (!isActive(job.status)) return { ok: false, message: "This job has already finished." };
+  await patchJob(job.id, { status: "cancelled", message: "Stopped", finished_at: new Date().toISOString() });
+  if (job.ledger_id) await releaseSpend(job.ledger_id).catch(() => false);
+  await stepAfter(job, "todo", { actor, activity: actor ? `${actor.name} stopped "${job.title}".` : null });
+  const cfg = await getWorkerConfig();
+  if (cfg) await postSigned(cfg, `/jobs/${job.id}/cancel`, { job_id: job.id }, 8_000);
+  return { ok: true, message: "Stopped." };
+}
+
+/** "Try again" on a failed or stopped job: a fresh job with the same work (the retry count starts again). */
+export async function retryJob(id: string, actor: Actor): Promise<StartJobResult> {
+  const job = await loadJob(id);
+  if (!job) return { ok: false, reason: "failed", message: "That job is not here." };
+  if (job.status !== "failed" && job.status !== "cancelled") return { ok: false, reason: "failed", message: "Only a failed or stopped job can be tried again." };
+  const input = job.input ?? {};
+  if (job.project_id && job.step_no) {
+    try {
+      await setStep(job.project_id, job.step_no, "todo", null, { actor, activity: null });
+    } catch {
+      // Step stays as it is; the new job still starts.
+    }
+  }
+  return startJob({
+    type: job.type,
+    projectId: job.project_id,
+    stepNo: job.step_no,
+    title: job.title,
+    input: publicInput(input),
+    files: (input._files as Record<string, string> | undefined) ?? undefined,
+    keys: (input._keys as SecretName[] | undefined) ?? undefined,
+    compute: job.compute,
+    spend: (input._spend as SpendSpec | undefined) ?? null,
+    actor,
+  });
+}
+
+/** A running job with no news for 10 minutes is marked failed when it is next looked at. */
+async function failIfSilent(job: JobRow): Promise<JobRow> {
+  if (!isSilent(job)) return job;
+  await handleFailure(job, "worker_quiet");
+  const cfg = await getWorkerConfig();
+  if (cfg) await postSigned(cfg, `/jobs/${job.id}/cancel`, { job_id: job.id }, 5_000);
+  return (await loadJob(job.id)) ?? job;
+}
+
+async function namesFor(jobs: JobRow[]) {
+  const db = studioDb();
+  const memberIds = [...new Set(jobs.map((j) => j.created_by).filter(Boolean))] as string[];
+  const projectIds = [...new Set(jobs.map((j) => j.project_id).filter(Boolean))] as string[];
+  const [m, p] = await Promise.all([
+    memberIds.length ? db.from("members").select("id, display_name, email").in("id", memberIds) : Promise.resolve({ data: [] }),
+    projectIds.length ? db.from("projects").select("id, title").in("id", projectIds) : Promise.resolve({ data: [] }),
+  ]);
+  const members = new Map(((m.data ?? []) as { id: string; display_name: string; email: string }[]).map((x) => [x.id, x.display_name || x.email]));
+  const projects = new Map(((p.data ?? []) as { id: string; title: string }[]).map((x) => [x.id, x.title]));
+  return (j: JobRow) => ({ member: j.created_by ? (members.get(j.created_by) ?? null) : null, project: j.project_id ? (projects.get(j.project_id) ?? null) : null });
+}
+
+export async function getJobView(id: string): Promise<JobView | null> {
+  const found = await loadJob(id);
+  if (!found) return null;
+  const job = await failIfSilent(found);
+  const names = await namesFor([job]);
+  return toView(job, names(job));
+}
+
+export type JobFilter = "running" | "failed" | "all";
+const WEEK_MS = 7 * 24 * 3600_000;
+
+export async function listJobViews(filter: JobFilter, now = Date.now()): Promise<JobView[]> {
+  let q = studioDb().from("jobs").select(JOB_COLUMNS);
+  if (filter === "running") q = q.in("status", ["queued", "running"]);
+  if (filter === "failed") q = q.eq("status", "failed");
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(200);
+  if (error) throw new Error("Could not read jobs");
+  let jobs = (data ?? []) as JobRow[];
+  if (filter !== "running") jobs = jobs.filter((j) => now - new Date(j.created_at).getTime() <= WEEK_MS);
+  jobs = await Promise.all(jobs.map((j) => failIfSilent(j)));
+  if (filter === "running") jobs = jobs.filter((j) => isActive(j.status));
+  const names = await namesFor(jobs);
+  return jobs.slice(0, 100).map((j) => toView(j, names(j), now));
+}
+
+export async function countRunning(): Promise<number> {
+  const { data, error } = await studioDb().from("jobs").select("id").in("status", ["queued", "running"]).limit(100);
+  if (error) return 0;
+  return (data ?? []).length;
+}
