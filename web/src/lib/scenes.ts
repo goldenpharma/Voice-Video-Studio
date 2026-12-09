@@ -296,6 +296,13 @@ export async function scenesView(projectId: string): Promise<ScenesView | null> 
   };
 }
 
+/** The cards look's sides for the planner: names, whether a recording is in, and the marked sections (Phase 10). */
+async function plannerSides(projectId: string): Promise<{ slot: string; name: string; has_recording: boolean; sections: { name: string; t0: number; t1: number }[] }[]> {
+  const { sidesForWorker } = await import("@/lib/recordings");
+  const sw = await sidesForWorker(projectId).catch(() => null);
+  return (sw?.sides ?? []).map((x) => ({ slot: x.slot, name: x.name, has_recording: Boolean(x.asset_id) && !sw!.gone.includes(x.slot), sections: x.sections }));
+}
+
 async function cardsExtras(look: Look, projectId: string, ctx: Ctx | null): Promise<{ sides: SideOption[]; wordTimes: WordTime[] }> {
   if (look !== "cards") return { sides: [], wordTimes: [] };
   const { sidesForWorker } = await import("@/lib/recordings");
@@ -352,6 +359,7 @@ export async function startScenePlan(me: Member, projectId: string, opts: PlanOp
     duration: ctx.duration,
     mode: chapterNo ? "chapter" : "full",
     chapter_no: chapterNo,
+    ...(opts.look === "cards" ? { sides: await plannerSides(projectId) } : {}),
   };
   const est = planEstimate(chapters, JSON.stringify(input).length - chapters.reduce((m, c) => m + JSON.stringify(c).length, 0));
   const quote = await quoteClaude("scene_plan", { promptChars: est.promptChars, maxTokens: est.maxTokens });
@@ -654,6 +662,7 @@ export async function startSceneRedo(me: Member, projectId: string, sceneId: str
     plan_id: e.plan.id,
     scene_id: s.id,
     spec_hash: s.spec_hash,
+    ...(e.plan.look === "cards" ? { sides: await plannerSides(e.plan.project_id) } : {}),
   };
   const quote = await quoteClaude("scene_redo", { promptChars: REDO_PROMPT_CHARS + JSON.stringify(input).length, maxTokens: REDO_MAX_TOKENS });
   if (!quote.ok) return { ok: false, error: quote.message };

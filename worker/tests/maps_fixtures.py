@@ -23,6 +23,7 @@ LONG = "An extraordinarily long label that keeps going and going well past anyth
 
 
 def photos(tmp: Path) -> dict[str, str]:
+    tmp.mkdir(parents=True, exist_ok=True)
     a = imf.save(imf.detailed(2600, 1700, seed=3), tmp / "wide.jpg")
     b = imf.save(imf.detailed(900, 600, seed=5), tmp / "narrow.jpg")
     return {"wide": str(a), "narrow": str(b)}

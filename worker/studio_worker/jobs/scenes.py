@@ -97,6 +97,28 @@ def _kinds_block(look: str) -> str:
     return "\n".join(rows)
 
 
+def _clock(t: Any) -> str:
+    try:
+        v = max(0.0, float(t))
+    except (TypeError, ValueError):
+        return "?"
+    m, sec = divmod(v, 60)
+    return f"{int(m)}:{sec:04.1f}"
+
+
+def sides_block(sides: Any) -> str:
+    """The cards look's sides for the planner: names and the sections the team marked (Phase 10)."""
+    rows = []
+    for s in sides if isinstance(sides, list) else []:
+        if not isinstance(s, dict) or str(s.get("slot")) not in ("A", "B", "C"):
+            continue
+        secs = [x for x in s.get("sections") or [] if isinstance(x, dict) and x.get("name")]
+        rec = "recording uploaded" if s.get("has_recording") else "no recording yet"
+        parts = "; ".join(f"“{clip(str(x['name']), 60)}” {_clock(x.get('t0'))}–{_clock(x.get('t1'))}" for x in secs[:40]) or "no sections marked yet"
+        rows.append(f"- {s['slot']} = {clip(str(s.get('name') or ''), 40)} ({rec}): {parts}")
+    return "\n".join(rows) or "- No sides set up yet: use A and B, and leave \"section\" empty; the team will fill it in."
+
+
 def _look_rules(look: str, data: dict[str, Any]) -> str:
     style = str(data.get("character_style") or "stick")
     return fill(
@@ -105,6 +127,7 @@ def _look_rules(look: str, data: dict[str, Any]) -> str:
             "sprites": ", ".join(SCHEMAS["doodle"]["sprites"]),
             "character_style": CHARACTERS.get(style, CHARACTERS["stick"]),
             "style": str(data.get("style") or "cinematic illustration"),
+            "sides": sides_block(data.get("sides")),
         },
     )
 
