@@ -52,6 +52,19 @@ def run(tmp_path, data, app=None, job_type="asset.ingest"):
 # ---------------------------------------------------------------- gate
 
 
+def test_a_soft_photo_with_a_sharp_light_border_is_still_rejected():
+    from PIL import ImageDraw
+
+    soft = fx.blurred()
+    framed = soft.copy()
+    d = ImageDraw.Draw(framed)
+    w, h = framed.size
+    d.rectangle((0, 0, w - 1, h - 1), outline=(255, 255, 255), width=3)  # light 1-px-at-900 border
+    d.rectangle((8, 8, w - 9, h - 9), outline=(0, 0, 0), width=6)  # and a hard black frame line inside it
+    assert sharpness(framed) < 90
+    assert gate_for(w, sharpness(framed)) == "reject"
+
+
 def test_sharpness_fixtures_sharp_over_200_blurred_under_90():
     assert sharpness(fx.detailed()) > 200
     assert sharpness(fx.blurred()) < 90
