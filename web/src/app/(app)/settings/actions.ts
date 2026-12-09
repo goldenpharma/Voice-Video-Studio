@@ -6,7 +6,8 @@ import { requireOwner, ForbiddenError } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { isSecretName, type SecretStatus } from "@/lib/secret-names";
 import { removeSecret, saveSecret } from "@/lib/secrets";
-import { saveSettings } from "@/lib/settings";
+import { getSettings, saveSettings } from "@/lib/settings";
+import { writeAudit } from "@/lib/audit";
 import { settingsSchema } from "@/lib/settings-schema";
 import { normaliseEmail, wouldRemoveLastOwner } from "@/lib/members";
 import { findMemberByEmail, insertMember, listMembers, updateMember } from "@/lib/team";
@@ -38,6 +39,7 @@ export async function saveKeyAction(name: string, value: string): Promise<Action
   if (!value.trim()) return fail("Paste the key first.", name);
   try {
     const status = await saveSecret(name, value, me.user_id);
+    await writeAudit(me.id, "key.saved", { name });
     revalidatePath("/settings");
     return { ok: true, message: "Saved.", data: status };
   } catch (e) {
@@ -51,6 +53,7 @@ export async function removeKeyAction(name: string): Promise<ActionResult> {
   if (!isSecretName(name)) return fail("Unknown key.");
   try {
     await removeSecret(name);
+    await writeAudit(me.id, "key.removed", { name });
     revalidatePath("/settings");
     return { ok: true, message: "Removed." };
   } catch (e) {
@@ -78,7 +81,14 @@ export async function saveBudgetAction(input: z.input<typeof budgetInput>): Prom
     return fail("This number is outside the allowed range.", field);
   }
   try {
+    const before = await getSettings();
     await saveSettings(parsed.data, me.user_id);
+    const changes = Object.fromEntries(
+      (Object.keys(parsed.data) as (keyof typeof parsed.data)[])
+        .filter((k) => before[k] !== parsed.data[k])
+        .map((k) => [k, { from: before[k], to: parsed.data[k] }]),
+    );
+    if (Object.keys(changes).length > 0) await writeAudit(me.id, "budget.changed", changes);
     revalidatePath("/", "layout");
     return { ok: true, message: "Saved." };
   } catch {
@@ -95,6 +105,7 @@ export async function saveKeepHoursAction(hours: number): Promise<ActionResult> 
   if (!parsed.success) return fail("Choose 24 hours, 3 days or 7 days.");
   try {
     await saveSettings({ working_files_keep_hours: parsed.data }, me.user_id);
+    await writeAudit(me.id, "files.keep_changed", { hours: parsed.data });
     revalidatePath("/settings");
     return { ok: true, message: "Saved." };
   } catch {
@@ -132,6 +143,7 @@ export async function addMemberAction(input: z.input<typeof addMemberInput>): Pr
     } else {
       await insertMember({ email, display_name: parsed.data.name, role: parsed.data.role, created_by: me.user_id });
     }
+    await writeAudit(me.id, "member.added", { email, role: parsed.data.role, new_login: login.ok });
     revalidatePath("/settings");
     return {
       ok: true,
@@ -154,6 +166,7 @@ export async function changeRoleAction(memberId: string, role: "owner" | "editor
     if (!target) return fail("Member not found.");
     if (role === "editor" && wouldRemoveLastOwner(members, memberId)) return fail("The studio needs at least one owner.");
     await updateMember(memberId, { role });
+    await writeAudit(me.id, "member.role_changed", { email: target.email, from: target.role, to: role });
     revalidatePath("/settings");
     return { ok: true, message: "Role changed." };
   } catch {
@@ -170,6 +183,7 @@ export async function removeMemberAction(memberId: string): Promise<ActionResult
     if (!target) return fail("Member not found.");
     if (wouldRemoveLastOwner(members, memberId)) return fail("The last owner cannot be removed.");
     await updateMember(memberId, { active: false });
+    await writeAudit(me.id, "member.removed", { email: target.email });
     revalidatePath("/settings");
     return { ok: true, message: `${target.display_name || target.email} removed.` };
   } catch {
