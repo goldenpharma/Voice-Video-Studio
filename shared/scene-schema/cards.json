@@ -1,0 +1,384 @@
+{
+  "look": "cards",
+  "label": "Comparison cards",
+  "seconds": {
+    "min": 3,
+    "max": 12
+  },
+  "kinds": {
+    "clip": {
+      "type": "object",
+      "properties": {
+        "src": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "t0": {
+          "type": "number",
+          "minimum": 0
+        },
+        "t1": {
+          "type": "number",
+          "minimum": 0
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 8
+        },
+        "crop": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "minItems": 0,
+          "maxItems": 6
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "split": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/definitions/seg"
+        },
+        "b": {
+          "$ref": "#/definitions/seg"
+        },
+        "hi": {
+          "type": "string",
+          "enum": [
+            "a",
+            "b",
+            "none"
+          ]
+        },
+        "badges": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "minItems": 0,
+          "maxItems": 4
+        },
+        "top": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "additionalProperties": false
+    },
+    "chat": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "app",
+            "code",
+            "plain"
+          ]
+        },
+        "user": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "msgs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "who": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "ai"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 600,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "who",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 12
+        },
+        "widgets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "minItems": 0,
+          "maxItems": 6
+        },
+        "head": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "msgs"
+      ],
+      "additionalProperties": false
+    },
+    "list": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "check",
+              "cross",
+              "dot",
+              "none"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 8
+        },
+        "quote": {
+          "type": "string",
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "timers": {
+      "type": "object",
+      "properties": {
+        "left": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "minItems": 0,
+          "maxItems": 6
+        },
+        "right": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "minItems": 0,
+          "maxItems": 6
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "bars": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              "a": {
+                "type": "number",
+                "minimum": 0
+              },
+              "b": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "meter": {
+      "type": "object",
+      "properties": {
+        "pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "pct"
+      ],
+      "additionalProperties": false
+    },
+    "counter": {
+      "type": "object",
+      "properties": {
+        "n": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "n"
+      ],
+      "additionalProperties": false
+    },
+    "score": {
+      "type": "object",
+      "properties": {
+        "src": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "score": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "minItems": 0,
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "score"
+      ],
+      "additionalProperties": false
+    },
+    "title": {
+      "type": "object",
+      "properties": {
+        "big": {
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "sub": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "chip": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "big"
+      ],
+      "additionalProperties": false
+    },
+    "prompt": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 1200,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "hook": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "b": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "captions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "minItems": 0,
+          "maxItems": 6
+        },
+        "badges": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "minItems": 0,
+          "maxItems": 4
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+}

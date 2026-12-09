@@ -1,0 +1,176 @@
+{
+  "look": "maps",
+  "label": "Dark cinematic maps",
+  "seconds": {
+    "min": 3,
+    "max": 12
+  },
+  "kinds": {
+    "map_region": {
+      "type": "object",
+      "properties": {
+        "regions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 12
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "minItems": 0,
+          "maxItems": 12
+        },
+        "move_from": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "move_to": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "regions"
+      ],
+      "additionalProperties": false
+    },
+    "map_route": {
+      "type": "object",
+      "properties": {
+        "places": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "minItems": 2,
+          "maxItems": 12
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "places"
+      ],
+      "additionalProperties": false
+    },
+    "photo_full": {
+      "type": "object",
+      "properties": {
+        "photo_query": {
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 2
+        },
+        "move": {
+          "type": "string",
+          "enum": [
+            "push_in",
+            "pan_left",
+            "pan_right",
+            "still"
+          ]
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "photo_query"
+      ],
+      "additionalProperties": false
+    },
+    "photo_pair": {
+      "type": "object",
+      "properties": {
+        "a_query": {
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 2
+        },
+        "b_query": {
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 2
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "a_query",
+        "b_query"
+      ],
+      "additionalProperties": false
+    },
+    "date_card": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "maxLength": 40,
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "date"
+      ],
+      "additionalProperties": false
+    },
+    "quote_card": {
+      "type": "object",
+      "properties": {
+        "quote": {
+          "type": "string",
+          "maxLength": 400,
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 160,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "quote",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "title_card": {
+      "type": "object",
+      "properties": {
+        "big": {
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "sub": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "big"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
