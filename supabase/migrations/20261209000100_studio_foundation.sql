@@ -235,6 +235,16 @@ begin
 end;
 $$;
 
+-- Counts one download of a stored file (atomic).
+create or replace function studio.count_download(p_id uuid)
+returns void
+language sql
+volatile
+set search_path = ''
+as $$
+  update studio.media_files set downloads = downloads + 1 where id = p_id;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Grants: service_role only.
 -- ---------------------------------------------------------------------------
