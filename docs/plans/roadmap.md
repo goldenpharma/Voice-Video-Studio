@@ -14,7 +14,7 @@ Integration branch: build/dhamaka-studio
 ## Phases
 | # | Phase | Simple one-liner | Depends on | Status | Note |
 |---|---|---|---|---|---|
-| 1 | Foundation | Login, dark/light app shell, Settings for keys, budget and team, and the 24-hour file cleaner. | — | Planned | Plan: phase-1-foundation.md |
+| 1 | Foundation | Login, dark/light app shell, Settings for keys, budget and team, and the 24-hour file cleaner. | — | Building | Task 1 (web app scaffold) done and committed; continue from task 2. Plan: phase-1-foundation.md |
 | 2 | Channels and projects | A rules page for each of the 5 channels, and every video as a project with the 13-step task list and 3 STOP points. | 1 | Planned | phase-2-channels-projects.md |
 | 3 | Worker and jobs | The rented computer on Modal that does the heavy work, with progress bars in plain words. | 1 | Planned | phase-3-worker.md |
 | 4 | Voice Studio | Paste a script, pick a voice, get a checked voiceover; redo one paragraph; your own cloned voice. | 1, 2, 3 | Planned | phase-4-voice-studio.md |
