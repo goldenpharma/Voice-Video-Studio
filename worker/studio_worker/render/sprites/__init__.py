@@ -13,7 +13,6 @@ from .people import PEOPLE
 
 SPRITE_NAMES = list(OBJECTS)
 
-
 def make(name: str, rng: random.Random, label: str | None = None, emphasis: str | None = None) -> Image.Image:
     """An object sprite by name (an unknown name draws a labelled sign, never fails)."""
     fn = OBJECTS.get(name)
@@ -22,20 +21,16 @@ def make(name: str, rng: random.Random, label: str | None = None, emphasis: str 
         return OBJECTS["sign"](rng, label or name.replace("_", " ").upper()[:20], accent or INK)
     return fn(rng, label, accent) if accent else fn(rng, label)
 
-
 def character(style: str, rng: random.Random, label: str | None = None, emphasis: str | None = None) -> Image.Image:
     accent = EMPHASIS.get(emphasis or "", RED)
     if style == "round_head":
         return PEOPLE["round_head"](rng, label, accent)
     return PEOPLE["stick"](rng, label, accent)
 
-
 __all__ = ["SPRITE_NAMES", "make", "character", "arrow", "timeline", "bar_chart", "PEOPLE", "OBJECTS"]
-
 
 def contact_sheet(seed: int = 1) -> Image.Image:
     """Every sprite on one paper sheet (6 across), for the snapshot test and for eyeballing the set."""
-    from ..canvas import PAPER
 
     items: list[Image.Image] = []
     for n in SPRITE_NAMES:

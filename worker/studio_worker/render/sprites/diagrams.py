@@ -9,7 +9,7 @@ from typing import Sequence
 
 from PIL import Image
 
-from ..canvas import BLUE, GREY, INK, RED, Pen, canvas, done
+from ..canvas import BLUE, INK, RED, Pen, canvas, done
 
 Col = tuple[int, int, int]
 

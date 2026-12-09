@@ -18,7 +18,7 @@ from PIL import Image, ImageOps
 
 from ..assets.treat import apply_crop, clean_crop, photo_card
 from .anim import clamp
-from .canvas import GREY, INK, PAPER, TINT_GREY, Pen, canvas, done
+from .canvas import GREY, INK, TINT_GREY, Pen, canvas, done
 from .timeline import H, W
 
 FULL_MOVE = 0.06  # push-in / pan amount over a scene
