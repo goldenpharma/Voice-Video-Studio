@@ -215,10 +215,13 @@ export async function handleComplete(raw: string, headers: Headers): Promise<Rep
     const { data: led } = await studioDb().from("cost_ledger").select("amount_inr, amount_usd").eq("id", job.ledger_id).maybeSingle();
     const reserved = led as { amount_inr: number; amount_usd: number | null } | null;
     const real = Number(d.usage?.cost_inr);
+    const hasUsd = d.usage?.cost_usd !== undefined && d.usage?.cost_usd !== null;
+    const realUsd = Number(d.usage?.cost_usd);
     const units = Number(d.usage?.units);
     await settleSpend(job.ledger_id, {
       amountInr: Number.isFinite(real) && real >= 0 ? real : Number(reserved?.amount_inr ?? 0),
-      amountUsd: reserved?.amount_usd ?? null,
+      // Claude jobs report their real dollar cost (Phase 6); others keep the reserved dollar amount.
+      amountUsd: hasUsd && Number.isFinite(realUsd) && realUsd >= 0 ? realUsd : (reserved?.amount_usd ?? null),
       // Units used (e.g. voice characters) so free monthly allowances can be counted (Phase 4).
       units: Number.isFinite(units) && units >= 0 ? units : null,
       unitLabel: Number.isFinite(units) && typeof d.usage?.unit_label === "string" ? (d.usage.unit_label as string).slice(0, 40) : null,

@@ -44,6 +44,11 @@ export const FAILURE_TEXT: Record<string, FailureText> = {
   audio_unreadable: AUDIO_UNREADABLE_TEXT,
   no_speech: { what: "No speech found in this file.", try: "Check you uploaded the voiceover and not the music or a silent file." },
   render_failed: { what: "Could not draw the picture.", try: "Try again." },
+  // Phase 6 — Claude and research
+  bad_answer: { what: "Claude did not answer.", try: "Try again in a few minutes, or write this part in Claude chat and paste it." },
+  bad_model: { what: "Claude does not know the model name in Settings.", try: "Ask the owner to check the Claude model name in Settings → Budget." },
+  refused: { what: "Claude declined to write this.", try: "Change the topic or the wording, or write this part in Claude chat and paste it." },
+  search_first: { what: "Search YouTube first.", try: "Run step 1 (Search YouTube) for this topic, then try again." },
 };
 
 const GENERIC: FailureText = { what: "The job did not finish.", try: "Try again. If it fails again, open the Jobs page and tell the owner." };
@@ -83,6 +88,22 @@ export const FAILURE_TEXT_BY_TYPE: Record<string, Record<string, FailureText>> =
     input_missing: VOICEOVER_GONE,
     bad_input: { what: "There are no timed words for the preview yet.", try: "Check the voiceover first." },
   },
+};
+
+// Phase 6 — Claude jobs: plain words about Claude, not about voices.
+const CLAUDE_TEXT: Record<string, FailureText> = {
+  bad_key: { what: "Claude refused the key.", try: "Ask the owner to check the Claude key in Settings and press Test." },
+  provider_quota: { what: "Your Claude account has run out of credit.", try: "Top up the Claude account, then try again." },
+  provider_5xx: { what: "Claude did not answer.", try: "Try again in a few minutes, or write this part in Claude chat and paste it." },
+  network: { what: "Claude did not answer.", try: "Try again in a few minutes, or write this part in Claude chat and paste it." },
+  bad_input: { what: "Claude did not accept this request.", try: "Try again. If it fails again, write this part in Claude chat and paste it." },
+  missing_key: { what: "The Claude key is not saved.", try: "Ask the owner to add the Claude key in Settings." },
+};
+for (const t of ["llm.angles", "llm.titles", "llm.script_part", "llm.rewrite_line", "llm.fact_list", "llm.fact_check", "llm.key_test"]) {
+  FAILURE_TEXT_BY_TYPE[t] = CLAUDE_TEXT;
+}
+FAILURE_TEXT_BY_TYPE["research.transcripts"] = {
+  bad_input: { what: "No videos were picked.", try: "Tick up to 5 videos, then press Get transcripts." },
 };
 
 export function failureText(type: string, code: string | null | undefined): FailureText {
