@@ -16,7 +16,7 @@ Login: only emails listed in `studio.members` can use the app (Assumed: owner em
 
 ## Business rules
 These are never changed without the owner's say-so.
-1. NO LIVING THINGS AS THE SUBJECT, NO FACES. No people, human faces, animals or creatures in any generated visual. People appear only as faceless stick figures (open-circle head, nothing inside) or distant silhouettes. This is a religious rule, not a style preference — never work around it. Every AI image/video prompt the app sends must carry this rule (prompt guard + negative prompt), and the UI must block or warn on prompts that ask for people/animals/faces.
+1. (Removed by the owner on 09/12/2026.) There is NO built-in "no faces / no living things" rule. People, faces and animals are allowed in drawn, painted and AI-generated visuals. Do not add any prompt guard, negative prompt, blocker or warning for people/faces/animals. Stick figures remain one available doodle character style, not a requirement.
 2. Real photos for physical objects (phones, screens, devices, towers, buildings) — never AI-generated fakes of real products.
 3. No "AI illustration" or similar labels burned into frames. Videos are declared as AI-generated on upload instead (altered/synthetic content = Yes).
 4. Monthly running budget cap: ₹1,000 (owner can change in settings). The app must stop any paid action (AI clips, paid voices, Sarvam) that would cross the cap, and warn at 80%.
@@ -88,6 +88,6 @@ Auto-merge: no
 See docs/plans/roadmap.md for phases and status.
 
 ## Must-read references (added 09/12/2026)
-- docs/reference/build-decisions.md — the owner's second round of answers. Where it differs from this file or docs/approved-plan.md, it wins (dark + light themes with dark default; Research section using the owner's Claude API key on its own meter; only the owner approves scene plan / 2-minute sample / schedule; sound effects but never music; nothing against Islamic rules).
+- docs/reference/build-decisions.md — the owner's second round of answers. Where it differs from this file or docs/approved-plan.md, it wins (dark + light themes with dark default; Research section using the owner's Claude API key on its own meter; only the owner approves scene plan / 2-minute sample / schedule; sound effects AND optional background music; no faces rule and no music rule REMOVED).
 - docs/reference/producer-workflow-video5.txt — the 13-step workflow every project in the app follows.
 - docs/reference/skills/ — the owner's working video skills and scripts; reuse their methods.

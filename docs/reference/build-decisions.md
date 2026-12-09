@@ -10,7 +10,7 @@ docs/reference/producer-workflow-video5.txt is the 13-step workflow the owner us
 4. Scene plan — STOP 1 (max 10 short lines summary + scene list)
 5. 2-minute sample at full quality — STOP 2
 6. Full build in the approved look
-7. Quality check (contact sheet of frames, picture matches voice, spelling, chapter headings, no faces, loudness, length)
+7. Quality check (contact sheet of frames, picture matches voice, spelling, chapter headings, loudness, length)
 8. Thumbnails: 3 (A/B/C), made by owner in ChatGPT (Gemini fallback), uploaded into the app; app checks 1280×720 and shows them at ~246 px browse size
 9. Titles: 3 (A/B/C), under 90 characters
 10. Description: 2-line hook, chapters from real voice timings (first 0:00, each ≥10 s), credits/image sources, 8–12 tags, pinned comment
@@ -26,15 +26,16 @@ A task list with ticks is shown for every project. Plans shown for approval are 
 - Research section inside the app (used rarely; Claude chat stays the normal route): YouTube research, competitor picking, title ideas, script writing with Claude in the channel's rules. Shows the cost before each run. Uses the owner's existing Claude API key (about $100 credit available) — tracked on its own meter, separate from the ₹1,000 cap for other paid services.
 - Scene plan: AI (Claude API) proposes every scene; the owner approves/edits.
 - Stop points: approve scene plan; approve 2-minute sample; approve before scheduling.
-- Photos: app searches free photo sites (Wikimedia Commons etc., objects and places only, licence + credit saved); owner uploads; owner pastes a link (app asks for credit line). Quality gate applies. Credits list kept as photos are collected.
+- Photos: app searches free photo sites (Wikimedia Commons etc., licence + credit saved); owner uploads; owner pastes a link (app asks for credit line). Quality gate applies. Credits list kept as photos are collected.
 - Drawn looks at launch: whiteboard doodle (Handset Graveyard), clean comparison cards (Prompt To Frame — scene kinds clip/split/chat/list/timers/bars/meter/counter/score/title/prompt + side-by-side hook), dark cinematic maps (The Vanishing Road), AI-painted scenes.
-- AI-painted scene styles: our own versions of the looks Viducer offers (whiteboard doodle, rough doodle, napkin sketch, soft crayon, deadpan vector, cutaway, field guide, painted stage, cinematic illustration, epic comic, chunky cartoon) — own prompts and own names, objects/places/machines/maps only, never people, faces or animals.
-- Sound: voice + simple sound effects (clicks, whooshes, ticks). NO background music, ever.
+- AI-painted scene styles: our own versions of the looks Viducer offers (whiteboard doodle, rough doodle, napkin sketch, soft crayon, deadpan vector, cutaway, field guide, painted stage, cinematic illustration, epic comic, chunky cartoon) — own prompts and own names, any subject, including people, faces and animals (no-faces rule removed by the owner on 09/12/2026).
+- Sound: voice + simple sound effects (clicks, whooshes, ticks) + OPTIONAL background music (owner removed the no-music rule on 09/12/2026). Music is off by default per project; sources: owner uploads a track he has rights to, or a royalty-free/AI-generated track via a provider adapter (paid ones go through the budget guard). Auto-duck music under the voice (about −18 to −22 dB below narration), fade in/out; keep the licence/credit with the project.
 - Team: owner + editors. Editors prepare everything; ONLY the owner can approve the scene plan, the 2-minute sample and scheduling.
 - App name: "Khasim's Dhamaka Studio" (confirmed by the owner 09/12/2026). Shown on the login page, sidebar and browser tab.
 
 ## Extra content rules from the owner's skills (apply everywhere)
-- Nothing against Islamic rules in any generated content: no gambling, alcohol, music-based content, dating, magic/fortune telling, idol stories, immodest images, riba products.
+- RULES REMOVED BY THE OWNER (09/12/2026): the "no faces / no living things" rule and the "no music" rule no longer apply anywhere in the app. Ignore any no-faces, stick-figures-only or no-music line in docs/reference/skills/* and docs/reference/producer-workflow-video5.txt. No prompt guards or warnings for people/faces/animals.
+- Still in force (not removed): no gambling, alcohol, dating, magic/fortune telling, idol stories, immodest images or riba products in generated content.
 - Never copy a competitor's sentences — structure only. Research screen shows a similarity warning when a script line closely matches a competitor transcript.
 - Never suggest a topic without searching YouTube first for existing coverage.
 - Always English (United States), never United Kingdom.
@@ -67,3 +68,5 @@ Our app: same clean structure — sidebar + big work area + right settings panel
 
 ## Notes
 - The owner's Decible account currently shows about 409,000 credits, and his Viducer account 156 credits. He can keep using Decible for Caspian/Aarini voices; the app must accept uploaded voiceovers from any tool.
+
+- Real photos of real, identifiable people: still only when the owner uploads them himself (copyright/likeness risk with press photos) — the photo search does not go looking for named real people.
