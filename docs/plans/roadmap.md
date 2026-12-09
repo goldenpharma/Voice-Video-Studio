@@ -1,6 +1,6 @@
 # Roadmap — Khasim's Dhamaka Studio
 
-Status: Draft
+Status: Approved — 09/12/2026
 Integration branch: build/dhamaka-studio
 
 ## Simple explanation
@@ -242,3 +242,8 @@ Keys, data, or decisions needed. Updated during the build. Nothing here blocks b
 | 15 | YouTube API compliance audit — apply with Google; tick "Audit approved" only after approval | Direct upload (hand-off mode works meanwhile) | 16 |
 | 16 | Decision: keep working files 24 hours (default) or 3 / 7 days | Videos that wait overnight for your approval | 1 |
 | 17 | Main session tasks at go-live (not the owner): apply the 17 migration files, expose the `studio` area, raise the upload limit, set server settings, deploy the worker, run Self-test | Going live | 1, 3, 17 |
+
+## Approval notes (09/12/2026)
+- Owner replied "approved". Working-file retention: owner gave no choice, so the default stays 24 hours with the owner-only 24 h / 3 days / 7 days setting.
+- A6.2 replaced by the owner's saved competitor rules (see phase 6).
+- A9.3 (AI music via ElevenLabs, inside the ₹1,000 cap) and A17.3 (four test videos, stop at hand-off pack) accepted as planned.

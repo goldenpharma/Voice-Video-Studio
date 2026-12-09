@@ -1,6 +1,6 @@
 # Phase 11 — AI-painted scenes and AI video clips (budget-capped)
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** For scenes where no real photo or drawing fits, the app can paint a picture with AI in one of 11 house styles, or make one short AI video clip.

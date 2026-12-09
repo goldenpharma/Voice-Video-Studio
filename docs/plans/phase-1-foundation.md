@@ -1,6 +1,6 @@
 # Phase 1 — Foundation: login, app shell, settings, storage and the 24-hour cleaner
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** The empty studio building — a private website called "Khasim's Dhamaka Studio" that only you and your team can enter.

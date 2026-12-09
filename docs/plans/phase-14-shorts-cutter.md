@@ -1,6 +1,6 @@
 # Phase 14 — Shorts cutter
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** A tool that finds the best 30–60 second moments in a finished video and turns each into a tall (9:16) Short with big captions.

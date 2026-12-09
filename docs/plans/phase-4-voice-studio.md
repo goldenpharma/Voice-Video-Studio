@@ -1,6 +1,6 @@
 # Phase 4 — Voice Studio: script to voiceover
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** A screen where you paste a script and get a voiceover, like the Decible page you use today, but mostly free.

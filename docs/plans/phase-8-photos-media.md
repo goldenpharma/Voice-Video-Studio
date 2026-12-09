@@ -1,6 +1,6 @@
 # Phase 8 — Photos & media library with quality gate and credits
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** A place to collect the real photos and screen recordings a video needs, with the credit for each one saved automatically.

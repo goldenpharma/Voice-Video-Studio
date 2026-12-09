@@ -1,6 +1,6 @@
 # Phase 7 — Scene plan with Claude and STOP 1
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** Claude reads the timed script and proposes what to show for every sentence, in the channel's look. You approve it before anything is built.

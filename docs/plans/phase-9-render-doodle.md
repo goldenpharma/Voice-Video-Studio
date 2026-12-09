@@ -1,6 +1,6 @@
 # Phase 9 — Video builder core: doodle engine, 2-minute sample (STOP 2), full video, sound, music and quality check
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** The machine that turns the approved scene plan into a real 1080p video, starting with the whiteboard doodle look used on Handset Graveyard.

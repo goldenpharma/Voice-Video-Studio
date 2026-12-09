@@ -1,6 +1,6 @@
 # Phase 13 — Edit by text
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** Edit a video by editing its words, like Descript. Delete a sentence from the text and it is cut from the video.

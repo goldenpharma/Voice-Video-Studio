@@ -1,6 +1,6 @@
 # Phase 12 — Timeline editor
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** One screen to watch the built video and fix any scene, like the Viducer editor you know.

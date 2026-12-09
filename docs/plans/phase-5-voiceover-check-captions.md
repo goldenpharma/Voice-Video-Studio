@@ -1,6 +1,6 @@
 # Phase 5 — Voiceover check, word timings and captions
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** The app listens to the voiceover (made here or uploaded from Decible or any tool), checks it, and works out the exact second every sentence is spoken.

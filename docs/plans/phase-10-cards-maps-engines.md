@@ -1,6 +1,6 @@
 # Phase 10 — Two more looks: comparison cards and dark cinematic maps
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** Two more ways a video can look. "Comparison cards" for Prompt To Frame (your real screen recordings side by side, with scores, timers and chat windows). "Dark maps" for The Vanishing Road (dark maps with glowing routes, real photos and date cards).

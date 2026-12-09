@@ -1,6 +1,6 @@
 # Phase 3 — The worker (rented computer) and the job system
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** A rented computer on Modal (a pay-by-the-second cloud service) that does the heavy work — making voice, drawing frames, building videos — so the website stays light and cheap.

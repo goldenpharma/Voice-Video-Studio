@@ -1,6 +1,6 @@
 # Phase 6 — Research section and Fact check
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** Two helpers that use your Claude API credit: a Research page (find topics on YouTube, pick competitors, get 3 titles, write a script in the channel's rules) and a Fact check for every script.
@@ -114,3 +114,12 @@ Migration: `supabase/migrations/20261209000600_studio_research.sql` (not applied
 - A6.8 (Assumed) Members may mark a fact "right" by hand with a note.
 
 ## Decided during build
+
+## Owner rules that replace assumption A6.2 (added at approval, 09/12/2026)
+Competitor picking in Research uses the owner's saved rules, not the planner's guess:
+- A competitor channel must be faceless (no real person ever appears on camera).
+- A competitor channel must be no older than 15 months (by channel creation date).
+- English-language channels aimed at a US audience.
+- Anything that breaks these rules is dropped however well it performs; show the reason it was dropped.
+- Never suggest a topic without first searching YouTube for existing coverage; flag topics a competitor already covered.
+These are stored per channel profile and editable by the owner.

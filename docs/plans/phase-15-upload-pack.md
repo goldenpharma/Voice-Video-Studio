@@ -1,6 +1,6 @@
 # Phase 15 — Upload pack: thumbnails, titles, description, tags and pinned comment
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** One page that gathers everything YouTube needs for a video: 3 thumbnails, 3 titles, the description with chapter times, tags, the pinned comment and the photo credits.

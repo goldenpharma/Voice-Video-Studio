@@ -1,6 +1,6 @@
 # Phase 16 — Schedule and upload (STOP 3), after-live checks and wrap-up
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** The last steps: choose the publish date and time, approve, get the video onto YouTube, then check it after it goes live and write notes for the channel.

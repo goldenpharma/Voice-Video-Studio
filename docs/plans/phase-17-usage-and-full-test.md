@@ -1,6 +1,6 @@
 # Phase 17 — Usage page, spending guard review and the full end-to-end test
 
-Status: Draft
+Status: Approved — 09/12/2026
 
 ## Simple explanation
 **What it is:** A page that shows where the money and free credits are going, and a final test that makes one small test video in each of the four looks from script to upload pack.
