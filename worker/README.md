@@ -113,3 +113,30 @@ After deploy, check once on the GPU: upload a real 1–2 minute voiceover on a v
 should show its length, silences and any changed lines within a couple of minutes (this downloads
 `distil-large-v3` if Phase 4 has not already).
 
+
+## Research and fact check (Phase 6)
+
+`studio_worker/llm/` holds the Claude wrapper (official `anthropic` SDK), the JSON schemas, the prompts and the
+content-rule matcher; `studio_worker/jobs/llm.py` and `jobs/research.py` the jobs. All run on the CPU pool. The
+model name and prices come from the job (Settings → Budget), the key is sealed per job like the voice keys, and
+every job reports `usage` (tokens, web searches, dollars) so the app settles the Claude meter with the real cost.
+
+| Job | What it does |
+|---|---|
+| `llm.angles` | Up to 5 angles, each with why it is not already covered and the nearest existing videos (refuses without YouTube results). |
+| `llm.titles` | Titles A, B and C under the channel's limit, in its title pattern, with "why I prefer A". |
+| `llm.script_part` | Part 1 or Part 2 of the script in the channel's rules, ending with the facts to check. |
+| `llm.rewrite_line` | Rewrites one line that is too close to a competitor or breaks the content rules. |
+| `llm.fact_list` | Lists the facts in a script that need checking. |
+| `llm.fact_check` | Checks facts with Claude's web search, 4 per call, up to 3 searches each ("Checking fact 4 of 12"). |
+| `llm.key_test` | Settings → Claude → Test (5 tokens). |
+| `research.transcripts` | Fetches public caption tracks with `youtube-transcript-api`; a video it cannot fetch comes back as "paste needed". |
+| `research.similarity` | Free: flags script lines 72% alike a competitor's sentence or sharing a run of 6 words. |
+
+Prompts are written in `studio_worker/llm/prompts/*.md` and copied into `prompts_data.py` (Modal ships `.py`
+files only): after editing a prompt run `python -m studio_worker.llm.build_prompts`; a test fails if the copy is
+out of date. The content-rule terms live in `shared/content-rules.json` with a `.py` copy checked the same way.
+
+`LLM_MOCK=1` swaps Claude for canned answers and the transcript fetcher for a fixed text, so tests make no real
+calls (tests also replay recorded API answers from `tests/fixtures/llm/`). YouTube may block caption fetching
+from cloud addresses; the Research page then shows the paste box.
