@@ -1,0 +1,1 @@
+AI-painted scenes in the style "{{style}}": most scenes are "ai_picture" with a clear prompt describing the scene to paint (no text, no logos in the picture). Real products and buildings are still real photos. Scenes run 3 to 12 seconds.

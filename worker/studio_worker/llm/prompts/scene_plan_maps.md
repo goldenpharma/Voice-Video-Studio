@@ -1,0 +1,1 @@
+Dark cinematic maps: regions lighting up, routes drawn between places, real photos with slow moves, date cards, quote cards with their source, title cards. Scenes run 3 to 12 seconds. Regions and places are real names that can be found on a map.

@@ -1,0 +1,1 @@
+Whiteboard doodle on paper: hand-drawn ink sprites, real photos on tilted white cards, one red accent. Scenes are short (1.5 to 6 seconds). Use "doodle" scenes with a layout (single, left_right, two_up, three_row, big_number) and up to 6 items placed in slots 0–5 (the engine places them). Sprite items must use one of these names: {{sprites}}. Character style: {{character_style}}.

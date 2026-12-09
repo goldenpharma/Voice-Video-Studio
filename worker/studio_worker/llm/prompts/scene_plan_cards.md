@@ -1,0 +1,1 @@
+Clean comparison cards: the owner's screen recordings side by side (clip, split), chat views, lists, timers, bars, meters, counters, scores, titles, prompts and a side-by-side hook. Scenes run 3 to 12 seconds. "src" names a recording by its label (for example "run-a"); leave it empty when unsure — the team picks the recording.

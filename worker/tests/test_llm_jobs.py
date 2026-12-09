@@ -91,7 +91,7 @@ def test_prompt_files_match_the_python_copy():
     ns: dict[str, Any] = {}
     exec(build_prompts.render_module(), ns)  # noqa: S102 - our own generated module text
     assert ns["PROMPTS"] == PROMPTS
-    assert set(PROMPTS) == {"system", "angles", "titles", "script_part", "rewrite_line", "fact_list", "fact_check"}
+    assert set(PROMPTS) == {"system", "angles", "titles", "script_part", "rewrite_line", "fact_list", "fact_check", "scene_plan", "scene_plan_doodle", "scene_plan_cards", "scene_plan_maps", "scene_plan_painted", "scene_redo"}
 
 
 REQUIRED_RULES = [

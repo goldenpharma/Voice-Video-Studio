@@ -46,6 +46,14 @@ def validate(value: Any, schema: dict[str, Any], path: str = "answer") -> str | 
         if isinstance(value, bool) or not isinstance(value, int):
             return f"{path} must be a whole number"
         return None
+    if t == "number":
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return f"{path} must be a number"
+        return None
+    if t == "any_object":
+        if not isinstance(value, dict):
+            return f"{path} must be an object"
+        return None
     return None
 
 
@@ -97,3 +105,17 @@ FACT_RESULT = obj(
     suggested_line=text(0, 2000),
 )
 FACT_CHECK = obj(["results"], results=arr(FACT_RESULT, 1, 4))
+
+
+# Phase 7 — scene plans. Each scene's spec is checked against the look's scene schema by the job itself.
+SCENE = obj(
+    ["start", "sentence_from", "sentence_to", "kind", "description", "spec"],
+    start={"type": "number"},
+    sentence_from={"type": "integer"},
+    sentence_to={"type": "integer"},
+    kind=text(2, 30),
+    description=text(0, 500),
+    spec={"type": "any_object"},
+)
+SCENE_PLAN = obj(["scenes"], scenes=arr(SCENE, 1, 80))
+SCENE_REDO = obj(["kind", "description", "spec"], kind=text(2, 30), description=text(0, 500), spec={"type": "any_object"})

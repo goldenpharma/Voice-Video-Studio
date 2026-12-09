@@ -25,6 +25,14 @@ def _facts_in(prompt: str) -> list[tuple[str, str]]:
 
 def _answer(prompt: str, req: dict[str, Any]) -> tuple[str, int]:
     """Returns (answer text, web searches used)."""
+    if "You are now planning the scenes" in prompt:
+        from .mock_scenes import plan_answer
+
+        return plan_answer(prompt), 0
+    if "Plan this one scene again" in prompt:
+        from .mock_scenes import redo_answer
+
+        return redo_answer(prompt), 0
     if "Suggest up to 5 angles" in prompt:
         ids = re.findall(r" · ([\w-]{6,20})(?: · |$)", prompt, re.M)
         near = ids[:2]
