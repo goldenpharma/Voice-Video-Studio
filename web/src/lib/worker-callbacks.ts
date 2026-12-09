@@ -10,7 +10,7 @@ import { getWorkerConfig } from "@/lib/worker-config";
 import { jobTypeDef } from "@/lib/job-types";
 import { isActive, jobFolder, pathInFolder, type JobRow } from "@/lib/jobs-core";
 import { WORKER_LINK_SECONDS, handleFailure, loadJob, recordModalUsage } from "@/lib/jobs";
-import { JOB_COMPLETE_HANDLERS } from "@/lib/job-handlers";
+import { JOB_COMPLETE_HANDLERS, JOB_PROGRESS_HANDLERS } from "@/lib/job-handlers";
 
 /**
  * The four routes the worker calls back (HMAC only, no login). Each answer is plain JSON with no
@@ -54,6 +54,8 @@ const progressSchema = z.object({
   seq: z.number().int().min(1),
   percent: z.number().min(0).max(100),
   message: z.string().max(500).optional().nullable(),
+  /** Small extra state for screens that show more than a bar (Phase 4: one paragraph's state). */
+  detail: z.record(z.string(), z.unknown()).optional().nullable(),
 });
 
 export async function handleProgress(raw: string, headers: Headers): Promise<Reply> {
@@ -77,6 +79,8 @@ export async function handleProgress(raw: string, headers: Headers): Promise<Rep
     })
     .eq("id", job.id);
   if (error) return reply(500, { ok: false, error: "save_failed" });
+  const onProgress = d.detail ? JOB_PROGRESS_HANDLERS[job.type] : undefined;
+  if (onProgress && d.detail) await onProgress(job, d.detail).catch(() => null);
   return reply(200, { ok: true });
 }
 
@@ -211,9 +215,13 @@ export async function handleComplete(raw: string, headers: Headers): Promise<Rep
     const { data: led } = await studioDb().from("cost_ledger").select("amount_inr, amount_usd").eq("id", job.ledger_id).maybeSingle();
     const reserved = led as { amount_inr: number; amount_usd: number | null } | null;
     const real = Number(d.usage?.cost_inr);
+    const units = Number(d.usage?.units);
     await settleSpend(job.ledger_id, {
       amountInr: Number.isFinite(real) && real >= 0 ? real : Number(reserved?.amount_inr ?? 0),
       amountUsd: reserved?.amount_usd ?? null,
+      // Units used (e.g. voice characters) so free monthly allowances can be counted (Phase 4).
+      units: Number.isFinite(units) && units >= 0 ? units : null,
+      unitLabel: Number.isFinite(units) && typeof d.usage?.unit_label === "string" ? (d.usage.unit_label as string).slice(0, 40) : null,
       jobId: job.id,
     }).catch(() => false);
   }

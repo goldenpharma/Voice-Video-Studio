@@ -73,6 +73,14 @@ class Query implements PromiseLike<Result> {
     this.filters.push((r) => (r[col] ?? null) !== v);
     return this;
   }
+  gte(col: string, v: string | number) {
+    this.filters.push((r) => (r[col] as string | number) >= v);
+    return this;
+  }
+  lte(col: string, v: string | number) {
+    this.filters.push((r) => (r[col] as string | number) <= v);
+    return this;
+  }
   in(col: string, vs: unknown[]) {
     this.filters.push((r) => vs.includes(r[col]));
     return this;
@@ -175,7 +183,12 @@ export class FakeDb {
   async rpc(fn: string, args?: Record<string, unknown>) {
     this.rpcCalls.push({ fn, args });
     const h = this.rpcHandlers[fn];
-    return { data: h ? h(args ?? {}) : null, error: null };
+    try {
+      return { data: h ? h(args ?? {}) : null, error: null };
+    } catch (e) {
+      // A handler that throws stands in for a database error (e.g. reserve_spend's cap_reached).
+      return { data: null, error: { message: (e as Error).message } };
+    }
   }
   bucket() {
     return {
