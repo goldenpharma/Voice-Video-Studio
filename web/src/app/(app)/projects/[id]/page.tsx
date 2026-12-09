@@ -21,6 +21,8 @@ import { VoiceoverPanel } from "@/components/voiceover/VoiceoverPanel";
 import { voiceoverView, type VoiceoverView } from "@/lib/voiceovers";
 import { workerConnected } from "@/lib/worker-config";
 import { TimingsPanel } from "@/components/voiceover/TimingsPanel";
+import { FactCheckPanel } from "@/components/facts/FactCheckPanel";
+import { factPanel, type FactPanel } from "@/lib/facts";
 import { TranscriptPanel } from "@/components/voiceover/TranscriptPanel";
 import { timingsView, transcriptView, type TimingsView, type TranscriptView } from "@/lib/timings";
 import { fileStem } from "@/lib/transcript-core";
@@ -125,16 +127,19 @@ function TabComingLater({ label, phase }: { label: string; phase: number }) {
 }
 
 /** Script tab, under the editor: sentence timings with chapters, and the clean transcript for subtitles (Phase 5). */
-async function ScriptPanels({ projectId, title, archived }: { projectId: string; title: string; archived: boolean }) {
+async function ScriptPanels({ projectId, title, archived, isOwner }: { projectId: string; title: string; archived: boolean; isOwner: boolean }) {
   let timings: TimingsView | null;
   let transcript: TranscriptView | null;
+  let facts: FactPanel | null;
+  let workerOn = false;
   try {
-    [timings, transcript] = await Promise.all([timingsView(projectId), transcriptView(projectId)]);
+    [timings, transcript, facts, workerOn] = await Promise.all([timingsView(projectId), transcriptView(projectId), factPanel(projectId).catch(() => null), workerConnected()]);
   } catch {
     return <RetryError reason="Could not load the timings." fix="Reload the page." />;
   }
   return (
     <>
+      {facts ? <FactCheckPanel projectId={projectId} data={facts} workerOn={workerOn} isOwner={isOwner} readOnly={archived} /> : <RetryError reason="Could not load the facts." fix="Reload the page." />}
       <TimingsPanel projectId={projectId} data={timings} readOnly={archived} />
       <TranscriptPanel projectId={projectId} fileStem={fileStem(title)} data={transcript} readOnly={archived} />
     </>
@@ -278,7 +283,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             minSeconds={channel?.min_length_seconds ?? 0}
             archived={archived}
           />
-          <ScriptPanels projectId={project.id} title={project.title} archived={archived} />
+          <ScriptPanels projectId={project.id} title={project.title} archived={archived} isOwner={isOwner} />
         </div>
       ) : tab === "build" ? (
         <BuildTab projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} />
