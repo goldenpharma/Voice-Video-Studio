@@ -54,7 +54,7 @@ const ICONS: Record<RowLevel, { Icon: typeof CheckCircle2; cls: string; label: s
 };
 
 /** One shared player for the voiceover: "play from" for the check card's play buttons. */
-function usePlayer(voiceoverId: string | null) {
+export function usePlayer(voiceoverId: string | null) {
   const toast = useToast();
   const audio = useRef<HTMLAudioElement | null>(null);
   const url = useRef<string | null>(null);
@@ -102,7 +102,7 @@ function usePlayer(voiceoverId: string | null) {
   return { playFrom, playingAt, progress, element, seek: (f: number) => audio.current && audio.current.duration && (audio.current.currentTime = f * audio.current.duration) };
 }
 
-function PlayAt({ label, at, onPlay, playing }: { label: string; at: number; onPlay: (at: number) => void; playing: boolean }) {
+export function PlayAt({ label, at, onPlay, playing }: { label: string; at: number; onPlay: (at: number) => void; playing: boolean }) {
   return (
     <Button variant="secondary" size="sm" className="min-w-11" onClick={() => onPlay(at)} aria-label={`${playing ? "Pause" : "Play"} at ${label}`}>
       {playing ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}

@@ -24,7 +24,7 @@ import {
   type UnmatchedRun,
   type VoiceoverRow,
 } from "@/lib/voiceover-core";
-import { effectiveSentences, sentencesWithWords, type Sentence, type ChapterRow, carryManualChapters } from "@/lib/timings-core";
+import { effectiveSentences, sentencesWithWords, type Sentence, type ChapterRow, type ChapterSeed, carryManualChapters } from "@/lib/timings-core";
 
 /** Voiceover check, sentence timing and line replacement (Phase 5). Every function checks its inputs; callers check login. */
 
@@ -303,6 +303,26 @@ export async function getChapters(projectId: string): Promise<ChapterRow[]> {
   return (data ?? []) as ChapterRow[];
 }
 
+/** Rewrites a project's chapters in time order (numbers 1..n), with times from the effective sentences. */
+export async function writeChapters(projectId: string, seeds: ChapterSeed[], eff: Sentence[]): Promise<void> {
+  const db = studioDb();
+  const sorted = [...seeds].filter((c) => eff[c.sentence_index]).sort((a, b) => a.sentence_index - b.sentence_index);
+  const { error: delErr } = await db.from("chapters").delete().eq("project_id", projectId);
+  if (delErr) throw new Error("Could not save the chapters");
+  if (!sorted.length) return;
+  const { error } = await db.from("chapters").insert(
+    sorted.map((c, k) => ({
+      project_id: projectId,
+      no: k + 1,
+      title: c.title.slice(0, 100),
+      sentence_index: c.sentence_index,
+      t0: c.sentence_index === 0 ? 0 : (eff[c.sentence_index]?.t0 ?? 0),
+      source: c.source,
+    })),
+  );
+  if (error) throw new Error("Could not save the chapters");
+}
+
 /** Starts align.run for the current voiceover against the current script. */
 export async function startAlign(projectId: string, actor: Actor): Promise<Ok<{ jobId: string }> | Fail> {
   const ctx = await ctxFor(projectId);
@@ -376,10 +396,7 @@ export async function onAlignComplete(job: JobRow, result: Record<string, unknow
     prev?.sentences ?? [],
     eff,
   );
-  await db.from("chapters").delete().eq("project_id", projectId);
-  if (chapters.length) {
-    await db.from("chapters").insert(chapters.map((c, k) => ({ project_id: projectId, no: k + 1, title: c.title, sentence_index: c.sentence_index, t0: eff[c.sentence_index]?.t0 ?? 0, source: c.source })));
-  }
+  await writeChapters(projectId, chapters, eff);
 
   await db.from("subtitle_texts").upsert(
     {

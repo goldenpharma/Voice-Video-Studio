@@ -20,6 +20,10 @@ import { loadVoiceStudio } from "@/lib/voice-studio-data";
 import { VoiceoverPanel } from "@/components/voiceover/VoiceoverPanel";
 import { voiceoverView, type VoiceoverView } from "@/lib/voiceovers";
 import { workerConnected } from "@/lib/worker-config";
+import { TimingsPanel } from "@/components/voiceover/TimingsPanel";
+import { TranscriptPanel } from "@/components/voiceover/TranscriptPanel";
+import { timingsView, transcriptView, type TimingsView, type TranscriptView } from "@/lib/timings";
+import { fileStem } from "@/lib/transcript-core";
 
 export const dynamic = "force-dynamic";
 
@@ -115,6 +119,23 @@ function TabComingLater({ label, phase }: { label: string; phase: number }) {
       <h2 className="font-heading text-xl">{label} arrives in a later phase</h2>
       <p className="text-sm text-zinc-500 dark:text-zinc-400">Coming in Phase {phase}. Until then, use the task list on Overview to mark this step done or skip it.</p>
     </Card>
+  );
+}
+
+/** Script tab, under the editor: sentence timings with chapters, and the clean transcript for subtitles (Phase 5). */
+async function ScriptPanels({ projectId, title, archived }: { projectId: string; title: string; archived: boolean }) {
+  let timings: TimingsView | null;
+  let transcript: TranscriptView | null;
+  try {
+    [timings, transcript] = await Promise.all([timingsView(projectId), transcriptView(projectId)]);
+  } catch {
+    return <RetryError reason="Could not load the timings." fix="Reload the page." />;
+  }
+  return (
+    <>
+      <TimingsPanel projectId={projectId} data={timings} readOnly={archived} />
+      <TranscriptPanel projectId={projectId} fileStem={fileStem(title)} data={transcript} readOnly={archived} />
+    </>
   );
 }
 
@@ -229,14 +250,17 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           </div>
         </div>
       ) : tab === "script" ? (
-        <ScriptTab
-          projectId={project.id}
-          initial={project.script_text}
-          version={project.script_version}
-          wpm={channel?.words_per_minute ?? 179}
-          minSeconds={channel?.min_length_seconds ?? 0}
-          archived={archived}
-        />
+        <div className="space-y-4">
+          <ScriptTab
+            projectId={project.id}
+            initial={project.script_text}
+            version={project.script_version}
+            wpm={channel?.words_per_minute ?? 179}
+            minSeconds={channel?.min_length_seconds ?? 0}
+            archived={archived}
+          />
+          <ScriptPanels projectId={project.id} title={project.title} archived={archived} />
+        </div>
       ) : tab === "voice" ? (
         <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
       ) : (
