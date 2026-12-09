@@ -6,7 +6,8 @@ import { requireMember } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { LOOKS } from "@/lib/channels-core";
 import { getChannelById } from "@/lib/channels";
-import { createProject } from "@/lib/projects";
+import { createProject, getProject, updateProject } from "@/lib/projects";
+import { addActivity } from "@/lib/steps";
 import { VOICEOVER_TYPES, checkVoiceoverFile } from "@/lib/projects-core";
 import { createUploadUrl, registerFile } from "@/lib/storage";
 import { publicSupabaseEnv } from "@/lib/env";
@@ -122,5 +123,42 @@ export async function createProjectAction(input: CreateProjectInput): Promise<Ac
     return { ok: true, data: { id } };
   } catch {
     return fail("Could not create the video. Check your internet and try again.");
+  }
+}
+
+// ---------------------------------------------------------------- Rename / archive
+
+const titleSchema = z.string().trim().min(1, "Type a title.").max(200, "Keep the title under 200 characters.");
+
+export async function renameProjectAction(id: string, title: string): Promise<ActionResult> {
+  const me = await requireMember();
+  const parsed = titleSchema.safeParse(title);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Type a title.", "title");
+  try {
+    const project = await getProject(id);
+    if (!project) return fail("That video is not here.");
+    if (project.title === parsed.data) return { ok: true };
+    await updateProject(id, { title: parsed.data });
+    await addActivity(id, me.id, `${actorOf(me).name} renamed the video to “${parsed.data}”.`);
+    revalidatePath("/");
+    revalidatePath(`/projects/${id}`);
+    return { ok: true, message: "Renamed." };
+  } catch {
+    return fail("Could not rename. Try again.");
+  }
+}
+
+export async function archiveProjectAction(id: string, archive: boolean): Promise<ActionResult> {
+  const me = await requireMember();
+  try {
+    const project = await getProject(id);
+    if (!project) return fail("That video is not here.");
+    await updateProject(id, { archived_at: archive ? new Date().toISOString() : null });
+    await addActivity(id, me.id, `${actorOf(me).name} ${archive ? "archived" : "restored"} the video.`);
+    revalidatePath("/");
+    revalidatePath(`/projects/${id}`);
+    return { ok: true, message: archive ? "Archived." : "Restored." };
+  } catch {
+    return fail(archive ? "Could not archive. Try again." : "Could not restore. Try again.");
   }
 }

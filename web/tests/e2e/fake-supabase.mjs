@@ -199,6 +199,13 @@ http
         res.writeHead(204);
         return res.end();
       }
+      // Test-only: add rows (POST /__seed {table, rows}) and read the id of a channel by slug.
+      if (url.pathname === "/__seed") {
+        const { table, rows } = JSON.parse(body || "{}");
+        (tables[table] ??= []).push(...rows);
+        return send(res, 200, { ok: true });
+      }
+      if (url.pathname === "/__channel") return send(res, 200, tables.channels.find((c) => c.slug === url.searchParams.get("slug")) ?? null);
       if (url.pathname === "/auth/v1/user") return send(res, 200, user);
       if (url.pathname.startsWith("/auth/v1/logout")) return send(res, 204);
       if (url.pathname.startsWith("/storage/v1/")) return storage(req, res, url.pathname, body);

@@ -18,9 +18,10 @@ test.beforeEach(async ({ context, baseURL }) => {
 });
 
 test("Home shows the shell, start cards and empty state without sideways scroll", async ({ page }) => {
-  await page.goto("/");
+  // Other smoke tests add videos to the stand-in, so check the empty state on a channel no test uses.
+  await page.goto("/?channel=computer-world");
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
-  await expect(page.getByText("No videos yet. Start with one of the cards above.")).toBeVisible();
+  await expect(page.getByText("No videos for this channel yet. Start with one of the cards above.")).toBeVisible();
   await expect(page.getByRole("link", { name: "New video" }).first()).toBeVisible();
   await expectNoSideScroll(page);
 });
