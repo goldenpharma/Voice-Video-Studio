@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Pause, Play, RefreshCw, SlidersHorizontal, Star } from "lucide-react";
+import { Loader2, Pause, Play, RefreshCw, SlidersHorizontal, Star, Trash2 } from "lucide-react";
 import { Button, CostTag, Dialog, EmptyState, NotConnected, Pill, Tabs, inputClass, useToast } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { fetchJob } from "@/components/jobs/api";
@@ -15,6 +15,7 @@ import type { VoiceMoneyInfo } from "@/lib/voice-money";
 import { NO_FILTER, accentsOf, filterVoices, isFiltered, unconnectedPaid, type VoiceFilter, type VoiceTab } from "@/lib/voice-filters";
 import { formatINR } from "@/lib/format";
 import { favouriteAction, previewUrlAction, previewVoiceAction, refreshVoicesAction } from "@/app/(app)/voices/actions";
+import { deleteVoiceAction } from "@/app/(app)/voices/new/actions";
 import { VoiceOrb } from "./VoiceOrb";
 import { ProviderBadge } from "./VoicePickerDialog";
 
@@ -45,6 +46,8 @@ export function VoiceLibrary({ isOwner, voices: initial, connections, money }: V
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [refreshJob, setRefreshJob] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ inr: number; run: () => void } | null>(null);
+  const [removing, setRemoving] = useState<VoiceCard | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
 
   const list = useMemo(() => filterVoices(voices, filter), [voices, filter]);
@@ -130,6 +133,18 @@ export function VoiceLibrary({ isOwner, voices: initial, connections, money }: V
     const r = await refreshVoicesAction();
     if (!r.ok) return toast(r.error, "error");
     if (r.data) setRefreshJob(r.data.jobId);
+  };
+
+  const remove = async () => {
+    if (!removing) return;
+    setDeleting(true);
+    const r = await deleteVoiceAction(removing.id);
+    setDeleting(false);
+    if (!r.ok) return toast(r.error, "error");
+    if (playing === removing.id) audio.current?.pause();
+    setVoices((all) => all.filter((x) => x.id !== removing.id));
+    setRemoving(null);
+    toast("Voice deleted.");
   };
 
   const previewCost = (v: VoiceCard) =>
@@ -254,6 +269,11 @@ export function VoiceLibrary({ isOwner, voices: initial, connections, money }: V
                     {making ? "Making preview…" : playing === v.id ? "Stop" : "Preview"}
                   </Button>
                   {cost.paid && !v.hasPreview ? <CostTag inr={cost.estimateInr} /> : null}
+                  {isOwner && v.isClone ? (
+                    <Button variant="ghost" size="sm" onClick={() => setRemoving(v)} aria-label={`Delete ${v.name}`}>
+                      <Trash2 className="h-4 w-4" aria-hidden /> Delete voice
+                    </Button>
+                  ) : null}
                   <Link
                     href={`/voice?voice=${v.id}`}
                     className="ml-auto inline-flex min-h-11 items-center rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500"
@@ -275,6 +295,25 @@ export function VoiceLibrary({ isOwner, voices: initial, connections, money }: V
         </div>
       ) : null}
 
+      <Dialog
+        open={Boolean(removing)}
+        onClose={() => setRemoving(null)}
+        title="Delete this voice?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setRemoving(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={remove} loading={deleting}>
+              Delete voice
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">
+          This removes {removing?.name ?? "the voice"}, its recording and its preview. Voiceovers already made with it stay until they are cleaned up.
+        </p>
+      </Dialog>
       <Dialog
         open={Boolean(confirm)}
         onClose={() => setConfirm(null)}

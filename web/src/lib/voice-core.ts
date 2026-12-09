@@ -209,3 +209,25 @@ export function orbColour(name: string): string {
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return `hsl(${h} 70% 55%)`;
 }
+
+// ------------------------------------------------------------------ your own voice (rule 9)
+
+/** The exact sentence the owner ticks before a voice is cloned. Stored with who ticked it and when. */
+export const CONSENT_SENTENCE = "This is my voice or I have written permission";
+
+export const SAMPLE_TYPES = ["wav", "mp3", "m4a", "webm", "ogg"] as const;
+export const SAMPLE_MAX_BYTES = 25 * 1024 * 1024;
+
+/** Lines the owner reads when recording (about 30 seconds at a calm pace). */
+export const RECORD_SCRIPT =
+  "Hello, and welcome back to the channel. Today I am going to tell you a story about a phone that everyone loved, and then nobody wanted. " +
+  "It started with a simple idea: make it smaller, make it faster, and make it last all day. For a while it worked. " +
+  "But the market moved quickly, and the company did not. By the end, the shops were full of boxes that nobody opened.";
+
+export function checkSampleFile(fileName: string, bytes: number): { ok: true; ext: string } | { ok: false; error: string } {
+  const ext = (fileName.split(".").pop() ?? "").toLowerCase();
+  if (!(SAMPLE_TYPES as readonly string[]).includes(ext)) return { ok: false, error: "Use a WAV, MP3 or M4A file." };
+  if (!Number.isFinite(bytes) || bytes <= 0) return { ok: false, error: "This file is empty." };
+  if (bytes > SAMPLE_MAX_BYTES) return { ok: false, error: "This file is too big. Use a recording of 20–60 seconds (under 25 MB)." };
+  return { ok: true, ext };
+}
