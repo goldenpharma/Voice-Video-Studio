@@ -30,6 +30,8 @@ import { CaptionsCard } from "@/components/voiceover/CaptionsCard";
 import { captionsView, type CaptionsView } from "@/lib/captions";
 import { ScenesTab } from "@/components/scenes/ScenesTab";
 import { scenesView, type ScenesView } from "@/lib/scenes";
+import { PhotosTab } from "@/components/photos/PhotosTab";
+import { photosView, type PhotosView } from "@/lib/assets";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +40,7 @@ const TABS = [
   { id: "script", label: "Script", phase: null },
   { id: "voice", label: "Voice", phase: null },
   { id: "scenes", label: "Scenes", phase: null },
-  { id: "photos", label: "Photos", phase: 8 },
+  { id: "photos", label: "Photos", phase: null },
   { id: "build", label: "Build", phase: null },
   { id: "check", label: "Check", phase: 9 },
   { id: "upload", label: "Upload", phase: 15 },
@@ -178,6 +180,19 @@ async function ScenesTabServer({ projectId, isOwner, archived }: { projectId: st
   return <ScenesTab projectId={projectId} data={view} isOwner={isOwner} workerOn={workerOn} readOnly={archived} />;
 }
 
+/** Photos tab: real photos and recordings for every scene that needs one, with the quality gate (Phase 8). */
+async function PhotosTabServer({ projectId, isOwner, archived }: { projectId: string; isOwner: boolean; archived: boolean }) {
+  let view: PhotosView | null;
+  let workerOn = false;
+  try {
+    [view, workerOn] = await Promise.all([photosView(projectId), workerConnected()]);
+  } catch {
+    return <RetryError reason="Could not load the photos." fix="Reload the page." />;
+  }
+  if (!view) return <RetryError reason="Could not load the photos." fix="Reload the page." />;
+  return <PhotosTab projectId={projectId} data={view} isOwner={isOwner} workerOn={workerOn} readOnly={archived} />;
+}
+
 /** The project's Voice tab: the voiceover and its check (Phase 5), and Voice Studio tied to this video (Phase 4). */
 async function VoiceTab({
   member,
@@ -304,6 +319,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <BuildTab projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} />
       ) : tab === "scenes" ? (
         <ScenesTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
+      ) : tab === "photos" ? (
+        <PhotosTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
       ) : tab === "voice" ? (
         <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
       ) : (

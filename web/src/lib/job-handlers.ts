@@ -8,6 +8,7 @@ import { onCaptionsPreviewComplete } from "@/lib/captions";
 import { onResearchJobComplete } from "@/lib/research";
 import { onFactJobComplete } from "@/lib/facts";
 import { onScenePlanComplete, onSceneRedoComplete } from "@/lib/scenes";
+import { onAssetJobComplete } from "@/lib/assets";
 
 /**
  * "On complete" handlers, one per job type that needs extra work when it finishes well
@@ -34,6 +35,8 @@ export const JOB_COMPLETE_HANDLERS: Record<string, (job: JobRow, result: Record<
   "llm.fact_check": onFactJobComplete,
   "llm.scene_plan": onScenePlanComplete,
   "llm.scene_redo": onSceneRedoComplete,
+  "asset.ingest": onAssetJobComplete,
+  "asset.treat": onAssetJobComplete,
 };
 
 /** "On progress" handlers for progress that carries `detail` (Phase 4: one paragraph's state while a voice is made). */
