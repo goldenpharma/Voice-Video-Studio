@@ -84,7 +84,7 @@ def test_stills_for_a_maps_region(cache):
 
 
 def test_unknown_look_and_missing_scene_are_refused(cache):
-    body, _ = _run(cache, {"look": "painted", "scene": mf.scene("title_card", {"big": "x"})}, {})
+    body, _ = _run(cache, {"look": "oil_sketch", "scene": mf.scene("title_card", {"big": "x"})}, {})
     assert body["status"] == "failed"
     body, _ = _run(cache, {"look": "maps"}, {})
     assert body["status"] == "failed"

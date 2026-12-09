@@ -63,7 +63,7 @@ def _engine_args(data: dict[str, Any], allow_missing: bool) -> EngineArgs:
 
 def _look(data: dict[str, Any]) -> str:
     look = str(data.get("look") or "doodle")
-    if look not in ("doodle", "cards", "maps"):
+    if look not in LOOKS:
         raise JobError("bad_input", "this look is not built yet")
     return look
 

@@ -141,6 +141,27 @@
           "type": "string",
           "maxLength": 1000,
           "minLength": 3
+        },
+        "move": {
+          "type": "string",
+          "enum": [
+            "push_in",
+            "pull_out",
+            "pan_left",
+            "pan_right",
+            "sway"
+          ]
+        },
+        "frame": {
+          "type": "string",
+          "enum": [
+            "card",
+            "full"
+          ]
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 160
         }
       },
       "required": [
@@ -160,6 +181,18 @@
           "type": "number",
           "minimum": 4,
           "maximum": 8
+        },
+        "style": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "start_asset_id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 160
         }
       },
       "required": [

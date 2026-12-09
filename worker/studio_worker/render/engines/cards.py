@@ -22,7 +22,7 @@ from .. import canvas as cv
 from ..timeline import FPS, H, W
 from .doodle import AssetMissing, chapter_label
 
-ENGINE_VERSION = "cards-1"
+ENGINE_VERSION = "cards-2"
 DRAW_FPS = 15
 
 BG = (246, 245, 241)
@@ -243,6 +243,7 @@ class Prep:
     frames: int
     chapter_no: int
     missing: bool = False
+    ai: Any = None  # AiMedia for AI pictures / clips (engines/shared.py)
 
 
 Kind = Callable[["CardsEngine", ImageDraw.ImageDraw, Image.Image, float, float, dict[str, Any]], None]
@@ -256,6 +257,8 @@ class CardsEngine:
         self.channel_name = str(project.channel_name or "")
         self.chapters = {int(c.get("no", i + 1)): str(c.get("title", "")) for i, c in enumerate(project.chapters or [])}
         self.allow_missing = bool(project.allow_missing)
+        self.files = dict(project.files or {})
+        self.footage_dirs = dict(project.footage or {})
         self.sides: dict[str, Side] = {}
         for slot, (name, colour) in DEFAULT_SIDES.items():
             self.sides[slot] = Side(slot, name, COLOURS[colour])
@@ -329,6 +332,10 @@ class CardsEngine:
                 if not self.allow_missing:
                     raise AssetMissing(scene)
                 prep.missing = True
+        if kind in ("ai_picture", "ai_clip"):
+            from .shared import load_ai
+
+            prep.ai = load_ai(scene, self.files, self.footage_dirs)
         return prep
 
     def header(self, d: ImageDraw.ImageDraw, no: int) -> None:
@@ -342,8 +349,13 @@ class CardsEngine:
         bg = HOOK_BG if prep.kind == "hook" else BG
         img = Image.new("RGB", (W, H), bg)
         d = ImageDraw.Draw(img)
-        fn = KINDS.get(prep.kind, k_fallback)
-        fn(self, d, img, p, t, prep.spec)
+        if prep.ai is not None:  # AI picture / clip full screen (Phase 11)
+            from .shared import ai_frame
+
+            img.paste(Image.fromarray(np.clip(ai_frame(prep.ai, t, dur) + 0.5, 0, 255).astype(np.uint8)))
+        else:
+            fn = KINDS.get(prep.kind, k_fallback)
+            fn(self, d, img, p, t, prep.spec)
         if prep.kind != "hook":
             caption(d, str(prep.spec.get("caption") or ""), p)
             self.header(d, prep.chapter_no)
@@ -792,7 +804,7 @@ def k_recording(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, p: f
 
 
 def k_fallback(eng: CardsEngine, d: ImageDraw.ImageDraw, img: Image.Image, p: float, t: float, s: dict[str, Any]) -> None:
-    """Kinds this look does not draw itself (AI pictures / clips until Phase 11): a quiet card in the look's colours."""
+    """Kinds this look does not draw itself (an AI picture / clip not painted yet): a quiet card in the look's colours."""
     card(img, d, (310, 170, 1610, 890), None, eo(seg(p, 0, 0.08)), tint=GREY)
     texts = [str(x.get("text")) for x in (s.get("text") or []) if isinstance(x, dict) and x.get("text")]
     if texts:

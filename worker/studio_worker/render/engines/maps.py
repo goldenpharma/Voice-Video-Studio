@@ -30,7 +30,7 @@ from .. import photo
 from ..timeline import FPS, H, W
 from .doodle import AssetMissing, chapter_label
 
-ENGINE_VERSION = "maps-1"
+ENGINE_VERSION = "maps-2"
 S = 2
 
 BG = (14, 16, 22)
@@ -278,6 +278,7 @@ class Prep:
     stops: list[tuple[float, float, str]] = field(default_factory=list)
     photos: list[Any] = field(default_factory=list)  # (array, move, narrow)
     missing: bool = False
+    ai: Any = None  # AiMedia for AI pictures / clips (engines/shared.py)
     labels: list[tuple[str, float, float]] = field(default_factory=list)  # (text, lon, lat) for the label-fit check
 
 
@@ -289,6 +290,7 @@ class MapsEngine:
         self.channel_name = str(project.channel_name or "")
         self.chapters = {int(c.get("no", i + 1)): str(c.get("title", "")) for i, c in enumerate(project.chapters or [])}
         self.files = project.files or {}
+        self.footage_dirs = dict(project.footage or {})
         self.allow_missing = bool(project.allow_missing)
         self._proj_cache: dict[tuple[int, bool], list[tuple[np.ndarray, tuple[float, float, float, float]]]] = {}
 
@@ -335,6 +337,10 @@ class MapsEngine:
             a = b = VIEWS["world"]
         prep.mercator = max(a[2] - a[0], b[2] - b[0]) < MERCATOR_BELOW
         prep.view_a, prep.view_b = frame_view(a, prep.mercator), frame_view(b, prep.mercator)
+        if kind in ("ai_picture", "ai_clip"):
+            from .shared import load_ai
+
+            prep.ai = load_ai(scene, self.files, dict(getattr(self, "footage_dirs", {}) or {}))
         if kind == "photo_full":
             got, miss = self._photo(scene, "main")
             prep.photos, prep.missing = [got], miss
@@ -455,7 +461,7 @@ class MapsEngine:
         dur = prep.frames / FPS
         p = min(1.0, t / max(1e-6, dur))
         fn = {"map_region": self._f_region, "map_route": self._f_route, "photo_full": self._f_photo, "photo_pair": self._f_pair, "date_card": self._f_date, "quote_card": self._f_quote, "title_card": self._f_title}.get(prep.kind, self._f_fallback)
-        img = fn(prep, p, t)
+        img = self._f_ai(prep, t, dur) if prep.ai is not None else fn(prep, p, t)
         d = ImageDraw.Draw(img)
         self.source(d, prep.spec)
         self.header(d, prep.chapter_no)
@@ -642,8 +648,16 @@ class MapsEngine:
             d.text((960, 680), s, font=font(sp), fill=DIM, anchor="mm")
         return img
 
+    def _f_ai(self, prep: Prep, t: float, dur: float) -> Image.Image:
+        """An AI picture / clip full screen (Phase 11), with the scene's caption on the dark gradient."""
+        from .shared import ai_frame
+
+        img = Image.fromarray(np.clip(ai_frame(prep.ai, t, dur) + 0.5, 0, 255).astype(np.uint8))
+        self._gradient_caption(img, str(prep.spec.get("caption") or ""))
+        return img
+
     def _f_fallback(self, prep: Prep, p: float, t: float) -> Image.Image:
-        """AI pictures / clips until Phase 11, and unknown kinds: a quiet dark frame with the scene's own text."""
+        """An AI picture / clip not painted yet, and unknown kinds: a quiet dark frame with the scene's own text."""
         img = Image.new("RGB", (W, H), BG)
         d = ImageDraw.Draw(img)
         d.rectangle([360, 180, 1560, 900], fill=LAND, outline=BORDER, width=3)

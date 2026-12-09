@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import align, assets, llm, music, render, research, scenes, system, voice
+from . import ai, align, assets, llm, music, render, research, scenes, system, voice
 
 Handler = Callable[[Any, dict[str, Any]], dict[str, Any]]
 
@@ -42,6 +42,9 @@ REGISTRY: dict[str, Handler] = {
     "render.scene_stills": render.scene_stills,
     "music.generate": music.generate,
     "music.ingest": music.ingest,
+    "ai.picture": ai.picture,
+    "ai.clip": ai.clip,
+    "ai.key_test": ai.key_test,
 }
 
 # Which pool each job runs on (matches web/src/lib/job-types.ts). Voice jobs for paid providers are sent to
@@ -80,4 +83,7 @@ COMPUTE: dict[str, str] = {
     "render.scene_stills": "cpu",
     "music.generate": "cpu",
     "music.ingest": "cpu",
+    "ai.picture": "cpu",
+    "ai.clip": "cpu",
+    "ai.key_test": "cpu",
 }

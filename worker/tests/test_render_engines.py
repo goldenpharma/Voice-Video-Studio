@@ -76,4 +76,4 @@ def test_unknown_look_is_refused():
     from studio_worker.jobs.render import _look
 
     with pytest.raises(JobError):
-        _look({"look": "painted"})
+        _look({"look": "oil_sketch"})

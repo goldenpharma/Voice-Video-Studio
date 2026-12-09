@@ -328,6 +328,33 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Checking the music track",
   },
+  "ai.picture": {
+    compute: "cpu",
+    keys: ["runpod_api_key"],
+    uploads: { ai_picture: "working", ai_preview: "working" },
+    tool: "ai",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Painting AI pictures",
+  },
+  "ai.clip": {
+    compute: "cpu",
+    keys: ["runpod_api_key"],
+    uploads: { ai_clip: "working", ai_preview: "working" },
+    tool: "ai",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Making an AI clip",
+  },
+  "ai.key_test": {
+    compute: "cpu",
+    keys: ["runpod_api_key"],
+    uploads: {},
+    tool: "ai",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Testing the RunPod key",
+  },
 } as const satisfies Record<string, JobTypeDef>;
 
 export type JobType = keyof typeof JOB_TYPES;

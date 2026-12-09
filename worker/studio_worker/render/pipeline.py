@@ -83,6 +83,11 @@ def scene_is_recording(scene: dict[str, Any]) -> bool:
     return str(scene.get("kind") or "") == "recording"
 
 
+def scene_uses_footage(scene: dict[str, Any]) -> bool:
+    """Recordings and AI clips are read as extracted frames (footage.py), not downloaded as files per scene."""
+    return str(scene.get("kind") or "") in ("recording", "ai_clip")
+
+
 def needed_files(scene: dict[str, Any]) -> list[str]:
     return [str(v["file"]) for v in (scene.get("slots") or {}).values() if isinstance(v, dict) and v.get("file")]
 
@@ -121,7 +126,7 @@ def footage_needs(scenes: list[dict[str, Any]], args: EngineArgs) -> dict[str, t
     """footage name → (file key, cache key) for the recordings the given scenes show.
 
     Cards look: side slots ("A", "B", "C") from the sides list. Any look: a `recording` scene's own attached recording
-    ("file:<key>"), unless it names a side.
+    ("file:<key>"), unless it names a side, and an `ai_clip` scene's clip ("ai:<key>", full width).
     """
     from .engines.cards import footage_slots
 
@@ -135,6 +140,10 @@ def footage_needs(scenes: list[dict[str, Any]], args: EngineArgs) -> dict[str, t
             side = by_slot.get(slot)
             if side:
                 out[slot] = (str(side["file"]), str(side.get("asset_id") or side["file"]))
+        if kind == "ai_clip":
+            main = (sc.get("slots") or {}).get("main") if isinstance(sc.get("slots"), dict) else None
+            if isinstance(main, dict) and main.get("file"):
+                out[f"ai:{main['file']}"] = (str(main["file"]), "ai-" + str(main.get("asset_id") or main["file"]))
         if kind == "recording" and not spec.get("side"):
             main = (sc.get("slots") or {}).get("main") if isinstance(sc.get("slots"), dict) else None
             if isinstance(main, dict) and main.get("file"):
@@ -153,7 +162,7 @@ def prepare_footage(scenes: list[dict[str, Any]], args: EngineArgs, fetch_files:
             local = (fetch_files([file_key]) if fetch_files else {}).get(file_key) or args.files.get(file_key)
             if not local:
                 continue  # the engine shows a quiet panel in the sample, or refuses in the full film
-            hit = footage.extract(Path(local), cache_key)
+            hit = footage.extract(Path(local), cache_key, width=footage.AI_WIDTH if name.startswith("ai:") else footage.WIDTH)
         args.footage[name] = str(hit)
 
 
@@ -187,7 +196,7 @@ def render_video(
         if not hit:
             todo.append((sp, path))
     if todo and fetch_files is not None:
-        wanted = sorted({f for sp, _ in todo for f in needed_files(scenes[sp.index]) if not scene_is_recording(scenes[sp.index])})
+        wanted = sorted({f for sp, _ in todo for f in needed_files(scenes[sp.index]) if not scene_uses_footage(scenes[sp.index])})
         args.files.update(fetch_files(wanted))
     if todo:
         prepare_footage([scenes[sp.index] for sp, _ in todo], args, fetch_files)

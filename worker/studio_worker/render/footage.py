@@ -22,6 +22,7 @@ from ..common.errors import JobError
 
 FPS = 15
 WIDTH = 1280
+AI_WIDTH = 1920  # AI clips (Phase 11) keep their full 1080p width
 EPS = 1e-6
 
 
@@ -59,7 +60,7 @@ def cached(key: str) -> Path | None:
     return f if (f / "done.json").exists() else None
 
 
-def extract(video: Path, key: str) -> Path:
+def extract(video: Path, key: str, width: int = WIDTH) -> Path:
     """The 15 fps frame folder for a recording, made once (key = the recording's asset id)."""
     folder = folder_for(key)
     done = folder / "done.json"
@@ -69,7 +70,7 @@ def extract(video: Path, key: str) -> Path:
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True, exist_ok=True)
     r = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(video), "-vf", f"fps={FPS},scale={WIDTH}:-2", "-q:v", "3", str(tmp / "%05d.jpg")],
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(video), "-vf", f"fps={FPS},scale={width}:-2", "-q:v", "3", str(tmp / "%05d.jpg")],
         capture_output=True,
         timeout=3000,
         check=False,

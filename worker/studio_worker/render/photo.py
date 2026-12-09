@@ -1,6 +1,6 @@
 """Real photos inside doodle scenes (Phase 9), using the Phase 8 treatments:
 
-- full frame: the photo fills 1920×1080 with a slow push-in (or a pan left/right); a portrait photo pans a 16:9
+- full frame: the photo fills 1920×1080 with a slow push-in (or a pull-out, pan left/right, or a still sway); a portrait photo pans a 16:9
   window down the frame instead of being cropped and blown up (owner's skill);
 - photo card / cut-out: the made files (white card with shadow; object cut out with shadow) placed in a layout slot,
   tilted a little and swaying gently;
@@ -63,8 +63,16 @@ def full_frame(src: np.ndarray, ts: float, dur: float, move: str) -> np.ndarray:
         m = np.float32([[1, 0, -x], [0, 1, -y]])
         return cv2.warpAffine(src, m, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     base = max(W / w, H / h)  # scale that exactly covers the frame
-    z = base * (1 + (FULL_MOVE * p if move == "push_in" else 0.0))
+    grow = {"push_in": FULL_MOVE * p, "pull_out": FULL_MOVE * (1 - p), "sway": FULL_MOVE * 0.5}.get(move, 0.0)
+    z = base * (1 + grow)
     cx, cy = w / 2, h / 2
+    if move == "sway":  # still picture with a gentle sway (AI pictures, Phase 11): ±0.6° and a little drift
+        import math
+
+        ang = math.radians(0.6 * math.sin(2 * math.pi * ts / 6.0))
+        c, s_ = math.cos(ang) * z, math.sin(ang) * z
+        m = np.float32([[c, -s_, W / 2 - (c * cx - s_ * cy)], [s_, c, H / 2 - (s_ * cx + c * cy)]])
+        return cv2.warpAffine(src, m, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     m = np.float32([[z, 0, W / 2 - z * cx], [0, z, H / 2 - z * cy]])
     return cv2.warpAffine(src, m, (W, H), flags=cv2.INTER_AREA if z < 1 else cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 

@@ -6,7 +6,8 @@ bob / sway, a 3% push-in over the scene, then the header (channel name + chapter
 
 Rule 17: 1920×1080, 30 fps, palette exactly (paper 250,249,246; ink 24,24,28; red 208,63,45; blue 40,92,160;
 grey 150,150,152). Rule 3: the engine never draws labels like "AI illustration" — only the scene's own text.
-AI pictures / AI clips (Phase 11) and screen recordings (Phase 10 cards engine) render as a neutral placeholder card.
+AI pictures sit inside a photo card by default (or full screen with their move) and AI clips play full screen
+(Phase 11, engines/shared.py); an AI scene not painted yet shows a neutral placeholder card.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from .. import sprites as sp
 from ..canvas import EMPHASIS, GREY, INK, PAPER, RED, TINT_GREY, Pen, canvas, done, text_layer
 from ..timeline import FPS, H, W
 
-ENGINE_VERSION = "doodle-1"
+ENGINE_VERSION = "doodle-2"
 SCENE_FADE_FRAMES = 4
 HEADER_POS = (70, 34)
 STAGGER = 0.4
@@ -77,6 +78,7 @@ class Prepared:
     texts: list[str] = field(default_factory=list)
     missing: bool = False
     rec: Any = None  # (FrameSet, (t0, t1)) for a screen recording shown full screen (engines/shared.py)
+    ai: Any = None  # AiMedia shown full screen (engines/shared.py)
 
 
 def seed_for(scene_id: str) -> int:
@@ -274,6 +276,16 @@ class DoodleEngine:
         if texts:
             self._text_card(prep, {"text": texts}, dur)
 
+    def _caption_band(self, prep: Prepared, spec: dict[str, Any], rng: random.Random) -> None:
+        cap = str(spec.get("caption") or "").strip()
+        if cap:
+            band = canvas(1720, 120)
+            Pen(band, rng).round_rect(6, 6, 1714, 114, 22, 4, INK, PAPER)
+            b = done(band)
+            t = text_layer(cap, 60, "hand", 1640, 1, INK)
+            b.alpha_composite(t, (max(0, (b.width - t.width) // 2), max(0, (b.height - t.height) // 2)))
+            prep.items.append(Item(anim.to_layer(b), 960, 990, 0.4, "fade", 0, 0, 1))
+
     def _recording(self, scene: dict[str, Any], spec: dict[str, Any]) -> Any:
         """A recording attached to this scene (its 15 fps frames were extracted by the pipeline), else None."""
         from ..footage import FrameSet
@@ -318,6 +330,22 @@ class DoodleEngine:
         elif kind == "recording" and self._recording(scene, spec) is not None:
             prep.rec = self._recording(scene, spec)
             prep.push, prep.fade_in = False, False
+        elif kind in ("ai_picture", "ai_clip"):
+            from .shared import load_ai
+
+            media = load_ai(scene, self.files, self.footage)
+            if media is None:
+                self._placeholder(prep, spec, rng, dur)
+            elif media.kind == "picture" and str(spec.get("frame") or "card") != "full":
+                from ...assets.treat import photo_card
+
+                card = photo_card(media.image, max_side=1400).rotate(photo.CARD_TILT, resample=Image.BICUBIC, expand=True)
+                self._place(prep, card, (960, 570, 1500, 820), 0.0, "pop", 4.0, 6.0, dur, cap=1.0)
+            else:
+                prep.ai = media
+                prep.push, prep.fade_in = False, False
+            if media is not None:
+                self._caption_band(prep, spec, rng)
         elif kind == "photo_full":
             a = self._asset(scene, 0)
             if a is None:
@@ -337,14 +365,7 @@ class DoodleEngine:
                     prep.move = str(spec.get("move") or "push_in")
                 if prep.full is not None:
                     prep.push, prep.fade_in = False, False
-            cap = str(spec.get("caption") or "").strip()
-            if cap:
-                band = canvas(1720, 120)
-                Pen(band, rng).round_rect(6, 6, 1714, 114, 22, 4, INK, PAPER)
-                b = done(band)
-                t = text_layer(cap, 60, "hand", 1640, 1, INK)
-                b.alpha_composite(t, (max(0, (b.width - t.width) // 2), max(0, (b.height - t.height) // 2)))
-                prep.items.append(Item(anim.to_layer(b), 960, 990, 0.4, "fade", 0, 0, 1))
+            self._caption_band(prep, spec, rng)
         else:
             self._placeholder(prep, spec, rng, dur)
         self._source_line(prep, spec)
@@ -358,6 +379,10 @@ class DoodleEngine:
             from .shared import recording_frame
 
             f = recording_frame(prep.rec[0], prep.rec[1], ts, PAPER).astype(np.float32)
+        elif prep.ai is not None:
+            from .shared import ai_frame
+
+            f = ai_frame(prep.ai, ts, dur).copy()
         elif prep.full is not None:
             f = photo.full_frame(prep.full, ts, dur, prep.move).copy()
         else:

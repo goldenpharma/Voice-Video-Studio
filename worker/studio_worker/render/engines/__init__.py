@@ -27,7 +27,7 @@ from PIL import Image
 
 from ..timeline import FPS
 
-LOOKS = ("doodle", "cards", "maps")
+LOOKS = ("doodle", "cards", "maps", "painted")
 
 
 class Engine(Protocol):
@@ -64,6 +64,10 @@ def make(project: Project) -> Engine:
         from .maps import MapsEngine
 
         return MapsEngine(project)
+    if project.look == "painted":
+        from .painted import PaintedEngine
+
+        return PaintedEngine(project)
     from .doodle import DoodleEngine
 
     return DoodleEngine(project.channel_name, project.chapters, project.character_style, project.files, project.allow_missing, footage=project.footage)
@@ -74,6 +78,8 @@ def version(look: str) -> str:
         from .cards import ENGINE_VERSION as v
     elif look == "maps":
         from .maps import ENGINE_VERSION as v
+    elif look == "painted":
+        from .painted import ENGINE_VERSION as v
     else:
         from .doodle import ENGINE_VERSION as v
     return v
