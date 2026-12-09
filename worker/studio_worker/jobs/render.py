@@ -1,0 +1,189 @@
+"""Phase 9 jobs: render.sample (STOP 2's 2-minute sample), render.full (the full film, or one half of a film over
+20 minutes), render.join (joins the two halves and does the sound). All on the CPU pool (Modal credit, no ₹ cost).
+
+All rendering runs here on the worker, never on Vercel. Rule 16: one loudness pass to −14 LUFS / −1.5 dBTP and the
+picture and sound lengths within 0.05 s (measured, reported). Rule 17: doodle look. Rule 6: everything this job makes
+is uploaded as 24-hour files (the full film as `final`), and the scene cache on the worker is purged after 24 hours.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from ..common.errors import JobError
+from ..render import audio, encode, qc
+from ..render import timeline as tl
+from ..render.pipeline import EngineArgs, render_video
+from ..render.engines.doodle import on_screen_texts
+
+MAX_SCENES = 2000
+LOOKS = ("doodle", "cards", "maps", "painted")
+
+
+def _scenes(data: dict[str, Any]) -> list[dict[str, Any]]:
+    scenes = [s for s in (data.get("scenes") or []) if isinstance(s, dict)]
+    if not scenes or len(scenes) > MAX_SCENES:
+        raise JobError("bad_input", "no scenes")
+    scenes.sort(key=lambda s: float(s.get("t0") or 0))
+    return scenes
+
+
+def _fetcher(ctx: Any, data: dict[str, Any]):
+    urls = data.get("file_urls") or {}
+    got: dict[str, str] = {}
+
+    def fetch(keys: list[str]) -> dict[str, str]:
+        for k in keys:
+            if k in got:
+                continue
+            url = urls.get(k)
+            if not url:
+                continue  # the engine treats it as a missing photo (placeholder in the sample, error in the full film)
+            suffix = Path(str(url).split("?", 1)[0]).suffix[:6] or ".bin"
+            got[k] = str(ctx.download(str(url), f"in_{k}{suffix}"))
+        return {k: got[k] for k in keys if k in got}
+
+    return fetch
+
+
+def _engine_args(data: dict[str, Any], allow_missing: bool) -> EngineArgs:
+    return EngineArgs(
+        channel_name=str(data.get("channel_name") or ""),
+        chapters=[c for c in (data.get("chapters") or []) if isinstance(c, dict)],
+        character_style=str(data.get("character_style") or "stick"),
+        files={},
+        allow_missing=allow_missing,
+    )
+
+
+def _picture(ctx: Any, data: dict[str, Any], scenes: list[dict[str, Any]], spans: list[tl.Span], allow_missing: bool, label: str) -> Any:
+    args = _engine_args(data, allow_missing)
+
+    def progress(done: int, total: int) -> None:
+        ctx.progress(5 + 75 * done / max(1, total), f"{label} — {done} of {total}")
+
+    def fail(idx: int, code: str) -> None:
+        try:
+            ctx.progress(80, f"Scene {idx} could not be drawn", force=True, detail={"failed_scene": idx, "code": code})
+        except Exception:  # noqa: BLE001 - the failure itself is what matters
+            pass
+
+    return render_video(scenes, spans, args, ctx.scratch, progress, ctx.cancelled, fail, _fetcher(ctx, data))
+
+
+def _sound(ctx: Any, data: dict[str, Any], seconds: float, scenes: list[dict[str, Any]], spans: list[tl.Span]) -> Path:
+    fetch = _fetcher(ctx, data)
+    voice = fetch(["voice"]).get("voice")
+    if not voice:
+        raise JobError("asset_missing", "voiceover")
+    sound = data.get("sound") if isinstance(data.get("sound"), dict) else {}
+    music_file = None
+    music = sound.get("music") if isinstance(sound.get("music"), dict) else None
+    if music and music.get("file"):
+        music_file = fetch([str(music["file"])]).get(str(music["file"]))
+        if not music_file:
+            raise JobError("music_unreadable", "music file missing")
+    placed = audio.sfx_events(scenes, spans) if sound.get("sfx_enabled", True) else []
+    return audio.build(Path(voice), seconds, ctx.scratch, sfx=placed, sfx_level_db=float(sound.get("sfx_level_db", -20)), music=Path(music_file) if music_file else None, music_opts=music or {})
+
+
+def _finish(ctx: Any, data: dict[str, Any], kind: str, picture: Path, frames: int, scenes: list[dict[str, Any]], spans: list[tl.Span], t_end: float, drawn: int, reused: int) -> dict[str, Any]:
+    seconds = frames / tl.FPS
+    ctx.progress(82, "Joining and evening out the sound", force=True)
+    sound = _sound(ctx, data, seconds, scenes, spans)
+    out = encode.mux(picture, sound, ctx.scratch / ("sample.mp4" if kind == "sample" else "video.mp4"))
+    ctx.progress(90, "Checking the video", force=True)
+    checks = qc.run(out, scenes, spans, data, kind)
+    ctx.progress(95, "Saving the video", force=True)
+    path = ctx.upload(out, "render_sample" if kind == "sample" else "render_full", "video/mp4")
+    sheet = qc.contact_sheet(ctx, out, scenes, spans, data, upload=True)
+    return {
+        "render_id": data.get("render_id"),
+        "kind": kind,
+        "t_end": round(t_end, 3),
+        "video_path": path,
+        "bytes": out.stat().st_size,
+        "frames_total": frames,
+        "scenes_drawn": drawn,
+        "scenes_reused": reused,
+        **checks,
+        **sheet,
+    }
+
+
+def _spans(data: dict[str, Any], scenes: list[dict[str, Any]]) -> tuple[list[tl.Span], float]:
+    duration = float(data.get("duration") or 0)
+    if duration <= 0:
+        raise JobError("bad_input", "no voiceover length")
+    return tl.spans([float(s.get("t0") or 0) for s in scenes], duration), duration
+
+
+def sample(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """The first ~2 minutes in full final quality (STOP 2). 'Photo missing' placeholders are allowed here only."""
+    scenes = _scenes(data)
+    spans, duration = _spans(data, scenes)
+    t_end = float(data["t_end"]) if isinstance(data.get("t_end"), (int, float)) else tl.sample_end(data.get("pauses") or [], [float(s.get("t0") or 0) for s in scenes], duration)
+    cut = tl.cut_at(spans, tl.frame_of(t_end))
+    ctx.progress(3, "Getting the photos and the voice ready", force=True)
+    pic = _picture(ctx, data, scenes, cut, True, "Drawing scenes")
+    return _finish(ctx, data, "sample", pic.path, pic.frames, scenes, cut, t_end, pic.drawn, pic.reused)
+
+
+def full(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """The full film; or, with `part`, one half of a film over 20 minutes (picture only, joined by render.join)."""
+    scenes = _scenes(data)
+    spans, duration = _spans(data, scenes)
+    part = data.get("part") if isinstance(data.get("part"), dict) else None
+    if part:
+        a, b = int(part.get("scene_from", 0)), int(part.get("scene_to", len(spans)))
+        mine = spans[a:b]
+        if not mine:
+            raise JobError("bad_input", "empty part")
+        pic = _picture(ctx, data, scenes, mine, False, f"Drawing scenes (part {int(part.get('no', 1))} of 2)")
+        ctx.progress(95, "Saving this half", force=True)
+        path = ctx.upload(pic.path, "render_part", "video/mp4")
+        return {"render_id": data.get("render_id"), "kind": "full", "part": int(part.get("no", 1)), "part_path": path, "frames": pic.frames, "scenes_drawn": pic.drawn, "scenes_reused": pic.reused}
+    pic = _picture(ctx, data, scenes, spans, False, "Drawing scenes")
+    return _finish(ctx, data, "full", pic.path, pic.frames, scenes, spans, duration, pic.drawn, pic.reused)
+
+
+def join(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Joins the two halves of a long film, then the sound pass, checks and contact sheet."""
+    scenes = _scenes(data)
+    spans, duration = _spans(data, scenes)
+    keys = [str(k) for k in (data.get("parts") or [])]
+    if len(keys) != 2:
+        raise JobError("bad_input", "two parts needed")
+    ctx.progress(5, "Joining the two halves", force=True)
+    files = _fetcher(ctx, data)(keys)
+    if len(files) != 2:
+        raise JobError("asset_missing", "a half is missing")
+    picture = encode.concat([Path(files[k]) for k in keys], ctx.scratch / "picture.mp4")
+    frames = sum(s.frames for s in spans)
+    return _finish(ctx, data, "full", picture, frames, scenes, spans, duration, 0, len(spans))
+
+
+def texts_of(scenes: list[dict[str, Any]]) -> list[str]:
+    return [t for s in scenes for t in on_screen_texts(s)]
+
+
+def contact_sheet(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """'More frames' on the Check tab: one late frame per scene, 16 at a time, from the finished video."""
+    scenes = _scenes(data)
+    spans, _ = _spans(data, scenes)
+    page = max(0, int(data.get("page") or 0))
+    t_end = float(data.get("t_end") or 0)
+    if t_end > 0:
+        spans = tl.cut_at(spans, tl.frame_of(t_end))
+    chosen = spans[page * 16 : (page + 1) * 16]
+    if not chosen:
+        raise JobError("bad_input", "no scenes on this page")
+    ctx.progress(10, "Getting the video", force=True)
+    video = _fetcher(ctx, data)(["video"]).get("video")
+    if not video:
+        raise JobError("asset_missing", "the video was deleted")
+    times = [round(qc.late_frame(sp) / tl.FPS, 3) for sp in chosen]
+    ctx.progress(40, f"Making frames — {len(times)} scenes", force=True)
+    out = qc.frames_at(ctx, Path(video), times, spans, scenes, data, sheet=False)
+    return {"render_id": data.get("render_id"), "page": page, "pages": (len(spans) + 15) // 16, **out}

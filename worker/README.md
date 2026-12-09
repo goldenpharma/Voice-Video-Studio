@@ -171,3 +171,18 @@ kind for people, faces or animals (the owner removed that rule). Prompts: `llm/p
 `studio_worker/assets/search.py` mirrors `web/src/lib/photo-search-core.ts`; both are tested against the recorded
 answers in `shared/photo-search/`. Recording proxy frames go to `WORKER_PROXY_DIR` (default: a `proxies` folder next
 to the job scratch folders).
+
+## Doodle render, sound and quality check (Phase 9)
+
+- Jobs (all CPU): `render.sample`, `render.full` (optionally one `part` of two halves), `render.join`,
+  `render.contact_sheet`, `music.generate`, `music.ingest`.
+- Scenes are drawn in parallel processes (`WORKER_RENDER_PROCS`, default min(8, cores)) and cached by content in
+  `WORKER_RENDER_CACHE` (on Modal `/cache/render-scenes`, purged after 24 hours with the rest of `/cache`).
+  Changing one scene re-draws only that scene.
+- Fonts (Permanent Marker, Patrick Hand) and the 8 sound effects live in `worker/assets/` and are shipped to
+  `/worker-assets` (`WORKER_ASSETS_DIR`). Inter and DejaVu Mono come from the image's apt fonts.
+- Sound: voice + effects (−24/−20/−16 dB) + optional music (ducked under the voice), two-pass loudnorm to −14 LUFS,
+  then a 4× oversampled limiter keeps the true peak under −1.5 dBTP. Picture and sound are measured after muxing.
+- Music: `MUSIC_MOCK=1` makes a synthetic tune (no key). Real tracks use the owner's ElevenLabs key
+  (`elevenlabs_api_key`) and are paid — the app reserves the ₹ cost first.
+- Tests make real small renders with the local ffmpeg: `pytest tests/test_render_*.py tests/test_music_jobs.py`.

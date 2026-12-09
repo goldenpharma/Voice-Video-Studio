@@ -10,7 +10,8 @@
 -- status: building | ready | failed | approved (sample, by the owner — STOP 2) | changes_asked | superseded.
 -- auto_checks: [{key, ok, line, numbers...}] from the worker and the app.
 -- Extra (decided during build): parts (films over 20 minutes are built in two halves, then joined),
--- frames (the contact-sheet frames: time, scene, chapter label, file path), sound (the sound settings used).
+-- frames (the contact-sheet frames: time, scene, chapter label, file path), sound (the sound settings used),
+-- scenes_drawn / scenes_reused ("Build again" redraws only changed scenes), failed_scene (the scene a failed build stopped at).
 -- ---------------------------------------------------------------------------
 create table if not exists studio.renders (
   id uuid primary key default gen_random_uuid(),
@@ -33,6 +34,7 @@ create table if not exists studio.renders (
   sound jsonb not null default '{}'::jsonb,
   scenes_drawn int null,
   scenes_reused int null,
+  failed_scene int null,
   job_id uuid null references studio.jobs (id) on delete set null,
   approved_by uuid null,
   approved_at timestamptz null,

@@ -39,6 +39,8 @@ ENV = {
     "HF_HOME": "/models/huggingface",
     "TORCH_HOME": "/models/torch",
     "XDG_CACHE_HOME": "/models/cache",
+    "WORKER_ASSETS_DIR": "/worker-assets",
+    "WORKER_RENDER_CACHE": "/cache/render-scenes",
 }
 
 
@@ -54,6 +56,7 @@ def summary() -> dict[str, Any]:
         "cpu_requirements": "requirements-cpu.txt",
         "gpu_extra": GPU_PIP,
         "web_endpoint": "web (FastAPI: /health, /jobs, /jobs/{id}/cancel)",
+        "assets": "worker/assets -> /worker-assets (fonts, sound effects)",
         "scheduled": {"purge_cache": "every hour, deletes cache files older than 24 hours"},
     }
 
@@ -76,6 +79,7 @@ cpu_image = (
     .pip_install_from_requirements(str(HERE / "requirements-cpu.txt"))
     .env(ENV)
     .add_local_python_source("studio_worker")
+    .add_local_dir(str(HERE / "assets"), "/worker-assets")
 )
 gpu_image = (
     modal.Image.debian_slim(python_version="3.11")
@@ -83,6 +87,7 @@ gpu_image = (
     .pip_install_from_requirements(str(HERE / "requirements-gpu.txt"))
     .env({**ENV, "WORKER_REQUIRE_GPU": "1"})
     .add_local_python_source("studio_worker")
+    .add_local_dir(str(HERE / "assets"), "/worker-assets")
 )
 
 
