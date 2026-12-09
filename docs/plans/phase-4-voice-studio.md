@@ -119,3 +119,27 @@ Migration: `supabase/migrations/20261209000400_studio_voice.sql` (not applied by
 - A4.10 (Assumed) Speech-check models: faster-whisper `distil-large-v3` (English) and `large-v3` (Tamil).
 
 ## Decided during build
+
+- Chunking runs in the app (so the paragraph rows exist before the job starts) and is mirrored in the worker; both are checked against shared test cases in `shared/voice-chunking-vectors.json`. Sentences do not split after "Mr.", "vs." and similar. "Paragraph i of n" counts chunks, so a very long paragraph that is split counts as two.
+- Paid voices reserve the estimate × 1.2 (room for one automatic redo). The worker never sends more characters than that; if the automatic redo would go over, it is skipped and the paragraph shows "Check this" instead.
+- The worker works out the real cost from the price sent with the job; the ledger now also stores characters (`units`), so Google's free 10,00,000 characters a month are counted from the ledger. Small edits to Phase 3 files made this possible: progress can carry one paragraph's state (`detail`), and settling money passes the characters.
+- Extra columns: `voice_takes.peaks` (waveform drawn without a new library) and `voice_chunks.paragraph` / `check_note`.
+- Recording check (`voice.clone_check`) finishes as "done" with a list of problems (each with the measured number) rather than as a failed job. The raw upload goes to `voices/<id>/upload.<ext>`; when it passes, the clean copy and preview are kept and the raw upload is deleted; when it fails, the voice is removed again.
+- A clone is saved hidden until its check passes. If the check job itself fails, the screen removes it again.
+- Settings → Test for voice keys runs as a new worker job `voice.key_test` (cpu). faster-whisper is added to the cpu worker image so paid voices are checked on the cpu pool.
+- Chatterbox speed is applied after generation (ffmpeg atempo).
+- The pronunciation list starts empty; the channel's brand spellings are offered as suggestions in the dialog.
+- A failed or stopped job marks its unfinished paragraphs Failed the next time the take is opened.
+- Standalone takes are seen by whoever made them and the owner; takes inside a video are seen by all members.
+- Play/download links are made only when Play or Download is pressed.
+- "Edit script" after generating rebuilds the text from the paragraphs.
+- Voices: paid services without a key show one grey card each; ElevenLabs voices no longer on the account are hidden (not deleted) after Refresh list. Recording in the browser saves WebM/Ogg, which the worker reads.
+- Channel profile: the voice picker sets `default_voice_id`; the old text note stays as an optional "Voice note". The server checks the voice exists and speaks the channel's language.
+- Two older Playwright checks were updated for this phase (/voice is no longer "coming later"; Settings has more Test buttons).
+
+### Blocked (switched off until set up)
+- Voice model weights (Kokoro, Chatterbox, faster-whisper) cannot be downloaded in the build sandbox, so worker tests use the mock voice (`VOICE_MOCK=1`). worker/README.md says how to test the real models on the GPU.
+- The worker is not deployed to Modal, so Generate/Preview/Create show "Not connected yet — add your key in Settings".
+- ElevenLabs, Google and Sarvam keys are not saved: their voices are hidden and show "Not connected yet". Adapters are tested against recorded responses only.
+- Migration 20261209000400 is written but not applied (main session).
+
