@@ -124,3 +124,5 @@ Environment names in `web/.env.example`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLI
 - Plus conventions assumptions A0.1–A0.8.
 
 ## Decided during build
+- Task 2: no Docker daemon or Supabase CLI in the build machine, so the migration is tested on an in-memory Postgres (PGlite) with stand-in Supabase roles and a stand-in `storage.buckets` table: it runs twice cleanly, seeds the owner and settings, leaves other buckets alone, and RLS is on for every table. A test also scans the file so only `studio`/`storage` schemas are named.
+- Task 2: `reserve_spend` uses a per-meter transaction lock (`pg_advisory_xact_lock`) so two reservations cannot both pass the cap. The Claude meter's cap is `claude_cap_usd × usd_inr_rate` in ₹; the `modal` meter has no cap (information only). Added two small helper functions `studio.ist_month_start()` and `studio.meter_cap_inr()`.
