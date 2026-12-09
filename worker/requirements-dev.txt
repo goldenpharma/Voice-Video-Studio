@@ -8,3 +8,5 @@ num2words>=0.5
 Pillow>=10.4
 pytest>=8
 modal>=1.0
+anthropic>=0.40
+youtube-transcript-api>=1.2

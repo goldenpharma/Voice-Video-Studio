@@ -8,5 +8,7 @@ Pillow>=10.4
 opencv-python-headless>=4.10
 num2words>=0.5
 anthropic>=0.40
+# Competitor transcripts from public caption tracks (Phase 6)
+youtube-transcript-api>=1.2
 # Speech check for paid voices runs on the CPU pool too (Phase 4)
 faster-whisper>=1.0

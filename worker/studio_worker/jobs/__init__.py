@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import align, system, voice
+from . import align, llm, system, voice
 
 Handler = Callable[[Any, dict[str, Any]], dict[str, Any]]
 
@@ -21,6 +21,13 @@ REGISTRY: dict[str, Handler] = {
     "align.run": align.align_run,
     "captions.preview": align.captions_preview,
     "voice.splice": align.voice_splice,
+    "llm.angles": llm.angles,
+    "llm.titles": llm.titles,
+    "llm.script_part": llm.script_part,
+    "llm.rewrite_line": llm.rewrite_line,
+    "llm.fact_list": llm.fact_list,
+    "llm.fact_check": llm.fact_check,
+    "llm.key_test": llm.key_test,
 }
 
 # Which pool each job runs on (matches web/src/lib/job-types.ts). Voice jobs for paid providers are sent to
@@ -38,4 +45,11 @@ COMPUTE: dict[str, str] = {
     "align.run": "cpu",
     "captions.preview": "cpu",
     "voice.splice": "cpu",
+    "llm.angles": "cpu",
+    "llm.titles": "cpu",
+    "llm.script_part": "cpu",
+    "llm.rewrite_line": "cpu",
+    "llm.fact_list": "cpu",
+    "llm.fact_check": "cpu",
+    "llm.key_test": "cpu",
 }
