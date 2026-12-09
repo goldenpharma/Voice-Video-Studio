@@ -97,7 +97,7 @@ describe("files, links and credits", () => {
 
   it("accepts only http(s) addresses on the open internet", () => {
     expect(linkProblem("https://example.org/a.jpg")).toBeNull();
-    for (const bad of ["ftp://x.org/a.jpg", "file:///etc/passwd", "http://localhost/a.png", "http://192.168.1.4/a.png", "http://10.0.0.1/x", "nonsense"]) {
+    for (const bad of ["ftp://x.org/a.jpg", "file:///etc/passwd", "http://localhost/a.png", "http://192.168.1.4/a.png", "http://10.0.0.1/x", "nonsense", "http://2130706433/", "http://0x7f.1/", "http://127.1/", "http://100.64.0.1/", "http://169.254.169.254.nip.io/", "http://[::ffff:127.0.0.1]/", "http://0/"]) {
       expect(linkProblem(bad)).not.toBeNull();
     }
   });

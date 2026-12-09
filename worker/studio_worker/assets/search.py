@@ -204,7 +204,7 @@ def search(source: str, words: str) -> dict[str, Any] | None:
     if not words.strip():
         return _empty()
     try:
-        with fetch_mod._client() as http:
+        with fetch_mod.api_client() as http:
             res = http.get(search_url(source, words), headers={"User-Agent": fetch_mod.USER_AGENT}, timeout=20.0)
             if res.status_code >= 400:
                 return None

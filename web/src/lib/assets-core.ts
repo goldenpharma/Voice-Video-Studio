@@ -195,7 +195,9 @@ export function checkMediaFile(name: string, bytes: number): FileCheck {
   return { ok: false, error: "Choose a JPG, PNG or WebP photo, or an MP4, MOV or WebM recording." };
 }
 
-const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.local|.*\.internal|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|0\.0\.0\.0|\[.*\])$/i;
+// The URL parser already turns numeric spellings (2130706433, 0x7f.1, 127.1) into dotted form, so this catches them too.
+// The worker checks again after resolving the name, and on every redirect hop (worker/studio_worker/assets/fetch.py).
+const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.local|.*\.internal|0\.\d+\.\d+\.\d+|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|.*\.nip\.io|.*\.sslip\.io|\[.*\])$/i;
 
 /** A pasted image address must be http(s) on the open internet. */
 export function linkProblem(url: string): string | null {
