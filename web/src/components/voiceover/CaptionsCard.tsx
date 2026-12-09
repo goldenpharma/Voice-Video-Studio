@@ -250,6 +250,7 @@ export function CaptionsCard({ projectId, fileStem, data, workerOn, isOwner, rea
           </span>
         )}
       </div>
+      {readOnly ? null : <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Preview uses your current choice.</p>}
       {!workerOn && data.ready ? <NotConnected className="mt-3" isOwner={isOwner} what="Worker" /> : null}
 
       {jobId ? (

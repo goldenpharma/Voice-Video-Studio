@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carryManualChapters, chapterCheck, chapterLines, cutPoints, effectiveSentences, matchLine, nudgeTarget, sentencesWithWords, type Sentence } from "@/lib/timings-core";
+import { carryManualChapters, chapterCheck, chapterLines, cutOffPause, cutPoints, effectiveSentences, matchLine, nudgeTarget, pauseLine, sentencesWithWords, type Sentence } from "@/lib/timings-core";
 
 function s(i: number, t0: number, t1: number, text = `Sentence ${i}.`): Sentence {
   return { i, para: 0, chapter_no: null, text, t0, t1, matched: true };
@@ -84,5 +84,29 @@ describe("chapters", () => {
     expect(matchLine(null).line).toBe("Not matched yet.");
     expect(matchLine(31).low).toBe(true);
     expect(matchLine(88).line).toBe("Matched 88% of words — good enough to time every sentence.");
+  });
+});
+
+describe("cuts that are not on a pause (rule 17)", () => {
+  const off = (i: number, extra: Partial<Sentence> = {}): Sentence => ({ ...s(i, i * 10, i * 10 + 10), ...extra });
+
+  it("keeps the usual sentence when every cut is on a pause", () => {
+    expect(pauseLine([off(0, { in_pause: true }), off(1, { in_pause: true }), off(2)])).toBe("Every cut lands on a pause in the voice.");
+  });
+
+  it("counts cuts the worker could not put on a pause", () => {
+    const list = [off(0), off(1, { in_pause: false }), off(2, { in_pause: true }), off(3, { in_pause: false })];
+    expect(list.filter(cutOffPause).map((x) => x.i)).toEqual([1, 3]);
+    expect(pauseLine(list)).toBe("2 cuts are not on a pause yet.");
+    expect(pauseLine(list.slice(0, 2))).toBe("1 cut is not on a pause yet.");
+  });
+
+  it("a cut moved by hand no longer counts, and the first sentence never does", () => {
+    expect(cutOffPause(off(0, { in_pause: false }))).toBe(false);
+    expect(cutOffPause(off(2, { in_pause: false, nudged: true }))).toBe(false);
+    // Through effectiveSentences: a manual start marks the sentence as nudged.
+    const eff = effectiveSentences([off(0), off(1, { in_pause: false }), off(2, { in_pause: false })], { "1": 12 });
+    expect(eff.map(cutOffPause)).toEqual([false, false, true]);
+    expect(pauseLine(eff)).toBe("1 cut is not on a pause yet.");
   });
 });

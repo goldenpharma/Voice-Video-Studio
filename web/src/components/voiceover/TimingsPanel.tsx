@@ -8,7 +8,7 @@ import { cn } from "@/components/ui/cn";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { formatDuration } from "@/lib/format";
 import { isActive, type JobView } from "@/lib/jobs-core";
-import type { ChapterCheck, ChapterRow } from "@/lib/timings-core";
+import { cutOffPause, pauseLine, type ChapterCheck, type ChapterRow } from "@/lib/timings-core";
 import { makeChapterAction, nudgeAction, removeChapterAction, renameChapterAction } from "@/app/(app)/projects/[id]/timings-actions";
 import { PlayAt, usePlayer } from "./VoiceoverPanel";
 
@@ -119,7 +119,7 @@ export function TimingsPanel({ projectId, data, readOnly }: { projectId: string;
         <div>
           <CardTitle>Timings</CardTitle>
           <CardHint>
-            {data.sentences.length} sentences in {formatDuration(data.duration)}. Every cut lands on a pause in the voice.
+            {data.sentences.length} sentences in {formatDuration(data.duration)}. <span data-testid="pause-line">{pauseLine(data.sentences)}</span>
           </CardHint>
         </div>
         {data.match.low ? (
@@ -177,6 +177,7 @@ export function TimingsPanel({ projectId, data, readOnly }: { projectId: string;
                 <p className="col-span-2 text-sm leading-relaxed sm:col-span-1 sm:pt-2">
                   {s.text}
                   {!s.matched ? <span className="ml-2 text-xs font-normal text-amber-700 dark:text-amber-400">(time guessed)</span> : null}
+                  {cutOffPause(s) ? <span className="ml-2 text-xs font-normal text-amber-700 dark:text-amber-400">(no pause here — use the arrows)</span> : null}
                   {s.nudged ? <span className="ml-2 text-xs font-normal text-indigo-600 dark:text-indigo-300">(moved by hand)</span> : null}
                 </p>
                 {readOnly ? null : (

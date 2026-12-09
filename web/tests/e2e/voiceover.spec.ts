@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { FAKE_SUPABASE, expectNoSideScroll, fakeSignIn, seedProject } from "./helpers";
+import { FAKE_SUPABASE, expectNoSideScroll, fakeSignIn, seedProject, open } from "./helpers";
 
 test.skip(!process.env.E2E_FAKE_SUPABASE || process.env.E2E_FAKE_ROLE === "editor", "Voiceover tests need the fake Supabase stand-in");
 
@@ -63,7 +63,7 @@ async function seed(request: APIRequestContext, title: string): Promise<{ id: st
       project_id: id,
       voiceover_id: vo,
       script_version: 1,
-      sentences: SENTENCES.slice(1).map((text, k) => ({ i: k, para: 0, chapter_no: null, text, t0: starts[k], t1: starts[k + 1] ?? 75, matched: true, words: [[text.split(" ")[0], starts[k]! + 0.2, starts[k]! + 0.6]] })),
+      sentences: SENTENCES.slice(1).map((text, k) => ({ i: k, para: 0, chapter_no: null, text, t0: starts[k], t1: starts[k + 1] ?? 75, matched: true, in_pause: k !== 2, words: [[text.split(" ")[0], starts[k]! + 0.2, starts[k]! + 0.6]] })),
       match_percent: 92,
       unmatched_runs: [],
       overrides: {},
@@ -92,7 +92,7 @@ async function seed(request: APIRequestContext, title: string): Promise<{ id: st
 
 test("voice tab shows the five-row check and accepting needs the listened tick", async ({ page, request }, info) => {
   const { id } = await seed(request, `Check card ${info.project.name}`);
-  await page.goto(`/projects/${id}?tab=voice`);
+  await open(page, `/projects/${id}?tab=voice`);
   const card = page.getByRole("main").getByTestId("voiceover-check");
   await expect(card).toBeVisible();
   await expect(card.locator("[data-testid^=check-row-]")).toHaveCount(5);
@@ -109,12 +109,16 @@ test("voice tab shows the five-row check and accepting needs the listened tick",
 
 test("script tab shows sentence times, chapters, the chapter rule and the transcript in three parts", async ({ page, request }, info) => {
   const { id } = await seed(request, `Timings ${info.project.name}`);
-  await page.goto(`/projects/${id}?tab=script`);
+  await open(page, `/projects/${id}?tab=script`);
   const timings = page.getByRole("main").getByTestId("timings-panel");
   await expect(timings.getByTestId("timing-row")).toHaveCount(5);
   await expect(timings.getByTestId("chapter-check")).toHaveAttribute("data-ok", "no");
   await expect(timings.getByText("1 chapter. First is 0:00. Shortest is 1:15.")).toBeVisible();
   await expect(timings.getByText("Matched 92% of words — good enough to time every sentence.")).toBeVisible();
+  // The worker found no pause near sentence 3's first word (rule 17): say so instead of "every cut lands on a pause".
+  await expect(timings.getByTestId("pause-line")).toHaveText("1 cut is not on a pause yet.");
+  await expect(timings.getByTestId("timing-row").nth(2).getByText("(no pause here — use the arrows)")).toBeVisible();
+  await expect(timings.getByText("(no pause here — use the arrows)")).toHaveCount(1);
   await timings.getByRole("button", { name: "Make this a chapter start" }).nth(1).click();
   await expect(timings.getByText(/^2 chapters\./)).toBeVisible();
   await timings.getByRole("button", { name: "Make this a chapter start" }).nth(2).click();
@@ -132,7 +136,7 @@ test("script tab shows sentence times, chapters, the chapter rule and the transc
 
 test("build tab shows four caption styles, burn-in off, and downloads", async ({ page, request }, info) => {
   const { id } = await seed(request, `Captions ${info.project.name}`);
-  await page.goto(`/projects/${id}?tab=build`);
+  await open(page, `/projects/${id}?tab=build`);
   const card = page.getByRole("main").getByTestId("captions-card");
   await expect(card.locator("[data-testid^=caption-style-]")).toHaveCount(4);
   await expect(card.getByTestId("burn-switch")).not.toBeChecked();
@@ -149,10 +153,10 @@ test("build tab shows four caption styles, burn-in off, and downloads", async ({
 
 test("without a voiceover the captions card asks for the check first", async ({ page, request }, info) => {
   const id = await seedProject(request, { title: `No voice ${info.project.name}`, channel: "the-vanishing-road", status: "draft", currentStep: 1 });
-  await page.goto(`/projects/${id}?tab=build`);
+  await open(page, `/projects/${id}?tab=build`);
   await expect(page.getByRole("main").getByTestId("captions-not-ready")).toHaveText("Check the voiceover first.");
   await expect(page.getByRole("button", { name: "Download SRT" })).toBeDisabled();
-  await page.goto(`/projects/${id}?tab=script`);
+  await open(page, `/projects/${id}?tab=script`);
   await expect(page.getByRole("main").getByTestId("timings-panel").getByText(/Check the voiceover first/)).toBeVisible();
   await expectNoSideScroll(page);
 });

@@ -61,6 +61,21 @@ export function effectiveSentences(sentences: Sentence[], overrides: Record<stri
   }));
 }
 
+/**
+ * Rule 17: true when this sentence's cut is not on a pause — the worker found no pause near its first word
+ * (`in_pause === false`) and nobody has moved it by hand to one since. The first sentence has no cut.
+ */
+export function cutOffPause(s: Pick<Sentence, "i" | "in_pause" | "nudged">): boolean {
+  return s.i !== 0 && s.in_pause === false && !s.nudged;
+}
+
+/** The Timings card's summary line about cuts and pauses. */
+export function pauseLine(sentences: Pick<Sentence, "i" | "in_pause" | "nudged">[]): string {
+  const n = sentences.filter(cutOffPause).length;
+  if (n === 0) return "Every cut lands on a pause in the voice.";
+  return n === 1 ? "1 cut is not on a pause yet." : `${n} cuts are not on a pause yet.`;
+}
+
 function round3(n: number): number {
   return Math.round(n * 1000) / 1000;
 }

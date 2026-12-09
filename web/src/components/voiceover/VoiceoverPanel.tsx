@@ -403,7 +403,7 @@ export function VoiceoverPanel({ projectId, isOwner, workerOn, canMakeLine, view
                       <span className="text-zinc-500 dark:text-zinc-400">Heard: </span>
                       {run.heard || <em>nothing</em>}
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap [&>button]:w-full sm:[&>button]:w-auto">
                       <PlayAt label={formatDuration(run.t0)} at={Math.max(0, run.t0 - 0.5)} onPlay={(at) => player.playFrom(at)} playing={player.playingAt === Math.max(0, run.t0 - 0.5)} />
                       <Button variant="secondary" size="sm" onClick={() => lineChoice(k, "update_script")} disabled={pending || !run.heard}>
                         Update script to what was said
