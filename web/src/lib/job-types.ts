@@ -227,6 +227,15 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Fetching and checking a photo",
   },
+  "asset.treat": {
+    compute: "cpu",
+    keys: [],
+    uploads: { asset_card: "working", asset_cutout: "working", asset_crop: "working" },
+    tool: "media",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Making a version of the photo",
+  },
   "research.transcripts": {
     compute: "cpu",
     keys: [],

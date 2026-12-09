@@ -33,6 +33,7 @@ REGISTRY: dict[str, Handler] = {
     "llm.scene_plan": scenes.scene_plan,
     "llm.scene_redo": scenes.scene_redo,
     "asset.ingest": assets.ingest,
+    "asset.treat": assets.treat,
 }
 
 # Which pool each job runs on (matches web/src/lib/job-types.ts). Voice jobs for paid providers are sent to
@@ -62,4 +63,5 @@ COMPUTE: dict[str, str] = {
     "llm.scene_plan": "cpu",
     "llm.scene_redo": "cpu",
     "asset.ingest": "cpu",
+    "asset.treat": "cpu",
 }

@@ -101,3 +101,58 @@ def ingest(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     out = _ingest_recording(ctx, data) if kind == "recording" else _ingest_photo(ctx, data)
     out["asset_id"] = data.get("asset_id")
     return out
+
+
+# ---------------------------------------------------------------- asset.treat
+
+TREATMENTS = ("photo_card", "cutout", "crop", "portrait_pan")
+
+
+def treat(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """asset.treat: makes the photo card or cut-out (PNG), a cropped copy, or the portrait-pan windows."""
+    from ..assets import treat as tr
+
+    treatment = str(data.get("treatment") or "")
+    if treatment not in TREATMENTS:
+        raise JobError("bad_input", "unknown treatment")
+    urls = data.get("file_urls") or {}
+    if not urls.get("original"):
+        raise JobError("input_missing", "no original")
+    ctx.progress(10, "Opening the photo")
+    im = media.open_image(ctx.download(str(urls["original"]), "original.bin"))
+    crop = tr.clean_crop(data.get("crop"))
+    im = tr.apply_crop(im, crop)
+    out: dict[str, Any] = {"asset_id": data.get("asset_id"), "treatment": treatment, "crop": crop, "note": None, "path": None}
+    try:
+        if treatment == "photo_card":
+            ctx.progress(40, "Making the photo card", force=True)
+            img = tr.photo_card(im)
+            kind = "asset_card"
+        elif treatment == "cutout":
+            tol = int(data.get("tolerance") or tr.DEFAULT_TOLERANCE)
+            tol = min(60, max(2, tol))
+            ctx.progress(40, "Removing the background", force=True)
+            img, out["note"] = tr.cutout(im, tol)
+            out["tolerance"] = tol
+            kind = "asset_cutout"
+        elif treatment == "crop":
+            ctx.progress(40, "Cropping the photo", force=True)
+            img = tr.fit(im.convert("RGB"), 4000)
+            kind = "asset_crop"
+        else:
+            out["windows"] = tr.portrait_windows(im.width, im.height)
+            out["width"], out["height"] = im.size
+            return out
+    except (OSError, ValueError, MemoryError) as e:
+        raise JobError("render_failed", type(e).__name__) from e
+    ctx.progress(80, "Saving", force=True)
+    if kind == "asset_crop":
+        dest = ctx.scratch / "crop.jpg"
+        img.save(dest, "JPEG", quality=95)
+        out["path"] = ctx.upload(dest, kind, "image/jpeg")
+    else:
+        dest = ctx.scratch / f"{treatment}.png"
+        img.save(dest, "PNG", optimize=True)
+        out["path"] = ctx.upload(dest, kind, "image/png")
+    out["width"], out["height"] = img.size
+    return out
