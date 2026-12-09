@@ -18,7 +18,7 @@ pnpm dev
 ```
 
 Checks: `pnpm lint && pnpm typecheck && pnpm test` and `pnpm build`.
-Smoke tests: `pnpm build && pnpm e2e` (set `E2E_CHROME_PATH` to use an installed Chrome; set `E2E_EMAIL` / `E2E_PASSWORD` for a member login on a local Supabase stack to run the sign-in tests).
+Smoke tests: `pnpm build && pnpm e2e` (set `E2E_CHROME_PATH` to use an installed Chrome; set `E2E_EMAIL` / `E2E_PASSWORD` for a member login on a local Supabase stack to run the sign-in tests). `E2E_FAKE_SUPABASE=1 E2E_PORT=3101 pnpm e2e shell` runs the signed-in shell and Settings screens against a tiny local stand-in for Supabase (`web/tests/e2e/fake-supabase.mjs`).
 
 ## What the main session must do
 
