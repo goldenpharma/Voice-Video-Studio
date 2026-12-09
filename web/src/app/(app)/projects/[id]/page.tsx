@@ -32,6 +32,7 @@ import { ScenesTab } from "@/components/scenes/ScenesTab";
 import { scenesView, type ScenesView } from "@/lib/scenes";
 import { PhotosTab } from "@/components/photos/PhotosTab";
 import { photosView, type PhotosView } from "@/lib/assets";
+import { recordingsView, type RecordingsView } from "@/lib/recordings";
 import { BuildPanel } from "@/components/build/BuildPanel";
 import { CheckPanel } from "@/components/build/CheckPanel";
 import { buildView, checkView, type BuildView, type CheckView } from "@/lib/render";
@@ -200,14 +201,15 @@ async function ScenesTabServer({ projectId, isOwner, archived }: { projectId: st
 /** Photos tab: real photos and recordings for every scene that needs one, with the quality gate (Phase 8). */
 async function PhotosTabServer({ projectId, isOwner, archived }: { projectId: string; isOwner: boolean; archived: boolean }) {
   let view: PhotosView | null;
+  let recordings: RecordingsView | null = null;
   let workerOn = false;
   try {
-    [view, workerOn] = await Promise.all([photosView(projectId), workerConnected()]);
+    [view, workerOn, recordings] = await Promise.all([photosView(projectId), workerConnected(), recordingsView(projectId)]);
   } catch {
     return <RetryError reason="Could not load the photos." fix="Reload the page." />;
   }
   if (!view) return <RetryError reason="Could not load the photos." fix="Reload the page." />;
-  return <PhotosTab projectId={projectId} data={view} isOwner={isOwner} workerOn={workerOn} readOnly={archived} />;
+  return <PhotosTab projectId={projectId} data={view} isOwner={isOwner} workerOn={workerOn} readOnly={archived} recordings={recordings} />;
 }
 
 /** The project's Voice tab: the voiceover and its check (Phase 5), and Voice Studio tied to this video (Phase 4). */

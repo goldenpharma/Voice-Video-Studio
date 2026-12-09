@@ -9,6 +9,8 @@ import { JobProgress } from "@/components/jobs/JobProgress";
 import { formatDuration } from "@/lib/format";
 import { SLOT_LABELS, SLOT_STATE_LABELS, topLine, type SlotState } from "@/lib/assets-core";
 import type { PhotosView, PhotoSceneView } from "@/lib/assets";
+import type { RecordingsView } from "@/lib/recordings";
+import { RecordingsSection } from "./RecordingsSection";
 import type { PhotoResult } from "@/lib/photo-search-core";
 import { AssetCard, type AssetTarget } from "./AssetCard";
 import { PhotoSearch } from "./PhotoSearch";
@@ -42,12 +44,15 @@ export function PhotosTab({
   isOwner,
   workerOn,
   readOnly,
+  recordings = null,
 }: {
   projectId: string;
   data: PhotosView;
   isOwner: boolean;
   workerOn: boolean;
   readOnly: boolean;
+  /** Cards look only (Phase 10): the sides and their screen recordings. */
+  recordings?: RecordingsView | null;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -64,11 +69,16 @@ export function PhotosTab({
   const slotView = scene?.slots.find((x) => x.slot === slot) ?? null;
   const target: AssetTarget | null = scene ? { projectId, sceneId: scene.id, slot, need: scene.need, sceneKind: scene.kind, sceneIdx: scene.idx } : null;
 
+  const recordingsCard = recordings ? <RecordingsSection projectId={projectId} data={recordings} isOwner={isOwner} workerOn={workerOn} readOnly={readOnly} /> : null;
+
   if (!data.ready) {
     return (
-      <Card>
-        <EmptyState icon={<ImageOff className="h-6 w-6" aria-hidden />} text={data.reason ?? "Plan the scenes first."} />
-      </Card>
+      <div className="space-y-4">
+        {recordingsCard}
+        <Card>
+          <EmptyState icon={<ImageOff className="h-6 w-6" aria-hidden />} text={data.reason ?? "Plan the scenes first."} />
+        </Card>
+      </div>
     );
   }
 
@@ -89,6 +99,7 @@ export function PhotosTab({
 
   return (
     <div className="space-y-4">
+      {recordingsCard}
       <Card className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
