@@ -10,6 +10,7 @@ import type { PhotosView, PhotoSceneView } from "@/lib/assets";
 import type { PhotoResult } from "@/lib/photo-search-core";
 import { AssetCard, type AssetTarget } from "./AssetCard";
 import { PhotoSearch } from "./PhotoSearch";
+import { OtherWays } from "./OtherWays";
 import { ownerNeededAction, pickResultAction } from "@/app/(app)/projects/[id]/photos-actions";
 
 const STATE_TONE: Record<SlotState, PillTone> = { to_find: "grey", picked: "green", auto_picked: "amber", rejected: "red", owner_needed: "indigo" };
@@ -184,6 +185,12 @@ export function PhotosTab({
                   <h3 className="font-heading text-lg">Find a photo</h3>
                   {!workerOn ? <NotConnected isOwner={isOwner} what="Worker" /> : null}
                   <PhotoSearch key={`${scene.id}-${slot}`} initialWords={slotView.words} canUse={workerOn} usingId={using} onUse={(r) => void pickResult(r)} />
+                </Card>
+              ) : null}
+
+              {!readOnly ? (
+                <Card>
+                  <OtherWays key={`${scene.id}-${slot}`} projectId={projectId} sceneId={scene.id} slot={slot} need={scene.need} isOwner={isOwner} workerOn={workerOn} onDone={refresh} />
                 </Card>
               ) : null}
 
