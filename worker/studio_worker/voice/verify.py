@@ -10,6 +10,7 @@ import difflib
 import math
 import re
 import threading
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol
 
@@ -26,7 +27,6 @@ MATCH_NEEDED = 70.0
 WHISPER_MODELS = {"en-US": "distil-large-v3", "ta": "large-v3"}
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*(?:st|nd|rd|th)?")
-_NOT_WORD = re.compile(r"[^\w\s]|_", re.UNICODE)
 
 
 def _say_number(token: str, lang: str) -> str:
@@ -57,7 +57,8 @@ def normalise(text: str, lang: str = "en-US") -> list[str]:
     t = text.lower().replace("-", " ").replace("—", " ").replace("–", " ")
     t = _NUMBER.sub(lambda m: f" {_say_number(m.group(0), lang)} ", t)
     t = t.replace("-", " ")
-    t = _NOT_WORD.sub("", t)
+    # Keep letters, marks (Tamil vowel signs) and digits; drop punctuation and symbols.
+    t = "".join(ch for ch in t if ch.isspace() or unicodedata.category(ch)[0] in "LMN")
     return t.split()
 
 
