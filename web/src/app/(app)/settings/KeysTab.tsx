@@ -8,6 +8,7 @@ import { KEY_CARDS, type SecretName, type SecretStatus } from "@/lib/secret-name
 import { removeKeyAction, saveKeyAction } from "./actions";
 import { WorkerTest } from "./WorkerTest";
 import { VoiceKeyTest } from "./VoiceKeyTest";
+import { ClaudeKeyTest, YouTubeKeyTest } from "./ResearchKeyTests";
 
 const VOICE_TESTS: Record<string, "elevenlabs" | "google_chirp" | "sarvam"> = { elevenlabs: "elevenlabs", google: "google_chirp", sarvam: "sarvam" };
 
@@ -133,6 +134,8 @@ export function KeysTab({ statuses }: { statuses: SecretStatus[] }) {
             {VOICE_TESTS[card.id] ? (
               <VoiceKeyTest provider={VOICE_TESTS[card.id]!} connected={card.fields.every((f) => statuses.find((s) => s.name === f.name)?.connected)} />
             ) : null}
+            {card.id === "anthropic" ? <ClaudeKeyTest connected={card.fields.every((f) => statuses.find((s) => s.name === f.name)?.connected)} /> : null}
+            {card.id === "google" ? <YouTubeKeyTest connected={card.fields.every((f) => statuses.find((s) => s.name === f.name)?.connected)} /> : null}
           </div>
         </Card>
       ))}

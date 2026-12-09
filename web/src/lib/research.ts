@@ -654,3 +654,25 @@ function stripUsage(result: Record<string, unknown>): Record<string, unknown> {
 export async function onResearchJobComplete(job: JobRow, result: Record<string, unknown>): Promise<void> {
   await applyResearchJob(job.id, job, result);
 }
+
+/** Settings → Claude → Test: a 5-token call on the Claude meter (cost shown first, under ₹1). */
+export async function startClaudeKeyTest(me: Member): Promise<Result<{ jobId: string }>> {
+  if (!(await claudeConnected())) return { ok: false, error: "Not connected yet — add your key in Settings" };
+  const quote = await quoteClaude("llm.key_test", { promptChars: 200, maxTokens: CLAUDE_MAX_TOKENS["llm.key_test"] });
+  if (!quote.ok) return { ok: false, error: quote.message };
+  const s = await getSettings();
+  const r = await startJob({
+    type: "llm.key_test",
+    title: "Test the Claude key",
+    input: {
+      model: quote.prices.model,
+      prices: { in_per_mtok: quote.prices.inPerMtok, out_per_mtok: quote.prices.outPerMtok, search_per_1000: quote.prices.searchPer1000 },
+      usd_inr_rate: s.usd_inr_rate,
+      max_tokens: CLAUDE_MAX_TOKENS["llm.key_test"],
+    },
+    keys: ["anthropic_api_key"],
+    spend: quote.spend,
+    actor: actorOf(me),
+  });
+  return r.ok ? { ok: true, data: { jobId: r.jobId }, message: quote.line } : { ok: false, error: r.message };
+}

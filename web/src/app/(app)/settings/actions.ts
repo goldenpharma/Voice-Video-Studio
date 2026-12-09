@@ -96,6 +96,38 @@ export async function saveBudgetAction(input: z.input<typeof budgetInput>): Prom
   }
 }
 
+const claudePricesInput = settingsSchema.pick({
+  claude_model: true,
+  claude_price_in_usd_per_mtok: true,
+  claude_price_out_usd_per_mtok: true,
+  claude_search_usd_per_1000: true,
+});
+
+/** Settings → Budget → Claude model and prices (used for every Claude cost tag and for settling). */
+export async function saveClaudePricesAction(input: z.input<typeof claudePricesInput>): Promise<ActionResult> {
+  const me = await owner();
+  if (!me) return NOT_OWNER;
+  const parsed = claudePricesInput.safeParse(input);
+  if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? "");
+    return fail(field === "claude_model" ? "Type a model name like claude-sonnet-4-5 (small letters, numbers, dots and dashes)." : "This price is outside the allowed range.", field);
+  }
+  try {
+    const before = await getSettings();
+    await saveSettings(parsed.data, me.user_id);
+    const changes = Object.fromEntries(
+      (Object.keys(parsed.data) as (keyof typeof parsed.data)[])
+        .filter((k) => before[k] !== parsed.data[k])
+        .map((k) => [k, { from: before[k], to: parsed.data[k] }]),
+    );
+    if (Object.keys(changes).length > 0) await writeAudit(me.id, "budget.changed", changes);
+    revalidatePath("/", "layout");
+    return { ok: true, message: "Saved." };
+  } catch {
+    return fail("Could not save. Try again.");
+  }
+}
+
 // ---------------------------------------------------------------- Files
 
 export async function saveKeepHoursAction(hours: number): Promise<ActionResult> {

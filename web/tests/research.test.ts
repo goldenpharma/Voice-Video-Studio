@@ -226,4 +226,13 @@ describe("research (server)", () => {
     // Made a video → read-only.
     expect((await research.startResearchClaude(me, sid, { kind: "titles" }, NOW)).ok).toBe(false);
   });
+
+  it("Settings → Claude → Test runs a 5-token llm.key_test on the Claude meter", async () => {
+    const r = await research.startClaudeKeyTest(me);
+    expect(r).toMatchObject({ ok: true, message: "About ₹4.75 from your Claude credit" });
+    expect(quoteClaude).toHaveBeenCalledWith("llm.key_test", { promptChars: 200, maxTokens: 5 });
+    expect(startJob.mock.calls[0]![0]).toMatchObject({ type: "llm.key_test", keys: ["anthropic_api_key"], spend: { meter: "claude" }, input: { max_tokens: 5 } });
+    claudeKey = null;
+    expect(await research.startClaudeKeyTest(me)).toEqual({ ok: false, error: "Not connected yet — add your key in Settings" });
+  });
 });

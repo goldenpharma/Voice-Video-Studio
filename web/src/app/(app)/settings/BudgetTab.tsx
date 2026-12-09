@@ -6,7 +6,7 @@ import { BudgetMeter } from "@/components/shell/BudgetMeter";
 import type { StudioSettings } from "@/lib/settings-schema";
 import type { MeterReading } from "@/lib/budget-status";
 import { formatINR } from "@/lib/format";
-import { saveBudgetAction } from "./actions";
+import { saveBudgetAction, saveClaudePricesAction } from "./actions";
 
 type Fields = "budget_cap_inr" | "budget_warn_percent" | "usd_inr_rate" | "claude_cap_usd" | "ai_clips_per_video";
 
@@ -78,6 +78,7 @@ export function BudgetTab({
           </Button>
         </form>
       </Card>
+      <ClaudePricesCard settings={settings} />
       <Card>
         <CardTitle>This month</CardTitle>
         <CardHint>Totals for the current month (India time).</CardHint>
@@ -95,5 +96,68 @@ export function BudgetTab({
         )}
       </Card>
     </div>
+  );
+}
+
+type PriceFields = "claude_price_in_usd_per_mtok" | "claude_price_out_usd_per_mtok" | "claude_search_usd_per_1000";
+
+const PRICE_FIELDS: { key: PriceFields; label: string }[] = [
+  { key: "claude_price_in_usd_per_mtok", label: "Input price ($ per million tokens)" },
+  { key: "claude_price_out_usd_per_mtok", label: "Output price ($ per million tokens)" },
+  { key: "claude_search_usd_per_1000", label: "Web search price ($ per 1,000 searches)" },
+];
+
+/** Claude model name and prices: every Research and Fact check cost tag uses these. */
+function ClaudePricesCard({ settings }: { settings: StudioSettings }) {
+  const toast = useToast();
+  const [model, setModel] = useState(settings.claude_model);
+  const [prices, setPrices] = useState<Record<PriceFields, string>>(
+    () => Object.fromEntries(PRICE_FIELDS.map((f) => [f.key, String(settings[f.key])])) as Record<PriceFields, string>,
+  );
+  const [error, setError] = useState<{ field?: string; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const save = () =>
+    start(async () => {
+      setError(null);
+      const r = await saveClaudePricesAction({
+        claude_model: model,
+        claude_price_in_usd_per_mtok: Number(prices.claude_price_in_usd_per_mtok),
+        claude_price_out_usd_per_mtok: Number(prices.claude_price_out_usd_per_mtok),
+        claude_search_usd_per_1000: Number(prices.claude_search_usd_per_1000),
+      });
+      if (r.ok) toast("Claude prices saved.");
+      else setError({ field: r.field, text: r.error });
+    });
+  return (
+    <Card>
+      <CardTitle>Claude model and prices</CardTitle>
+      <CardHint>Research and Fact check use this model; costs are worked out from these prices.</CardHint>
+      <form
+        className="mt-4 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <TextField label="Claude model" hint="For example claude-sonnet-4-5." value={model} onChange={(e) => setModel(e.target.value)} error={error?.field === "claude_model" ? error.text : null} />
+        {PRICE_FIELDS.map((f) => (
+          <TextField
+            key={f.key}
+            label={f.label}
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step="0.01"
+            value={prices[f.key]}
+            onChange={(e) => setPrices((v) => ({ ...v, [f.key]: e.target.value }))}
+            error={error?.field === f.key ? error.text : null}
+          />
+        ))}
+        {error && !error.field ? <p className="text-sm text-accent">{error.text}</p> : null}
+        <Button type="submit" loading={pending}>
+          Save Claude prices
+        </Button>
+      </form>
+    </Card>
   );
 }

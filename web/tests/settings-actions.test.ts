@@ -70,3 +70,23 @@ describe("settings actions are owner-only on the server", () => {
     expect(updateMember).toHaveBeenCalledWith("m2", { active: false });
   });
 });
+
+describe("Claude model and prices (Phase 6)", () => {
+  const good = { claude_model: "claude-sonnet-4-5", claude_price_in_usd_per_mtok: 3, claude_price_out_usd_per_mtok: 15, claude_search_usd_per_1000: 10 };
+
+  it("is owner-only", async () => {
+    role = "editor";
+    expect(await actions.saveClaudePricesAction(good)).toEqual({ ok: false, error: "Only the owner can do this." });
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("refuses a bad model name or price and saves good ones", async () => {
+    role = "owner";
+    expect(await actions.saveClaudePricesAction({ ...good, claude_model: "Claude Sonnet!" })).toMatchObject({ ok: false, field: "claude_model" });
+    expect(await actions.saveClaudePricesAction({ ...good, claude_price_out_usd_per_mtok: -1 })).toMatchObject({ ok: false, field: "claude_price_out_usd_per_mtok" });
+    const { getSettings } = await import("@/lib/settings");
+    vi.mocked(getSettings).mockResolvedValue({ ...good, claude_model: "claude-haiku-4-5" } as never);
+    expect(await actions.saveClaudePricesAction(good)).toEqual({ ok: true, message: "Saved." });
+    expect(saveSettings).toHaveBeenCalledWith(good, "u1");
+  });
+});
