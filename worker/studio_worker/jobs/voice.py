@@ -296,3 +296,40 @@ def clone_check(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "preview_path": preview_path,
         "summary": "Your voice is ready.",
     }
+
+
+def list_remote(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """The voices on the owner's ElevenLabs account (for Voices → Refresh list)."""
+    provider_name = str(data.get("provider") or "elevenlabs")
+    if provider_name != "elevenlabs":
+        raise JobError("bad_input", "only ElevenLabs has a voice list to fetch")
+    ctx.progress(30, "Fetching your ElevenLabs voices")
+    voices = get_provider(provider_name, keys=ctx.key).list_voices()
+    return {
+        "provider": provider_name,
+        "voices": [
+            {"voice_id": v.voice_id, "name": v.name, "style": v.style, "accent": v.accent, "language": v.language, "category": v.category}
+            for v in voices[:300]
+        ],
+        "summary": f"Found {len(voices)} voices.",
+    }
+
+
+# One word per service for Settings → Test (Sarvam costs well under ₹1).
+TEST_WORDS = {"google_chirp": ("Hello.", "en-US-Chirp3-HD-Kore", "en-US"), "sarvam": ("வணக்கம்.", "anushka", "ta")}
+
+
+def key_test(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Settings → Test for a voice key: ElevenLabs lists voices; Google and Sarvam make one word."""
+    provider_name = str(data.get("provider") or "")
+    ctx.progress(30, "Trying the key")
+    if provider_name == "elevenlabs":
+        voices = get_provider(provider_name, keys=ctx.key).list_voices()
+        return {"provider": provider_name, "ok": True, "line": f"Key works. Your account has {len(voices)} voices."}
+    if provider_name not in TEST_WORDS:
+        raise JobError("bad_input", "no test for this service")
+    text, voice, language = TEST_WORDS[provider_name]
+    meter = Meter(data)
+    samples = synth_text(get_provider(provider_name, keys=ctx.key), text, voice, VoiceSettings(), language, meter)
+    ctx.usage = meter.usage()
+    return {"provider": provider_name, "ok": True, "line": f"Key works. Made one word ({audio.duration(samples):.1f} seconds)."}

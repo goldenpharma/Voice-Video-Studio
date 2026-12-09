@@ -1,0 +1,36 @@
+{
+ "voices": [
+  {
+   "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+   "name": "George",
+   "category": "premade",
+   "labels": {
+    "accent": "british",
+    "description": "warm",
+    "age": "middle aged",
+    "gender": "male",
+    "use_case": "narration"
+   },
+   "preview_url": "https://example.invalid/p.mp3"
+  },
+  {
+   "voice_id": "EXAVITQu4vr4xnSDxMaL",
+   "name": "Sarah",
+   "category": "premade",
+   "labels": {
+    "accent": "american",
+    "description": "soft",
+    "use_case": "news"
+   }
+  },
+  {
+   "voice_id": "cloned123",
+   "name": "My Clone",
+   "category": "cloned",
+   "labels": {}
+  },
+  {
+   "name": "Broken entry without id"
+  }
+ ]
+}
