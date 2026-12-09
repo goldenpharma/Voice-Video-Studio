@@ -1,0 +1,29 @@
+{
+  "_note": "Test vectors shared by web (Vitest) and worker (pytest). The secret here is a made-up test value, not a real key.",
+  "secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "k_sign_hex": "1876fc621b3aeaf59bc5065870323d42950c2b86a2a88bf4a84963d62517f033",
+  "k_seal_hex": "c5b99edea93cf40c9767edb5a811ec05baf1535337481ee583c15bd83ccea176",
+  "signatures": [
+    {
+      "timestamp": "1765300000",
+      "body": "{\"job_id\":\"11111111-2222-4333-8444-555555555555\",\"seq\":1,\"percent\":50,\"message\":\"Halfway\"}",
+      "signature": "a40f5600e835b8e022efae8f2ac955f5e08636abcd22d50cb2a6cd9eaca38686"
+    },
+    {
+      "timestamp": "1765300123",
+      "body": "",
+      "signature": "589420983d950a41df7b12300241293994083b8473833278dd305cc3660d576b"
+    },
+    {
+      "timestamp": "1765300456",
+      "body": "{\"text\":\"Tamil வணக்கம் and emoji-free unicode ✓\"}",
+      "signature": "7157c65de7ad6dd2a377de371455c5a484b008c0153b19087942adf19fc467b8"
+    }
+  ],
+  "seal": {
+    "job_id": "11111111-2222-4333-8444-555555555555",
+    "iv_hex": "000102030405060708090a0b",
+    "plaintext": "{\"elevenlabs_api_key\":\"test-not-a-real-key-000000\"}",
+    "sealed": "AAECAwQFBgcICQoLyakCSqk4wnedBCK4/w9wr6lRYSrtjpCUXf3ZTy70Hp2tuztq6oGcUPS+ditX42s2jrTdDfcW7OC82sbpENHbQY9wuQ=="
+  }
+}

@@ -1,0 +1,6 @@
+# GPU image adds the voice and transcription models (Phase 4 onwards)
+-r requirements-cpu.txt
+torch>=2.3
+faster-whisper>=1.0
+kokoro>=0.9
+chatterbox-tts>=0.1
