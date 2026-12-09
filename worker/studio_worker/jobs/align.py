@@ -1,0 +1,80 @@
+"""Phase 5 jobs: voice.intake (check a voiceover and hear every word), align.run (time every sentence),
+captions.preview (a 10-second caption sample) and voice.splice (replace one line's audio).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from ..common.errors import JobError
+from ..voice import audio
+from ..align import measure
+from ..align.transcribe import transcribe
+
+
+def _ext_of(url: str, default: str = ".bin") -> str:
+    tail = url.split("?", 1)[0].rsplit("/", 1)[-1]
+    return "." + tail.rsplit(".", 1)[-1].lower() if "." in tail else default
+
+
+def _load_audio(ctx: Any, url: str, name: str) -> tuple[Path, np.ndarray]:
+    path = ctx.download(url, name + _ext_of(url, ".audio"))
+    try:
+        samples = audio.decode_file(path)
+    except JobError as exc:
+        raise JobError("audio_unreadable", "could not read the audio") from exc
+    if len(samples) < audio.RATE // 10:
+        raise JobError("audio_unreadable", "the file holds no audio")
+    return path, samples
+
+
+def voice_intake(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Converts the voiceover, measures it (length, loudness, clipping, pauses) and hears every word with timings."""
+    urls = data.get("file_urls") or {}
+    if not urls.get("audio"):
+        raise JobError("input_missing", "no voiceover file")
+    language = "ta" if data.get("language") == "ta" else "en-US"
+    ctx.progress(5, "Listening to the voiceover — 5%")
+    _src, samples = _load_audio(ctx, urls["audio"], "voiceover")
+
+    ctx.progress(12, "Listening to the voiceover — 12%", force=True)
+    wav = audio.write_wav(ctx.scratch / "voiceover-48k.wav", samples)
+    duration = audio.duration(samples)
+    level = measure.loudness(wav)
+    found, d_used = measure.pauses(wav, duration)
+    longs = measure.long_silences(found, duration)
+    clips = measure.clip_points(samples, audio.RATE)
+    ctx.progress(25, "Listening to the voiceover — 25%", force=True)
+    wav_path = ctx.upload(wav, "voiceover_wav", "audio/wav")
+
+    def heard(frac: float) -> None:
+        pct = 30 + 65 * frac
+        ctx.progress(pct, f"Listening to the voiceover — {int(pct)}%")
+
+    ctx.progress(30, "Listening to the voiceover — 30%", force=True)
+    words, model = transcribe(samples, language, heard)
+    if not words:
+        raise JobError("no_speech", "no words were heard")
+    min_seconds = float(data.get("min_seconds") or 0)
+    ctx.progress(97, "Writing the report", force=True)
+    return {
+        "voiceover_id": data.get("voiceover_id"),
+        "wav_path": wav_path,
+        "duration": duration,
+        "lufs": level.lufs,
+        "true_peak_db": level.true_peak_db,
+        "pauses": [[s, e] for s, e in found],
+        "pause_d": d_used,
+        "long_silences": longs,
+        "clip_points": clips,
+        "peaks": audio.peaks(samples, 400),
+        "words": words,
+        "text": " ".join(w["w"] for w in words),
+        "language": language,
+        "model": model,
+        "too_short": bool(min_seconds and duration <= min_seconds),
+        "summary": f"Voiceover is {int(duration // 60)}:{int(duration % 60):02d}.",
+    }

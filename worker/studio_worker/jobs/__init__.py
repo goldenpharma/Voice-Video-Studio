@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import system, voice
+from . import align, system, voice
 
 Handler = Callable[[Any, dict[str, Any]], dict[str, Any]]
 
@@ -17,6 +17,7 @@ REGISTRY: dict[str, Handler] = {
     "voice.clone_check": voice.clone_check,
     "voice.list_remote": voice.list_remote,
     "voice.key_test": voice.key_test,
+    "voice.intake": align.voice_intake,
 }
 
 # Which pool each job runs on (matches web/src/lib/job-types.ts). Voice jobs for paid providers are sent to
@@ -30,4 +31,5 @@ COMPUTE: dict[str, str] = {
     "voice.clone_check": "gpu",
     "voice.list_remote": "cpu",
     "voice.key_test": "cpu",
+    "voice.intake": "gpu",
 }
