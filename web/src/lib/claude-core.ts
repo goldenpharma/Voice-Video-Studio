@@ -2,8 +2,9 @@
  * Claude money rules without any wiring (pure, safe for the browser). The owner's Claude API credit has its own
  * meter (`claude`), separate from the ₹1,000 cap for other paid services (build decisions).
  *
- * Estimate before a run = (prompt characters ÷ 4 × input price) + (max output tokens × output price)
- * + (web searches × search price), converted at the ₹/$ rate.
+ * Estimate before a run = ((prompt characters ÷ 4 + web searches × 3,000) × input price)
+ * + (max output tokens × output price) + (web searches × search price), converted at the ₹/$ rate.
+ * Each web search feeds its results back in as input (about 3,000 tokens), so a search run is not under-quoted.
  */
 import { computeBudgetStatus, type BudgetLevel } from "@/lib/budget-status";
 import { formatINR, formatUSD } from "@/lib/format";
@@ -18,8 +19,11 @@ export type ClaudePrices = {
 
 export type ClaudeEstimateInput = { promptChars: number; maxTokens: number; searches?: number };
 
+/** Input tokens allowed for the results each web search feeds back into the answer. */
+export const SEARCH_INPUT_TOKENS = 3000;
+
 export function estimateClaudeUsd(e: ClaudeEstimateInput, p: ClaudePrices): number {
-  const inTokens = Math.max(0, e.promptChars) / 4;
+  const inTokens = Math.max(0, e.promptChars) / 4 + Math.max(0, e.searches ?? 0) * SEARCH_INPUT_TOKENS;
   const usd = (inTokens * p.inPerMtok) / 1e6 + (Math.max(0, e.maxTokens) * p.outPerMtok) / 1e6 + (Math.max(0, e.searches ?? 0) * p.searchPer1000) / 1000;
   return Math.round(usd * 1e6) / 1e6;
 }

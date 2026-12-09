@@ -21,10 +21,13 @@ const CAP_USD = 0.1;
 const CAP_INR = CAP_USD * 95;
 
 describe("Claude estimate and lines", () => {
-  it("prompt chars ÷ 4 × input price + max tokens × output price + searches × search price", () => {
-    // 40,000 chars = 10,000 tokens × $3/M = $0.03; 2,000 × $15/M = $0.03; 12 searches × $0.01 = $0.12.
-    expect(estimateClaudeUsd({ promptChars: 40_000, maxTokens: 2_000, searches: 12 }, PRICES)).toBeCloseTo(0.18, 6);
-    expect(estimateClaudeInr({ promptChars: 40_000, maxTokens: 2_000, searches: 12 }, PRICES)).toBe(17.1);
+  it("(prompt chars ÷ 4 + 3,000 per search) × input price + max tokens × output price + searches × search price", () => {
+    // 40,000 chars = 10,000 tokens + 12 searches × 3,000 = 46,000 tokens × $3/M = $0.138; 2,000 × $15/M = $0.03;
+    // 12 searches × $0.01 = $0.12. Total $0.288 = ₹27.36.
+    expect(estimateClaudeUsd({ promptChars: 40_000, maxTokens: 2_000, searches: 12 }, PRICES)).toBeCloseTo(0.288, 6);
+    expect(estimateClaudeInr({ promptChars: 40_000, maxTokens: 2_000, searches: 12 }, PRICES)).toBe(27.36);
+    // Without searches the formula is unchanged.
+    expect(estimateClaudeUsd({ promptChars: 40_000, maxTokens: 2_000 }, PRICES)).toBeCloseTo(0.06, 6);
     expect(claudeCostLine(17.1)).toBe("About ₹17.10 from your Claude credit");
     expect(claudeCostLine(45, 12)).toBe("About ₹45 from your Claude credit — 12 web searches");
     expect(creditPill(304, 9500, 95)).toBe("$3.20 of $100 used");

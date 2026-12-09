@@ -303,3 +303,16 @@ def test_job_runs_end_to_end_and_reports_claude_cost(monkeypatch):
     assert body["result"]["line"].startswith("Put simply")
     assert body["usage"]["cost_inr"] > 0 and body["usage"]["unit_label"] == "tokens"
     assert FAKE_KEY not in json.dumps(app.calls)
+
+
+def test_each_fact_check_batch_is_capped_even_when_the_app_sends_the_whole_runs_room(monkeypatch):
+    # The app sends batches × 3,000 as max_tokens for the whole run; one batch must never use more than 3,000.
+    monkeypatch.setenv("LLM_MOCK", "1")
+    calls: list[dict[str, Any]] = []
+    base = mock_sender()
+    llm_jobs.SENDER = lambda req: (calls.append(req), base(req))[1]
+    facts = [{"id": f"f{i}", "claim": f"Claim {i}", "line": f"Line {i}"} for i in range(1, 10)]
+    llm_jobs.fact_check(Ctx(), {**BASE, "facts": facts, "max_tokens": 9000})
+    assert len(calls) == 3
+    assert all(c["max_tokens"] == llm_jobs.FACT_BATCH_MAX_TOKENS == 3000 for c in calls)
+

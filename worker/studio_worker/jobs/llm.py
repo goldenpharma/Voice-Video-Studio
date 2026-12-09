@@ -16,9 +16,11 @@ from ..llm.client import ClaudeClient, Sender
 from ..llm.content_rules import find_hits, hits_by_line
 from ..llm.prompts import clip, fill, results_block, system_prompt, transcripts_block
 
-# Facts are checked in batches of 4, up to 3 web searches each (plan).
+# Facts are checked in batches of 4, up to 3 web searches each (plan). Each batch's answer is capped at
+# FACT_BATCH_MAX_TOKENS: the app's estimate is batches × this, so one batch can never use the whole run's room.
 FACT_BATCH = 4
 SEARCHES_PER_FACT = 3
+FACT_BATCH_MAX_TOKENS = 3000
 
 # Tests may set this to a recorded-answer sender.
 SENDER: Sender | None = None
@@ -225,7 +227,7 @@ def fact_check(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
                 system,
                 fill("fact_check", {"facts": listing}),
                 schemas.FACT_CHECK,
-                max_tokens=_max_tokens(data, 3000),
+                max_tokens=min(_max_tokens(data, FACT_BATCH_MAX_TOKENS), FACT_BATCH_MAX_TOKENS),
                 searches=SEARCHES_PER_FACT * len(batch),
                 check=check,
             )
