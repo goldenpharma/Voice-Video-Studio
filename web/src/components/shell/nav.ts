@@ -17,7 +17,7 @@ import {
 export type NavItem = { href: string; label: string; icon: LucideIcon; ownerOnly?: boolean };
 
 export const HOME: NavItem = { href: "/", label: "Home", icon: Home };
-export const NEW_VIDEO: NavItem = { href: "/new", label: "New video", icon: Plus };
+export const NEW_VIDEO: NavItem = { href: "/projects/new", label: "New video", icon: Plus };
 export const SEARCH_ICON = Search;
 
 export const CREATE_ITEMS: NavItem[] = [
@@ -37,7 +37,6 @@ export const MANAGE_ITEMS: NavItem[] = [
 
 /** Tools not built yet, with the phase that brings them. Remove entries as phases land. */
 export const COMING_LATER: Record<string, { title: string; phase: number; line: string }> = {
-  new: { title: "New video", phase: 2, line: "Start a video from a script, a voiceover or a topic." },
   voice: { title: "Voice Studio", phase: 4, line: "Paste a script, pick a voice and get a checked voiceover." },
   voices: { title: "Voices", phase: 4, line: "Stock voices, paid voices and your own cloned voice." },
   research: { title: "Research", phase: 6, line: "Find competitor videos, titles and a script, with every fact checked." },
@@ -51,6 +50,8 @@ const ALL: NavItem[] = [HOME, NEW_VIDEO, ...CREATE_ITEMS, ...MANAGE_ITEMS];
 
 export function titleForPath(pathname: string): string {
   if (pathname === "/") return "Home";
+  if (pathname === "/projects/new") return "New video";
+  if (pathname.startsWith("/projects/")) return "Video";
   const first = pathname.split("/")[1] ?? "";
   return ALL.find((i) => i.href === `/${first}`)?.label ?? "Studio";
 }

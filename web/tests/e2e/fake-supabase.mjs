@@ -44,8 +44,8 @@ function channel(slug, name, extra) {
     updated_by: null,
     ...extra,
   };
-  const { id, slug: _s, sort: _o, created_at: _c, updated_at: _u, updated_by: _b, ...seed } = row;
-  void id;
+  const seed = { ...row };
+  for (const k of ["id", "slug", "sort", "created_at", "updated_at", "updated_by"]) delete seed[k];
   return { ...row, seed };
 }
 
