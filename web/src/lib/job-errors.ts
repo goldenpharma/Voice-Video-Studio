@@ -132,3 +132,25 @@ const ASSET_TEXT: Record<string, FailureText> = {
   bad_input: { what: "The photo details were not complete.", try: "Pick the photo again." },
 };
 for (const t of ["asset.ingest", "asset.treat", "asset.auto_pick"]) FAILURE_TEXT_BY_TYPE[t] = ASSET_TEXT;
+
+// Phase 9 — the video builder and background music.
+const RENDER_TEXT: Record<string, FailureText> = {
+  asset_missing: { what: "A photo or file this video needs is missing or was deleted after 24 hours.", try: "Open the Photos tab, fetch or upload the missing photos, then build again." },
+  render_scene_failed: { what: "One scene could not be drawn.", try: "Open that scene and change its photo, or switch it to a text card, then build again." },
+  render_failed: { what: "The video could not be drawn.", try: "Try again. If it fails again, change the scene named in the message." },
+  duration_mismatch: { what: "Picture and sound lengths differ by more than 0.05 s.", try: "Try this instead: open the Timings panel and check the last chapter, then build again." },
+  music_unreadable: { what: "The music track could not be read.", try: "Upload the track again as MP3 or WAV, or switch music off." },
+  input_missing: { what: "A file this build needs was deleted after 24 hours.", try: "Upload the voiceover or photos again, then build again." },
+  bad_input: { what: "The scene list could not be built.", try: "Open the Scenes tab, check the plan, then build again." },
+};
+for (const t of ["render.sample", "render.full", "render.join", "render.contact_sheet"]) FAILURE_TEXT_BY_TYPE[t] = RENDER_TEXT;
+const MUSIC_TEXT: Record<string, FailureText> = {
+  music_unreadable: { what: "The music track could not be read.", try: "Export it again as MP3 or WAV and upload." },
+  content_blocked: { what: "The music description hit a content rule.", try: "Describe the music differently (instruments, mood, speed)." },
+  bad_key: { what: "ElevenLabs refused the key.", try: "Ask the owner to check the ElevenLabs key in Settings and press Test." },
+  provider_quota: { what: "The ElevenLabs account has run out of credit.", try: "Upload a track you have the rights to, or top up the account and try again." },
+  provider_5xx: { what: "ElevenLabs Music did not answer.", try: "Try again in a few minutes, or upload a track instead." },
+  missing_key: { what: "The ElevenLabs key is not saved.", try: "Ask the owner to add the ElevenLabs key in Settings." },
+  input_missing: { what: "The uploaded track was deleted after 24 hours.", try: "Upload it again." },
+};
+for (const t of ["music.generate", "music.ingest"]) FAILURE_TEXT_BY_TYPE[t] = MUSIC_TEXT;

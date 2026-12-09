@@ -345,12 +345,25 @@ export async function projectCredits(projectId: string, scenesIn?: SceneRow[], s
     if (!r.asset_id || idx === undefined) continue;
     first.set(r.asset_id, Math.min(first.get(r.asset_id) ?? Infinity, idx));
   }
-  if (!first.size) return [];
+  const music = await musicCreditRow(projectId);
+  if (!first.size) return music ? [music] : [];
   const { data, error } = await studioDb().from("assets").select("id, title, credit_line, licence, page_url").in("id", [...first.keys()]);
   if (error) throw new Error("Could not read the credits");
-  return ((data ?? []) as { id: string; title: string; credit_line: string; licence: string; page_url: string | null }[])
+  const rows = ((data ?? []) as { id: string; title: string; credit_line: string; licence: string; page_url: string | null }[])
     .map((a) => ({ assetId: a.id, firstScene: first.get(a.id)!, title: a.title, creditLine: a.credit_line ?? "", licence: a.licence ?? "", pageUrl: a.page_url }))
     .sort((x, y) => x.firstScene - y.firstScene || x.title.localeCompare(y.title));
+  return music ? [...rows, music] : rows;
+}
+
+/** Phase 9: the background music track's credit joins the project credits (only while music is on). */
+async function musicCreditRow(projectId: string): Promise<CreditRow | null> {
+  const { data: p } = await studioDb().from("projects").select("music_enabled, music_track_id").eq("id", projectId).maybeSingle();
+  const proj = p as { music_enabled?: boolean; music_track_id?: string | null } | null;
+  if (!proj?.music_enabled || !proj.music_track_id) return null;
+  const { data: t } = await studioDb().from("music_tracks").select("id, asset_id, title, credit_line, licence_note, state").eq("id", proj.music_track_id).maybeSingle();
+  const track = t as { id: string; asset_id: string | null; title: string; credit_line: string; licence_note: string; state: string } | null;
+  if (!track || track.state === "failed") return null;
+  return { assetId: track.asset_id ?? track.id, firstScene: 0, title: `Music: ${track.title || "Background music"}`, creditLine: track.credit_line ?? "", licence: track.licence_note ?? "", pageUrl: null };
 }
 
 // ---------------------------------------------------------------- starting a fetch

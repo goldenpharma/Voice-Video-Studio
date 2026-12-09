@@ -9,6 +9,7 @@ import { onResearchJobComplete } from "@/lib/research";
 import { onFactJobComplete } from "@/lib/facts";
 import { onScenePlanComplete, onSceneRedoComplete } from "@/lib/scenes";
 import { onAssetJobComplete } from "@/lib/assets";
+import { onMusicComplete, onRenderComplete, onRenderProgress } from "@/lib/render";
 
 /**
  * "On complete" handlers, one per job type that needs extra work when it finishes well
@@ -38,10 +39,18 @@ export const JOB_COMPLETE_HANDLERS: Record<string, (job: JobRow, result: Record<
   "asset.ingest": onAssetJobComplete,
   "asset.treat": onAssetJobComplete,
   "asset.auto_pick": onAssetJobComplete,
+  "render.sample": onRenderComplete,
+  "render.full": onRenderComplete,
+  "render.join": onRenderComplete,
+  "render.contact_sheet": onRenderComplete,
+  "music.generate": onMusicComplete,
+  "music.ingest": onMusicComplete,
 };
 
 /** "On progress" handlers for progress that carries `detail` (Phase 4: one paragraph's state while a voice is made). */
 export const JOB_PROGRESS_HANDLERS: Record<string, (job: JobRow, detail: Record<string, unknown>) => Promise<void>> = {
   "voice.generate": onVoiceProgress,
   "voice.redo_chunk": onVoiceProgress,
+  "render.sample": onRenderProgress,
+  "render.full": onRenderProgress,
 };

@@ -10,7 +10,7 @@
 -- status: building | ready | failed | approved (sample, by the owner — STOP 2) | changes_asked | superseded.
 -- auto_checks: [{key, ok, line, numbers...}] from the worker and the app.
 -- Extra (decided during build): parts (films over 20 minutes are built in two halves, then joined),
--- frames (the contact-sheet frames: time, scene, chapter label, file path), sound (the sound settings used),
+-- frames (the contact-sheet frames: time, scene, chapter label, file path), more_frames ("More frames": one late frame per scene), sound (the sound settings used),
 -- scenes_drawn / scenes_reused ("Build again" redraws only changed scenes), failed_scene (the scene a failed build stopped at).
 -- ---------------------------------------------------------------------------
 create table if not exists studio.renders (
@@ -30,6 +30,7 @@ create table if not exists studio.renders (
   bytes bigint null,
   auto_checks jsonb not null default '[]'::jsonb,
   frames jsonb not null default '[]'::jsonb,
+  more_frames jsonb not null default '[]'::jsonb,
   parts jsonb not null default '[]'::jsonb,
   sound jsonb not null default '{}'::jsonb,
   scenes_drawn int null,

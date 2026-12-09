@@ -1,0 +1,275 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeDb } from "./helpers/fake-db";
+import { freshSteps, type StepState } from "@/lib/steps-core";
+import { DEFAULT_SETTINGS } from "@/lib/settings-schema";
+import { MANUAL_TICKS } from "@/lib/render-core";
+
+// Phase 9 — the video builder on the app side: STOP 2 (owner-only, enforced on the server), the full video locked until
+// the sample is approved, what the worker is sent, what is stored when it answers, the quality check and music money.
+
+let db: FakeDb;
+let role: "owner" | "editor" = "owner";
+let jobSeq = 0;
+let elevenSaved = true;
+const started: { type: string; input: Record<string, unknown>; files?: Record<string, string>; spend: unknown; stepNo?: number | null; keys?: string[] }[] = [];
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/supabase/service", () => ({ studioDb: () => db }));
+vi.mock("@/lib/settings", () => ({ getSettings: vi.fn(async () => ({ ...DEFAULT_SETTINGS })) }));
+vi.mock("@/lib/secrets", () => ({ secretStatus: async () => [{ name: "elevenlabs_api_key", connected: elevenSaved }] }));
+vi.mock("@/lib/channels", () => ({
+  getChannelById: async () => ({ id: "c1", name: "Handset Graveyard", min_length_seconds: 10, brand_terms: ["iDEN"] }),
+  listChannels: async () => [],
+}));
+vi.mock("@/lib/jobs", () => ({
+  NOT_CONNECTED_MESSAGE: "Not connected yet — add your key in Settings",
+  startJob: vi.fn(async (req: { type: string; input: Record<string, unknown>; files?: Record<string, string>; spend: unknown; projectId: string; stepNo?: number | null; keys?: string[] }) => {
+    const id = `00000000-0000-4000-8000-${String(++jobSeq).padStart(12, "0")}`;
+    started.push({ type: req.type, input: req.input, files: req.files, spend: req.spend, stepNo: req.stepNo, keys: req.keys });
+    db.rows("jobs").push({ id, type: req.type, project_id: req.projectId, status: "running", input: { ...req.input, _files: req.files }, result: null, percent: 10, title: "t", created_at: "", attempt: 1 });
+    return { ok: true, jobId: id, sent: true };
+  }),
+  loadJob: vi.fn(async (id: string) => db.rows("jobs").find((j) => j.id === id) ?? null),
+}));
+vi.mock("@/lib/auth", () => ({ requireMember: vi.fn(async () => (role === "owner" ? OWNER : EDITOR)) }));
+
+const OWNER = { id: "m1", user_id: "u1", role: "owner", active: true, email: "o@x.com", display_name: "Sidfiy" } as const;
+const EDITOR = { id: "m2", user_id: "u2", role: "editor", active: true, email: "e@x.com", display_name: "Faizan" } as const;
+
+const render = await import("@/lib/render");
+const actions = await import("@/app/(app)/projects/[id]/build-actions");
+
+const P = "11111111-1111-4111-8111-111111111111";
+const VO = "22222222-2222-4222-8222-222222222222";
+const PLAN = "33333333-3333-4333-8333-333333333333";
+const PHOTO = "44444444-4444-4444-8444-444444444444";
+const VOICE_PATH = `projects/${P}/voiceover/${VO}.wav`;
+const later = () => new Date(Date.now() + 20 * 3600_000).toISOString();
+
+function seed(states: Partial<Record<number, StepState>> = { 1: "done", 2: "done", 3: "done", 4: "done", 5: "needs_owner" }, withPhoto = true) {
+  db.rows("projects").push({ id: P, channel_id: "c1", title: "Dead phones", script_text: "The Nextel phone used iDEN. It sold badly. The end came fast.", archived_at: null, status: "working", current_step: 5, planned_publish_at: null, music_enabled: false });
+  for (const s of freshSteps()) db.rows("project_steps").push({ project_id: P, ...s, state: states[s.step_no] ?? "todo" });
+  db.rows("voiceovers").push({ id: VO, project_id: P, is_current: true, accepted_at: "2026-12-09T00:00:00Z", wav_path: VOICE_PATH, original_path: VOICE_PATH, created_at: "2026-12-09T00:00:00Z" });
+  db.rows("media_files").push({ id: "f1", path: VOICE_PATH, expires_at: later(), deleted_at: null });
+  db.rows("alignments").push({
+    id: "a1",
+    project_id: P,
+    voiceover_id: VO,
+    script_version: 1,
+    sentences: [
+      { i: 0, para: 0, chapter_no: null, text: "The Nextel phone used iDEN.", t0: 0, t1: 3.8, matched: true, words: [["The", 0, 0.3], ["Nextel", 0.3, 0.9]] },
+      { i: 1, para: 0, chapter_no: null, text: "It sold badly.", t0: 4, t1: 8.7, matched: true },
+      { i: 2, para: 0, chapter_no: null, text: "The end came fast.", t0: 9, t1: 12, matched: true },
+    ],
+    overrides: {},
+    pauses: [
+      [3.8, 4.1],
+      [8.7, 9.1],
+    ],
+    duration_seconds: 12,
+    created_at: "2026-12-09T00:00:00Z",
+  });
+  db.rows("chapters").push({ id: "c-1", project_id: P, no: 1, title: "The launch", sentence_index: 0, t0: 0, source: "heading" });
+  db.rows("scene_plans").push({ id: PLAN, project_id: P, version: 1, look: "doodle", character_style: "stick", status: "approved", summary_lines: [], counts: {}, notes: "", music_on: false, created_at: "2026-12-09T00:00:00Z", updated_at: "2026-12-09T00:00:00Z" });
+  const sc = [
+    { kind: "doodle", spec: { layout: "single", items: [{ type: "text", text: "iDEN Nextle" }] }, description: "Phone" },
+    { kind: "photo_full", spec: { photo_query: "Nextel" }, description: "Nextel store photo" },
+    { kind: "text_card", spec: { text: [{ text: "The end", role: "big" }] }, description: "End" },
+  ];
+  sc.forEach((s, k) => db.rows("scenes").push({ id: `5555555${k}-0000-4000-8000-000000000000`, project_id: P, plan_id: PLAN, idx: k + 1, chapter_no: 1, t0: [0, 4, 9][k], t1: [4, 9, 12][k], sentence_from: k, sentence_to: k, needs: [], asset_ids: [], prompt: null, style_slug: null, spec_hash: `h${k}`, thumb_path: null, updated_at: "", ...s }));
+  if (withPhoto) {
+    db.rows("assets").push({ id: PHOTO, project_id: P, kind: "photo", path: `projects/${P}/asset_original/${PHOTO}.jpg`, card_path: null, cutout_path: null, treatment: "full", crop: null, gate: "pass", width: 2600, fetch_state: "ready" });
+    db.rows("media_files").push({ id: "f2", path: `projects/${P}/asset_original/${PHOTO}.jpg`, expires_at: later(), deleted_at: null });
+    db.rows("scene_assets").push({ scene_id: "55555551-0000-4000-8000-000000000000", slot: "main", project_id: P, asset_id: PHOTO, state: "attached" });
+  }
+}
+
+function jobOf(r: { ok: boolean; data?: { jobId: string } }): string {
+  if (!r.ok || !r.data) throw new Error("build did not start");
+  return r.data.jobId;
+}
+
+const step = (n: number) => db.rows("project_steps").find((s) => s.step_no === n)!;
+const renders = () => db.rows("renders");
+
+/** The worker finished a job: run the app's on-complete handler as the callback would. */
+async function finish(jobId: string, result: Record<string, unknown>) {
+  const job = db.rows("jobs").find((j) => j.id === jobId)!;
+  Object.assign(job, { status: "done", result });
+  await render.onRenderComplete(job as never, result);
+}
+
+const RESULT = {
+  t_end: 9.0,
+  video_path: `projects/${P}/render_sample/66666666-6666-4666-8666-666666666666.mp4`,
+  sheet_path: `projects/${P}/render_sheet/77777777-7777-4777-8777-777777777777.jpg`,
+  duration_video: 9.0,
+  duration_audio: 9.02,
+  lufs: -14.1,
+  true_peak_db: -1.7,
+  bytes: 3_000_000,
+  scenes_drawn: 2,
+  scenes_reused: 0,
+  auto_checks: [
+    { key: "av_sync", ok: true, line: "0:09.00 vs 0:09.02 — OK, within 0.05 s" },
+    { key: "loudness", ok: true, line: "−14.1 LUFS, peak −1.7 dB — OK" },
+  ],
+  frames: [{ t: 1.2, scene_idx: 1, chapter_label: "01 THE LAUNCH", path: `projects/${P}/render_frame/88888888-8888-4888-8888-888888888888.jpg` }],
+};
+
+beforeEach(() => {
+  db = new FakeDb();
+  role = "owner";
+  jobSeq = 0;
+  elevenSaved = true;
+  started.length = 0;
+});
+
+describe("STOP 2 — the 2-minute sample", () => {
+  it("sends the worker the scenes, the photo files and the voice; step 5", async () => {
+    seed();
+    role = "editor";
+    const r = await actions.buildSampleAction(P);
+    expect(r.ok).toBe(true);
+    const job = started[0]!;
+    expect(job.type).toBe("render.sample");
+    expect(job.stepNo).toBe(5);
+    expect(job.files!.voice).toBe(VOICE_PATH);
+    const scenes = job.input.scenes as { idx: number; slots?: Record<string, { file: string }> }[];
+    const file = scenes[1]!.slots!.main!.file;
+    expect(job.files![file]).toBe(`projects/${P}/asset_original/${PHOTO}.jpg`);
+    expect(job.input.sound).toEqual({ sfx_enabled: true, sfx_level_db: -20 });
+    expect(renders()[0]!.status).toBe("building");
+  });
+
+  it("a sample may build with a photo missing; the full video may not", async () => {
+    seed(undefined, false);
+    const s = await actions.buildSampleAction(P);
+    expect(s.ok).toBe(true);
+    await finish(jobOf(s), RESULT);
+    await actions.approveSampleAction(P);
+    const full = await actions.buildFullAction(P);
+    expect(full).toEqual({ ok: false, error: expect.stringContaining("Scene 2 still needs a photo") });
+  });
+
+  it("only the owner approves — an editor's approval is refused on the server — and the full video stays locked until then", async () => {
+    seed();
+    const s = await actions.buildSampleAction(P);
+    await finish(jobOf(s), RESULT);
+    const row = renders()[0]!;
+    expect(row.status).toBe("ready");
+    expect(row.lufs).toBe(-14.1);
+    // The app adds the on-screen spelling check: "Nextle" is not in the script.
+    expect((row.auto_checks as { key: string; ok: boolean }[]).find((c) => c.key === "spelling")!.ok).toBe(false);
+
+    role = "editor";
+    expect(await actions.approveSampleAction(P)).toEqual({ ok: false, error: "Only the owner can approve this. Waiting for the owner." });
+    expect(await actions.buildFullAction(P)).toEqual({ ok: false, error: "Approve the 2-minute sample first." });
+    expect((await actions.sendSampleAction(P)).ok).toBe(true);
+
+    role = "owner";
+    expect((await actions.approveSampleAction(P)).ok).toBe(true);
+    expect(step(5).state).toBe("done");
+    expect(renders()[0]!.status).toBe("approved");
+    expect(db.rows("approvals")[0]).toMatchObject({ stop_no: 2, decision: "approved", decided_by: "m1" });
+
+    role = "editor";
+    const full = await actions.buildFullAction(P);
+    expect(full.ok).toBe(true);
+    expect(started[1]).toMatchObject({ type: "render.full", stepNo: 6 });
+  });
+
+  it("the owner can ask for changes with a comment; editors see it and build again", async () => {
+    seed();
+    const s = await actions.buildSampleAction(P);
+    await finish(jobOf(s), RESULT);
+    role = "editor";
+    expect((await actions.askSampleChangesAction(P, "Slower push-in")).ok).toBe(false);
+    role = "owner";
+    expect((await actions.askSampleChangesAction(P, "Slower push-in")).ok).toBe(true);
+    expect(renders()[0]).toMatchObject({ status: "changes_asked", change_comment: "Slower push-in" });
+    expect(step(5).state).toBe("todo");
+    role = "editor";
+    expect((await actions.buildSampleAction(P)).ok).toBe(true);
+    expect(renders().map((r) => r.status).sort()).toEqual(["building", "superseded"]);
+  });
+
+  it("a build that stopped at a scene names that scene", async () => {
+    seed();
+    const s = await actions.buildSampleAction(P);
+    const job = db.rows("jobs").find((j) => j.id === jobOf(s))!;
+    await render.onRenderProgress(job as never, { failed_scene: 2, code: "asset_missing" });
+    Object.assign(job, { status: "failed", error_what: "x", error_try: "y" });
+    const view = await render.buildView(P);
+    expect(view!.sample!.render.status).toBe("failed");
+    expect(view!.sample!.failure!.what).toBe("The video could not be built at scene 2 ('Nextel store photo').");
+  });
+});
+
+describe("step 7 — quality check", () => {
+  async function fullBuilt() {
+    seed({ 1: "done", 2: "done", 3: "done", 4: "done", 5: "done" });
+    db.rows("renders").push({ id: "99999999-0000-4000-8000-000000000001", project_id: P, kind: "sample", status: "approved", plan_id: PLAN, auto_checks: [], frames: [], more_frames: [], parts: [], sound: {}, created_at: "2026-12-09T00:00:00Z" });
+    const f = await actions.buildFullAction(P);
+    expect(f.ok).toBe(true);
+    await finish(jobOf(f), { ...RESULT, video_path: `projects/${P}/render_full/66666666-6666-4666-8666-666666666667.mp4`, auto_checks: [...RESULT.auto_checks, { key: "stills", ok: false, line: "Longer than 12 s: scene 3 (13.0 s)" }] });
+    return renders().find((r) => r.kind === "full")!.id as string;
+  }
+
+  it("needs every manual tick and a reason from the owner for each red check, then ticks step 7", async () => {
+    const id = await fullBuilt();
+    role = "editor";
+    expect((await actions.markQcDoneAction(P)).ok).toBe(false);
+    for (const m of MANUAL_TICKS) expect((await actions.setTickAction(P, id, m.key, true)).ok).toBe(true);
+    expect((await actions.overrideCheckAction(P, id, "stills", "Map scene is slow on purpose")).ok).toBe(false);
+    const still = await actions.markQcDoneAction(P);
+    expect(still.ok).toBe(false);
+    role = "owner";
+    expect((await actions.overrideCheckAction(P, id, "stills", "no")).ok).toBe(false);
+    expect((await actions.overrideCheckAction(P, id, "spelling", "Nextle is a joke on screen")).ok).toBe(true);
+    expect((await actions.overrideCheckAction(P, id, "stills", "Map scene is slow on purpose")).ok).toBe(true);
+    expect((await actions.markQcDoneAction(P)).ok).toBe(true);
+    expect(step(7).state).toBe("done");
+    const view = await render.checkView(P);
+    expect(view!.frames[0]!.words).toContain("Nextel");
+    expect(view!.problems).toEqual([]);
+  });
+});
+
+describe("background music", () => {
+  it("an upload needs the rights tick and a credit; then the worker reads it", async () => {
+    seed();
+    const path = `projects/${P}/music_upload/12345678-1234-4123-8123-123456789012.mp3`;
+    const meta = { title: "Calm", artist: "Me", licence: "CC BY 4.0", credit: "Calm by Me (CC BY 4.0)" };
+    expect((await actions.addMusicUploadAction(P, { path, bytes: 1000, fileName: "calm.mp3", rights: false, meta })).ok).toBe(false);
+    const r = await actions.addMusicUploadAction(P, { path, bytes: 1000, fileName: "calm.mp3", rights: true, meta });
+    expect(r.ok).toBe(true);
+    expect(started[0]).toMatchObject({ type: "music.ingest", files: { track: path } });
+    expect(db.rows("music_tracks")[0]).toMatchObject({ rights_confirmed_by: "m1", credit_line: "Calm by Me (CC BY 4.0)" });
+    expect(db.rows("projects")[0]!.music_enabled).toBe(true);
+    const job = db.rows("jobs")[0]!;
+    await render.onMusicComplete(job as never, { duration_seconds: 42, lufs: -16 });
+    expect(db.rows("music_tracks")[0]!.state).toBe("ready");
+    // The credit joins the project credits.
+    const { projectCredits } = await import("@/lib/assets");
+    const credits = await projectCredits(P);
+    expect(credits.some((c) => c.creditLine === "Calm by Me (CC BY 4.0)")).toBe(true);
+  });
+
+  it("making a track reserves its ₹ cost on the paid meter first, and needs the ElevenLabs key", async () => {
+    seed();
+    const r = await actions.makeMusicAction(P, "Calm lo-fi piano", 60);
+    expect(r.ok).toBe(true);
+    expect(started[0]).toMatchObject({ type: "music.generate", keys: ["elevenlabs_api_key"], spend: { meter: "paid", provider: "elevenlabs", amountUsd: 0.5 } });
+    expect((started[0]!.spend as { amountInr: number }).amountInr).toBeCloseTo(0.5 * DEFAULT_SETTINGS.usd_inr_rate, 2);
+    elevenSaved = false;
+    expect(await actions.makeMusicAction(P, "Calm lo-fi piano", 60)).toEqual({ ok: false, error: "Not connected yet — add your key in Settings" });
+  });
+
+  it("the music prompt goes through the content check", async () => {
+    seed();
+    const r = await actions.makeMusicAction(P, "casino gambling night", 60);
+    expect(r.ok).toBe(false);
+    expect(started).toHaveLength(0);
+  });
+});

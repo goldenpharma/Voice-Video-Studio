@@ -1,0 +1,976 @@
+import "server-only";
+import { studioDb } from "@/lib/supabase/service";
+import { startJob, loadJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
+import { isActive, toView, type JobRow, type JobView } from "@/lib/jobs-core";
+import { getProject } from "@/lib/projects";
+import { getChannelById } from "@/lib/channels";
+import { getSettings } from "@/lib/settings";
+import { addActivity, getSteps, setStep, type Actor } from "@/lib/steps";
+import { activityText, checkAction, type Step } from "@/lib/steps-core";
+import { getAlignment, getChapters, getCurrentVoiceover, signedUrlFor } from "@/lib/voiceovers";
+import { effectiveSentences } from "@/lib/timings-core";
+import { getPlan, listScenes, type PlanRow, type SceneRow } from "@/lib/scenes";
+import { planChapters, type TimedSentence } from "@/lib/scenes/edit";
+import { onScreenTexts, spellingProblems } from "@/lib/scenes/validate";
+import { secretStatus } from "@/lib/secrets";
+import { guardContent } from "@/lib/content-check-server";
+import { registerFile } from "@/lib/storage";
+import { isStudioPath } from "@/lib/media-paths";
+import type { Member } from "@/lib/members";
+import {
+  DEFAULT_SOUND,
+  MUSIC_SECONDS,
+  MUSIC_USD_PER_MINUTE,
+  RENDER_COLUMNS,
+  blocksFull,
+  failedSceneText,
+  musicCostInr,
+  musicUploadProblem,
+  qcProblems,
+  spellingCheck,
+  splitParts,
+  workerScenes,
+  isManualKey,
+  wordsAt,
+  type AssetIn,
+  type AutoCheck,
+  type FrameMeta,
+  type MediaReadiness,
+  type MusicMeta,
+  type RenderKind,
+  type RenderPart,
+  type RenderRow,
+  type SlotIn,
+  type SoundSettings,
+  type TickRow,
+} from "@/lib/render-core";
+
+/**
+ * Phase 9 — the video builder on the app side. All drawing and sound work runs on the worker (never on Vercel):
+ * this file prepares the worker's input, stores what comes back and enforces STOP 2 (only the owner approves the
+ * 2-minute sample — checked here, whatever the screen shows). Renders are deleted after 24 hours (rule 6):
+ * the full video is registered as `final`, the sample as `working`.
+ */
+
+type Fail = { ok: false; error: string };
+type Ok<T = undefined> = { ok: true; data: T; message?: string };
+const no = (error: string): Fail => ({ ok: false, error });
+
+function actorOf(m: Pick<Member, "id" | "display_name" | "email">): NonNullable<Actor> {
+  return { id: m.id, name: m.display_name || m.email };
+}
+
+function num(v: unknown): number | null {
+  const x = Number(v);
+  return v === null || v === undefined || !Number.isFinite(x) ? null : x;
+}
+
+function normalise(r: RenderRow): RenderRow {
+  return {
+    ...r,
+    t_end: num(r.t_end),
+    duration_video: num(r.duration_video),
+    duration_audio: num(r.duration_audio),
+    lufs: num(r.lufs),
+    true_peak_db: num(r.true_peak_db),
+    bytes: num(r.bytes),
+    auto_checks: Array.isArray(r.auto_checks) ? r.auto_checks : [],
+    frames: Array.isArray(r.frames) ? r.frames : [],
+    more_frames: Array.isArray(r.more_frames) ? r.more_frames : [],
+    parts: Array.isArray(r.parts) ? r.parts : [],
+    sound: r.sound && typeof r.sound === "object" ? r.sound : {},
+  };
+}
+
+export async function getRender(id: string): Promise<RenderRow | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await studioDb().from("renders").select(RENDER_COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw new Error("Could not read the render");
+  return data ? normalise(data as RenderRow) : null;
+}
+
+async function latestRender(projectId: string, kind: RenderKind): Promise<RenderRow | null> {
+  const { data, error } = await studioDb().from("renders").select(RENDER_COLUMNS).eq("project_id", projectId).eq("kind", kind).order("created_at", { ascending: false }).limit(1);
+  if (error) throw new Error("Could not read the renders");
+  const row = ((data ?? []) as RenderRow[])[0];
+  return row ? normalise(row) : null;
+}
+
+async function patchRender(id: string, patch: Partial<RenderRow>): Promise<void> {
+  await studioDb()
+    .from("renders")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", id);
+}
+
+/** A render still marked "building" whose job has ended badly is failed (the worker callback only reports good ends). */
+async function synced(r: RenderRow | null): Promise<{ render: RenderRow | null; job: JobRow | null }> {
+  if (!r) return { render: null, job: null };
+  const job = r.job_id ? await loadJob(r.job_id).catch(() => null) : null;
+  if (r.status !== "building") return { render: r, job };
+  // A film in two halves: any half that ended badly fails the build.
+  const joined = r.parts.length > 0 && r.parts.every((p) => p.done);
+  const watch: JobRow[] = job ? [job] : [];
+  if (r.parts.length && !joined) {
+    for (const p of r.parts) {
+      if (p.job_id && p.job_id !== r.job_id) {
+        const pj = await loadJob(p.job_id).catch(() => null);
+        if (pj) watch.push(pj);
+      }
+    }
+  }
+  const bad = watch.find((j) => !isActive(j.status) && j.status !== "done");
+  if (bad) {
+    await patchRender(r.id, { status: "failed" });
+    return { render: { ...r, status: "failed" }, job: bad };
+  }
+  if (job && job.status === "done" && !r.video_path && (!r.parts.length || joined)) {
+    // The callback normally stores the result; do it here if it was missed.
+    await onRenderComplete(job, (job.result ?? {}) as Record<string, unknown>).catch(() => null);
+    return { render: await getRender(r.id), job };
+  }
+  return { render: r, job };
+}
+
+// ---------------------------------------------------------------- inputs
+
+type ProjectSound = SoundSettings & { musicTrackId: string | null };
+
+async function soundOf(projectId: string): Promise<ProjectSound> {
+  const { data } = await studioDb()
+    .from("projects")
+    .select("sfx_enabled, sfx_level_db, music_enabled, music_track_id, music_under_voice_db, music_fade_in, music_fade_out, music_loop")
+    .eq("id", projectId)
+    .maybeSingle();
+  const p = (data ?? {}) as Record<string, unknown>;
+  return {
+    sfxEnabled: typeof p.sfx_enabled === "boolean" ? p.sfx_enabled : DEFAULT_SOUND.sfxEnabled,
+    sfxLevelDb: num(p.sfx_level_db) ?? DEFAULT_SOUND.sfxLevelDb,
+    musicEnabled: p.music_enabled === true,
+    musicUnderDb: num(p.music_under_voice_db) ?? DEFAULT_SOUND.musicUnderDb,
+    fadeIn: num(p.music_fade_in) ?? DEFAULT_SOUND.fadeIn,
+    fadeOut: num(p.music_fade_out) ?? DEFAULT_SOUND.fadeOut,
+    loop: typeof p.music_loop === "boolean" ? p.music_loop : DEFAULT_SOUND.loop,
+    musicTrackId: typeof p.music_track_id === "string" ? p.music_track_id : null,
+  };
+}
+
+async function goneSet(paths: string[], now = Date.now()): Promise<Set<string>> {
+  const want = [...new Set(paths.filter(Boolean))];
+  if (!want.length) return new Set();
+  const { data } = await studioDb().from("media_files").select("path, expires_at, deleted_at").in("path", want);
+  const rows = (data ?? []) as { path: string; expires_at: string | null; deleted_at: string | null }[];
+  const alive = new Set(rows.filter((r) => !r.deleted_at && !(r.expires_at && new Date(r.expires_at).getTime() <= now)).map((r) => r.path));
+  return new Set(want.filter((p) => !alive.has(p)));
+}
+
+async function mediaFor(projectId: string, scenes: SceneRow[]) {
+  const { data: slotData } = await studioDb().from("scene_assets").select("scene_id, slot, asset_id").eq("project_id", projectId);
+  const slots = (slotData ?? []) as SlotIn[];
+  const ids = [...new Set(slots.map((s) => s.asset_id).filter((x): x is string => Boolean(x)))];
+  let assets: AssetIn[] = [];
+  if (ids.length) {
+    const { data } = await studioDb().from("assets").select("id, path, card_path, cutout_path, treatment, crop, gate, width, fetch_state, kind").in("id", ids);
+    assets = (data ?? []) as AssetIn[];
+  }
+  const gone = await goneSet(assets.flatMap((a) => [a.path, a.card_path, a.cutout_path].filter((p): p is string => Boolean(p))));
+  return workerScenes(
+    scenes.map((s) => ({ id: s.id, idx: s.idx, chapter_no: s.chapter_no ?? 1, t0: s.t0, t1: s.t1, kind: s.kind, spec: s.spec ?? {}, spec_hash: s.spec_hash, description: s.description ?? "" })),
+    slots,
+    assets,
+    (p) => gone.has(p),
+  );
+}
+
+type MusicTrackRow = {
+  id: string;
+  project_id: string;
+  asset_id: string | null;
+  source: "upload" | "ai";
+  title: string;
+  artist: string;
+  licence_note: string;
+  credit_line: string;
+  prompt: string | null;
+  duration_seconds: number | null;
+  lufs: number | null;
+  cost_inr: number;
+  state: "checking" | "ready" | "failed";
+  job_id: string | null;
+  created_at: string;
+};
+const TRACK_COLUMNS = "id, project_id, asset_id, source, title, artist, licence_note, credit_line, prompt, duration_seconds, lufs, cost_inr, state, job_id, created_at";
+
+async function trackOf(id: string | null): Promise<(MusicTrackRow & { path: string | null }) | null> {
+  if (!id) return null;
+  const { data } = await studioDb().from("music_tracks").select(TRACK_COLUMNS).eq("id", id).maybeSingle();
+  const t = data as MusicTrackRow | null;
+  if (!t) return null;
+  let path: string | null = null;
+  if (t.asset_id) {
+    const { data: a } = await studioDb().from("assets").select("path").eq("id", t.asset_id).maybeSingle();
+    path = (a as { path: string | null } | null)?.path ?? null;
+  }
+  return { ...t, duration_seconds: num(t.duration_seconds), lufs: num(t.lufs), cost_inr: num(t.cost_inr) ?? 0, path };
+}
+
+type Readiness = {
+  planApproved: boolean;
+  voiceAccepted: boolean;
+  media: MediaReadiness;
+  look: string | null;
+  problem: string | null;
+};
+
+type Prepared = {
+  plan: PlanRow;
+  data: Record<string, unknown>;
+  files: Record<string, string>;
+  media: MediaReadiness;
+  sound: ProjectSound;
+};
+
+/** Everything a build needs, or the plain sentence saying what is missing. */
+async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | Fail> {
+  const project = await getProject(projectId);
+  if (!project) return no("That video is not here.");
+  if (project.archived_at) return no("This video is archived. Restore it first.");
+  const [plan, vo, align, channel] = await Promise.all([getPlan(projectId), getCurrentVoiceover(projectId), getAlignment(projectId), getChannelById(project.channel_id)]);
+  if (!plan || plan.status !== "approved") return no("Approve the scene plan (step 4) first.");
+  if (plan.look !== "doodle") return no(`The ${plan.look} look is built in a later phase. Switch the scene plan to Doodle to build now.`);
+  if (!vo || !vo.accepted_at || !align || align.voiceover_id !== vo.id) return no("Check and accept the voiceover first.");
+  if (!channel) return no("The channel for this video is gone.");
+  const voice = vo.wav_path ?? vo.original_path;
+  if (!voice || (await goneSet([voice])).size) return no("The voiceover file was deleted after 24 hours. Upload it again on the Voice tab.");
+  const scenes = await listScenes(plan.id);
+  if (!scenes.length) return no("There are no scenes yet.");
+  const eff = effectiveSentences(align.sentences, align.overrides);
+  const sentences: TimedSentence[] = eff.map((s) => ({ i: s.i, text: s.text, t0: Number(s.t0) || 0, t1: Number(s.t1) || 0 }));
+  const d = Number(align.duration_seconds);
+  const duration = d > 0 ? d : (sentences[sentences.length - 1]?.t1 ?? 0);
+  if (!(duration > 0)) return no("Check the voiceover first.");
+  const chapters = planChapters(await getChapters(projectId), sentences, duration, project.title).map((c) => ({ no: c.no, title: c.title, t0: c.t0 }));
+  const built = await mediaFor(projectId, scenes);
+  if (kind === "full" && blocksFull(built.media)) {
+    const first = built.media.missing.find((m) => m.need === "photo")!;
+    return no(`Scene ${first.idx} still needs a photo. Add it on the Photos tab — the full video cannot use a “Photo missing” placeholder.`);
+  }
+  const sound = await soundOf(projectId);
+  const files: Record<string, string> = { ...built.files, voice };
+  let music: Record<string, unknown> | null = null;
+  if (sound.musicEnabled) {
+    const track = await trackOf(sound.musicTrackId);
+    if (!track || track.state !== "ready" || !track.path) return no("Background music is on but no track is ready. Upload or make a track, or switch music off.");
+    if ((await goneSet([track.path])).size) return no("The music track was deleted after 24 hours. Upload or make it again, or switch music off.");
+    files.music = track.path;
+    music = { file: "music", under_db: sound.musicUnderDb, fade_in: sound.fadeIn, fade_out: sound.fadeOut, loop: sound.loop, title: track.title };
+  }
+  const data: Record<string, unknown> = {
+    look: plan.look,
+    scenes: built.scenes,
+    chapters,
+    channel_name: channel.name,
+    character_style: plan.character_style,
+    duration,
+    pauses: (align.pauses ?? []).map(([a, b]) => [Number(a), Number(b)]),
+    sound: { sfx_enabled: sound.sfxEnabled, sfx_level_db: sound.sfxLevelDb, ...(music ? { music } : {}) },
+    min_seconds: channel.min_length_seconds ?? 0,
+  };
+  return { plan, data, files, media: built.media, sound };
+}
+
+// ---------------------------------------------------------------- the Build tab
+
+export type RenderCardView = {
+  render: RenderRow;
+  job: JobView | null;
+  expiresAt: string | null;
+  failure: { what: string; try: string } | null;
+  sheetUrl: string | null;
+  approverName: string | null;
+};
+
+export type MusicView = {
+  track: (MusicTrackRow & { path: string | null }) | null;
+  job: JobView | null;
+  elevenConnected: boolean;
+  usdPerMinute: number;
+  usdInrRate: number;
+};
+
+export type BuildView = {
+  readiness: Readiness;
+  sound: ProjectSound;
+  music: MusicView;
+  sample: RenderCardView | null;
+  full: RenderCardView | null;
+  step5: Step | null;
+  step6: Step | null;
+  sampleApproved: boolean;
+};
+
+async function cardView(r: RenderRow | null, sceneNames: Map<number, string>): Promise<RenderCardView | null> {
+  const s = await synced(r);
+  if (!s.render) return null;
+  const render = s.render;
+  let expiresAt: string | null = null;
+  if (render.video_path) {
+    const { data } = await studioDb().from("media_files").select("expires_at").eq("path", render.video_path).maybeSingle();
+    expiresAt = (data as { expires_at: string | null } | null)?.expires_at ?? null;
+  }
+  let failure: RenderCardView["failure"] = null;
+  if (render.status === "failed") {
+    failure = render.failed_scene ? failedSceneText(render.failed_scene, sceneNames.get(render.failed_scene) ?? "") : s.job ? { what: s.job.error_what ?? "The video could not be built.", try: s.job.error_try ?? "Try again." } : null;
+  }
+  let approverName: string | null = null;
+  if (render.approved_by) {
+    const { data } = await studioDb().from("members").select("display_name, email").eq("id", render.approved_by).maybeSingle();
+    const m = data as { display_name: string | null; email: string } | null;
+    approverName = m ? m.display_name || m.email : null;
+  }
+  return { render, job: s.job ? toView(s.job) : null, expiresAt, failure, sheetUrl: render.sheet_path ? await signedUrlFor(render.sheet_path) : null, approverName };
+}
+
+async function priceUsdPerMinute(): Promise<number> {
+  const { data } = await studioDb().from("price_table").select("price_usd").eq("key", "elevenlabs.music").maybeSingle();
+  return num((data as { price_usd: number | null } | null)?.price_usd) ?? MUSIC_USD_PER_MINUTE;
+}
+
+async function elevenConnected(): Promise<boolean> {
+  try {
+    return (await secretStatus()).some((s) => s.name === "elevenlabs_api_key" && s.connected);
+  } catch {
+    return false;
+  }
+}
+
+export async function buildView(projectId: string): Promise<BuildView | null> {
+  const project = await getProject(projectId);
+  if (!project) return null;
+  const [plan, vo, align, steps, sound, settings, usdPerMinute, eleven, sample, full] = await Promise.all([
+    getPlan(projectId),
+    getCurrentVoiceover(projectId),
+    getAlignment(projectId),
+    getSteps(projectId),
+    soundOf(projectId),
+    getSettings(),
+    priceUsdPerMinute(),
+    elevenConnected(),
+    latestRender(projectId, "sample"),
+    latestRender(projectId, "full"),
+  ]);
+  const scenes = plan ? await listScenes(plan.id) : [];
+  const built = scenes.length ? await mediaFor(projectId, scenes) : null;
+  const names = new Map(scenes.map((s) => [s.idx, s.description ?? ""]));
+  const planApproved = plan?.status === "approved";
+  const voiceAccepted = Boolean(vo?.accepted_at && align && align.voiceover_id === vo.id);
+  const readiness: Readiness = {
+    planApproved,
+    voiceAccepted,
+    media: built?.media ?? { needed: 0, ready: 0, missing: [] },
+    look: plan?.look ?? null,
+    problem: !planApproved ? "Approve the scene plan (step 4) first." : !voiceAccepted ? "Check and accept the voiceover first." : plan && plan.look !== "doodle" ? `The ${plan.look} look is built in a later phase.` : null,
+  };
+  const track = await trackOf(sound.musicTrackId);
+  let musicJob: JobView | null = null;
+  if (track?.job_id && track.state === "checking") {
+    const j = await loadJob(track.job_id).catch(() => null);
+    if (j && !isActive(j.status) && j.status !== "done") {
+      await studioDb().from("music_tracks").update({ state: "failed" }).eq("id", track.id);
+      track.state = "failed";
+    } else if (j && j.status === "done") {
+      await onMusicComplete(j, (j.result ?? {}) as Record<string, unknown>).catch(() => null);
+      Object.assign(track, (await trackOf(track.id)) ?? {});
+    }
+    musicJob = j ? toView(j) : null;
+  }
+  const [sampleCard, fullCard] = await Promise.all([cardView(sample, names), cardView(full, names)]);
+  const step5 = steps.find((s) => s.step_no === 5) ?? null;
+  return {
+    readiness,
+    sound,
+    music: { track, job: musicJob, elevenConnected: eleven, usdPerMinute, usdInrRate: settings.usd_inr_rate },
+    sample: sampleCard,
+    full: fullCard,
+    step5,
+    step6: steps.find((s) => s.step_no === 6) ?? null,
+    sampleApproved: step5?.state === "done" && sampleCard?.render.status === "approved",
+  };
+}
+
+// ---------------------------------------------------------------- starting builds
+
+async function startRenderJob(
+  me: Member,
+  projectId: string,
+  kind: RenderKind,
+  p: Prepared,
+): Promise<Ok<{ renderId: string; jobId: string }> | Fail> {
+  const db = studioDb();
+  const { data: row, error } = await db
+    .from("renders")
+    .insert({ project_id: projectId, kind, look: p.plan.look, plan_id: p.plan.id, status: "building", sound: p.data.sound as Record<string, unknown>, created_by: me.id })
+    .select(RENDER_COLUMNS)
+    .single();
+  if (error || !row) throw new Error("render not saved");
+  const render = normalise(row as RenderRow);
+  const parts = kind === "full" ? splitParts(p.data.scenes as { t0: number }[], Number(p.data.duration)) : null;
+  const actor = actorOf(me);
+  const failed = async (message: string, reason?: string) => {
+    await patchRender(render.id, { status: "failed" });
+    return no(reason === "not_connected" ? NOT_CONNECTED_MESSAGE : message);
+  };
+  if (parts) {
+    const made: RenderPart[] = [];
+    for (const part of parts) {
+      const r = await startJob({
+        type: "render.full",
+        projectId,
+        title: `Building the full video — part ${part.no} of 2`,
+        input: { ...p.data, render_id: render.id, part },
+        files: p.files,
+        actor,
+      });
+      if (!r.ok) return failed(r.message, r.reason);
+      made.push({ no: part.no, job_id: r.jobId, path: null, done: false });
+    }
+    await patchRender(render.id, { parts: made, job_id: made[0]!.job_id });
+    await setStep(projectId, 6, "running", "Building the full video in two halves.", { actor, activity: `${actor.name} started building the full video (two halves).` }).catch(() => null);
+    return { ok: true, data: { renderId: render.id, jobId: made[0]!.job_id! } };
+  }
+  const r = await startJob({
+    type: kind === "sample" ? "render.sample" : "render.full",
+    projectId,
+    stepNo: kind === "sample" ? 5 : 6,
+    title: kind === "sample" ? "Building the 2-minute sample" : "Building the full video",
+    input: { ...p.data, render_id: render.id },
+    files: p.files,
+    actor,
+  });
+  if (!r.ok) return failed(r.message, r.reason);
+  await patchRender(render.id, { job_id: r.jobId });
+  return { ok: true, data: { renderId: render.id, jobId: r.jobId } };
+}
+
+async function supersede(projectId: string, kind: RenderKind, keep: string): Promise<void> {
+  await studioDb().from("renders").update({ status: "superseded", updated_at: new Date().toISOString() }).eq("project_id", projectId).eq("kind", kind).neq("id", keep).neq("status", "building");
+}
+
+async function building(projectId: string, kind: RenderKind): Promise<boolean> {
+  const r = (await synced(await latestRender(projectId, kind))).render;
+  return r?.status === "building";
+}
+
+/** "Build 2-minute sample" (any member). Photos still missing become a grey "Photo missing" card in the sample only. */
+export async function startSample(me: Member, projectId: string): Promise<Ok<{ renderId: string; jobId: string }> | Fail> {
+  const steps = await getSteps(projectId);
+  if (steps.find((s) => s.step_no === 4)?.state !== "done") return no("Approve the scene plan (step 4) first.");
+  if (await building(projectId, "sample")) return no("The sample is already building. Wait for it to finish.");
+  const p = await prepare(projectId, "sample");
+  if (!("plan" in p)) return p;
+  const r = await startRenderJob(me, projectId, "sample", p);
+  if (r.ok) await supersede(projectId, "sample", r.data.renderId);
+  return r.ok ? { ...r, message: "Building the 2-minute sample." } : r;
+}
+
+/** "Build full video": locked until the owner approved the sample (STOP 2) — checked here on the server. */
+export async function startFull(me: Member, projectId: string): Promise<Ok<{ renderId: string; jobId: string }> | Fail> {
+  const steps = await getSteps(projectId);
+  const sample = await latestRender(projectId, "sample");
+  if (steps.find((s) => s.step_no === 5)?.state !== "done" || sample?.status !== "approved") return no("Approve the 2-minute sample first.");
+  if (await building(projectId, "full")) return no("The full video is already building. Wait for it to finish.");
+  const p = await prepare(projectId, "full");
+  if (!("plan" in p)) return p;
+  if (sample.plan_id && sample.plan_id !== p.plan.id) return no("The scene plan changed after the sample was approved. Build the sample again for the owner.");
+  const r = await startRenderJob(me, projectId, "full", p);
+  if (r.ok) await supersede(projectId, "full", r.data.renderId);
+  return r.ok ? { ...r, message: "Building the full video." } : r;
+}
+
+// ---------------------------------------------------------------- STOP 2
+
+function sampleSummary(r: RenderRow): string[] {
+  const lines = [`2-minute sample: ${r.t_end ? `${Math.floor(r.t_end / 60)}:${String(Math.round(r.t_end % 60)).padStart(2, "0")}` : "built"}.`];
+  for (const c of r.auto_checks.slice(0, 6)) lines.push(`${c.ok ? "OK" : "Check"} — ${c.line}`);
+  return lines;
+}
+
+/** Owner only (checked here). Approves the latest built sample; the full video unlocks. */
+export async function approveSample(me: Member, projectId: string): Promise<Ok | Fail> {
+  if (me.role !== "owner") return no("Only the owner can approve this. Waiting for the owner.");
+  const sample = (await synced(await latestRender(projectId, "sample"))).render;
+  if (!sample || sample.status === "building") return no("Build the 2-minute sample first.");
+  if (sample.status === "approved") return no("This sample is already approved.");
+  if (sample.status !== "ready") return no("Build the sample again first.");
+  const steps = await getSteps(projectId);
+  const check = checkAction(steps, 5, "approve", me.role);
+  if (!check.ok) return check;
+  const lines = sampleSummary(sample);
+  const db = studioDb();
+  const ins = await db.from("approvals").insert({ project_id: projectId, stop_no: 2, decision: "approved", summary_lines: lines, comment: null, decided_by: me.id });
+  if (ins.error) throw new Error("approval not saved");
+  await patchRender(sample.id, { status: "approved", approved_by: me.id, approved_at: new Date().toISOString(), change_comment: null });
+  const actor = actorOf(me);
+  await setStep(projectId, 5, "done", `Approved by ${actor.name}.\n${lines.join("\n")}`, { actor, activity: activityText(actor.name, 5, "approve") });
+  return { ok: true, data: undefined, message: "Sample approved. You can build the full video now." };
+}
+
+/** Owner only. Sends the sample back with a comment; editors fix scenes and build the sample again. */
+export async function askSampleChanges(me: Member, projectId: string, comment: string): Promise<Ok | Fail> {
+  if (me.role !== "owner") return no("Only the owner can approve this. Waiting for the owner.");
+  const note = (comment ?? "").trim().slice(0, 1000);
+  if (!note) return no("Type what should change.");
+  const sample = (await synced(await latestRender(projectId, "sample"))).render;
+  if (!sample || sample.status !== "ready") return no("There is no sample waiting for you.");
+  const steps = await getSteps(projectId);
+  const check = checkAction(steps, 5, "changes", me.role, note);
+  if (!check.ok) return check;
+  const db = studioDb();
+  const ins = await db.from("approvals").insert({ project_id: projectId, stop_no: 2, decision: "changes", summary_lines: sampleSummary(sample), comment: note, decided_by: me.id });
+  if (ins.error) throw new Error("approval not saved");
+  await patchRender(sample.id, { status: "changes_asked", change_comment: note });
+  const actor = actorOf(me);
+  await setStep(projectId, 5, "todo", `Changes asked: ${note}`, { actor, activity: activityText(actor.name, 5, "changes", note) });
+  return { ok: true, data: undefined, message: "Sent back with your comment." };
+}
+
+/** Editors: "Send to owner" — the sample shows in the owner's "Needs you". */
+export async function sendSample(me: Member, projectId: string): Promise<Ok | Fail> {
+  const sample = (await synced(await latestRender(projectId, "sample"))).render;
+  if (!sample || sample.status !== "ready") return no("Build the 2-minute sample first.");
+  const steps = await getSteps(projectId);
+  const actor = actorOf(me);
+  const s5 = steps.find((s) => s.step_no === 5);
+  if (s5?.state === "needs_owner") {
+    await addActivity(projectId, me.id, activityText(actor.name, 5, "send"));
+    return { ok: true, data: undefined, message: "Sent to the owner." };
+  }
+  const check = checkAction(steps, 5, "send", me.role);
+  if (!check.ok) return check;
+  await setStep(projectId, 5, "needs_owner", sampleSummary(sample).join("\n"), { actor, activity: activityText(actor.name, 5, "send") });
+  return { ok: true, data: undefined, message: "Sent to the owner." };
+}
+
+// ---------------------------------------------------------------- links
+
+/** A 1-hour link to a render's video (only while the file exists). */
+export async function renderVideoUrl(projectId: string, renderId: string): Promise<string | null> {
+  const r = await getRender(renderId);
+  if (!r || r.project_id !== projectId || !r.video_path || !isStudioPath(r.video_path)) return null;
+  return signedUrlFor(r.video_path);
+}
+
+// ---------------------------------------------------------------- sound settings and music
+
+export async function saveSound(me: Member, projectId: string, s: SoundSettings): Promise<Ok | Fail> {
+  const project = await getProject(projectId);
+  if (!project) return no("That video is not here.");
+  if (project.archived_at) return no("This video is archived. Restore it first.");
+  const before = await soundOf(projectId);
+  const { error } = await studioDb()
+    .from("projects")
+    .update({
+      sfx_enabled: s.sfxEnabled,
+      sfx_level_db: s.sfxLevelDb,
+      music_enabled: s.musicEnabled,
+      music_under_voice_db: s.musicUnderDb,
+      music_fade_in: s.fadeIn,
+      music_fade_out: s.fadeOut,
+      music_loop: s.loop,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", projectId);
+  if (error) throw new Error("sound not saved");
+  if (before.musicEnabled !== s.musicEnabled) await addActivity(projectId, me.id, `${me.display_name || me.email} turned background music ${s.musicEnabled ? "on" : "off"}.`);
+  return { ok: true, data: undefined, message: "Sound settings saved. They are used at the next build." };
+}
+
+/** An uploaded track (already in storage): rights tick + credit required, then the worker reads its length and loudness. */
+export async function addMusicUpload(
+  me: Member,
+  projectId: string,
+  input: { path: string; bytes: number; fileName: string; rights: boolean; meta: MusicMeta },
+): Promise<Ok<{ trackId: string; jobId: string }> | Fail> {
+  const project = await getProject(projectId);
+  if (!project || project.archived_at) return no("That video is not here, or it is archived.");
+  const problem = musicUploadProblem(input.fileName, input.bytes, input.rights, input.meta);
+  if (problem) return no(problem);
+  const ext = input.fileName.split(".").pop()!.toLowerCase();
+  if (!new RegExp(`^projects/${projectId}/music_upload/[0-9a-f-]{36}\\.${ext}$`).test(input.path)) return no("Upload the file again.");
+  const db = studioDb();
+  await registerFile({ path: input.path, kind: "music_upload", retention: "working", projectId, bytes: input.bytes, contentType: ext === "wav" ? "audio/wav" : ext === "m4a" ? "audio/mp4" : "audio/mpeg", userId: me.id });
+  const meta = { title: input.meta.title.trim(), artist: input.meta.artist.trim(), licence: input.meta.licence.trim(), credit: input.meta.credit.trim() };
+  const { data: asset, error: ae } = await db
+    .from("assets")
+    .insert({ project_id: projectId, kind: "music", source: "upload", title: meta.title, author: meta.artist, licence: meta.licence.slice(0, 80), credit_line: meta.credit, path: input.path, gate: "not_checked", fetch_state: "fetching", created_by: me.id })
+    .select("id")
+    .single();
+  if (ae || !asset) throw new Error("asset not saved");
+  const now = new Date().toISOString();
+  const { data: track, error } = await db
+    .from("music_tracks")
+    .insert({
+      project_id: projectId,
+      asset_id: (asset as { id: string }).id,
+      source: "upload",
+      title: meta.title,
+      artist: meta.artist,
+      licence_note: meta.licence,
+      credit_line: meta.credit,
+      rights_confirmed_by: me.id,
+      rights_confirmed_at: now,
+      state: "checking",
+      created_by: me.id,
+    })
+    .select("id")
+    .single();
+  if (error || !track) throw new Error("track not saved");
+  const trackId = (track as { id: string }).id;
+  const r = await startJob({ type: "music.ingest", projectId, title: "Checking the music track", input: { track_id: trackId, ext }, files: { track: input.path }, actor: actorOf(me) });
+  if (!r.ok) {
+    await db.from("music_tracks").update({ state: "failed" }).eq("id", trackId);
+    return no(r.reason === "not_connected" ? NOT_CONNECTED_MESSAGE : r.message);
+  }
+  await db.from("music_tracks").update({ job_id: r.jobId }).eq("id", trackId);
+  await db.from("projects").update({ music_track_id: trackId, music_enabled: true }).eq("id", projectId);
+  await addActivity(projectId, me.id, `${me.display_name || me.email} uploaded the music track “${meta.title}” (rights confirmed).`);
+  return { ok: true, data: { trackId, jobId: r.jobId }, message: "Checking the track." };
+}
+
+export async function musicQuote(seconds: number): Promise<{ inr: number; usd: number }> {
+  const [usd, settings] = await Promise.all([priceUsdPerMinute(), getSettings()]);
+  return musicCostInr(seconds, usd, settings.usd_inr_rate);
+}
+
+/** "Make a track" with ElevenLabs Music (paid, rule 4): content check, cost reserved on the paid meter before it runs. */
+export async function makeMusicTrack(me: Member, projectId: string, promptIn: string, secondsIn: number): Promise<Ok<{ trackId: string; jobId: string }> | Fail> {
+  const project = await getProject(projectId);
+  if (!project || project.archived_at) return no("That video is not here, or it is archived.");
+  const prompt = (promptIn ?? "").trim().slice(0, 1000);
+  if (prompt.length < 3) return no("Describe the music in a few words.");
+  const seconds = Math.min(MUSIC_SECONDS.max, Math.max(MUSIC_SECONDS.min, Math.round(Number(secondsIn) || MUSIC_SECONDS.default)));
+  if (!(await elevenConnected())) return no(NOT_CONNECTED_MESSAGE);
+  const guard = await guardContent({ projectId, memberId: me.id, fields: [{ where: "music prompt", text: prompt, ai: true }], products: [] });
+  if (!guard.ok) return no(guard.error);
+  const cost = await musicQuote(seconds);
+  const db = studioDb();
+  const { data: track, error } = await db
+    .from("music_tracks")
+    .insert({ project_id: projectId, source: "ai", provider: "elevenlabs", title: prompt.slice(0, 80), licence_note: "Made with ElevenLabs Music (paid plan)", credit_line: "Music made with ElevenLabs Music", prompt, state: "checking", cost_inr: cost.inr, created_by: me.id })
+    .select("id")
+    .single();
+  if (error || !track) throw new Error("track not saved");
+  const trackId = (track as { id: string }).id;
+  const usdPerMinute = await priceUsdPerMinute();
+  const r = await startJob({
+    type: "music.generate",
+    projectId,
+    title: "Making a music track",
+    input: { track_id: trackId, prompt, seconds, price_usd_per_minute: usdPerMinute },
+    keys: ["elevenlabs_api_key"],
+    spend: { meter: "paid", provider: "elevenlabs", action: "elevenlabs.music", amountInr: cost.inr, amountUsd: cost.usd },
+    actor: actorOf(me),
+  });
+  if (!r.ok) {
+    await db.from("music_tracks").delete().eq("id", trackId);
+    return no(r.reason === "not_connected" ? NOT_CONNECTED_MESSAGE : r.message);
+  }
+  await db.from("music_tracks").update({ job_id: r.jobId }).eq("id", trackId);
+  await db.from("projects").update({ music_track_id: trackId, music_enabled: true }).eq("id", projectId);
+  return { ok: true, data: { trackId, jobId: r.jobId }, message: "Making the track." };
+}
+
+export async function removeMusicTrack(me: Member, projectId: string): Promise<Ok | Fail> {
+  const project = await getProject(projectId);
+  if (!project || project.archived_at) return no("That video is not here, or it is archived.");
+  await studioDb().from("projects").update({ music_track_id: null, music_enabled: false }).eq("id", projectId);
+  await addActivity(projectId, me.id, `${me.display_name || me.email} removed the background music.`);
+  return { ok: true, data: undefined, message: "Music removed. The track's credit stays in the records." };
+}
+
+export async function musicTrackUrl(projectId: string): Promise<string | null> {
+  const s = await soundOf(projectId);
+  const t = await trackOf(s.musicTrackId);
+  return t?.path ? signedUrlFor(t.path) : null;
+}
+
+/** Music credit for the project credits list (the description). */
+export async function musicCredit(projectId: string): Promise<{ assetId: string; title: string; creditLine: string; licence: string } | null> {
+  const s = await soundOf(projectId);
+  if (!s.musicEnabled) return null;
+  const t = await trackOf(s.musicTrackId);
+  if (!t || t.state === "failed") return null;
+  return { assetId: t.asset_id ?? t.id, title: t.title || "Background music", creditLine: t.credit_line, licence: t.licence_note };
+}
+
+// ---------------------------------------------------------------- the Check tab (step 7)
+
+export type SheetFrame = FrameMeta & { url: string | null; words: string; sceneId: string | null };
+
+export type CheckView = {
+  render: RenderRow | null;
+  frames: SheetFrame[];
+  more: SheetFrame[];
+  morePages: number;
+  moreJob: JobView | null;
+  ticks: TickRow[];
+  problems: string[];
+  step7: Step | null;
+  videoExpiresAt: string | null;
+};
+
+async function framesWithUrls(frames: FrameMeta[], words: { w: string; s: number; e: number }[], sceneIds: Map<number, string>): Promise<SheetFrame[]> {
+  return Promise.all(
+    frames.map(async (f) => ({
+      ...f,
+      url: f.path && isStudioPath(f.path) ? await signedUrlFor(f.path) : null,
+      words: wordsAt(words, f.t),
+      sceneId: f.scene_id ?? sceneIds.get(f.scene_idx) ?? null,
+    })),
+  );
+}
+
+async function ticksOf(renderId: string): Promise<TickRow[]> {
+  const { data } = await studioDb().from("qc_ticks").select("key, ticked_by, ticked_at, override_reason").eq("render_id", renderId);
+  return (data ?? []) as TickRow[];
+}
+
+/** The full video the Check tab looks at: the latest one that finished. */
+async function checkedRender(projectId: string): Promise<RenderRow | null> {
+  const { data } = await studioDb().from("renders").select(RENDER_COLUMNS).eq("project_id", projectId).eq("kind", "full").eq("status", "ready").order("created_at", { ascending: false }).limit(1);
+  const row = ((data ?? []) as RenderRow[])[0];
+  return row ? normalise(row) : null;
+}
+
+export async function checkView(projectId: string): Promise<CheckView | null> {
+  const project = await getProject(projectId);
+  if (!project) return null;
+  const [render, steps, align, plan] = await Promise.all([checkedRender(projectId), getSteps(projectId), getAlignment(projectId), getPlan(projectId)]);
+  const step7 = steps.find((s) => s.step_no === 7) ?? null;
+  if (!render) return { render: null, frames: [], more: [], morePages: 0, moreJob: null, ticks: [], problems: [], step7, videoExpiresAt: null };
+  const words = align ? effectiveSentences(align.sentences, align.overrides).flatMap((s) => (s.words ?? []).map(([w, a, b]) => ({ w, s: Number(a), e: Number(b) }))) : [];
+  const scenes = plan ? await listScenes(plan.id) : [];
+  const ids = new Map(scenes.map((s) => [s.idx, s.id]));
+  const ticks = await ticksOf(render.id);
+  const { data: mf } = render.video_path ? await studioDb().from("media_files").select("expires_at").eq("path", render.video_path).maybeSingle() : { data: null };
+  let moreJob: JobView | null = null;
+  const pending = render.sound && typeof render.sound.more_job === "string" ? (render.sound.more_job as string) : null;
+  if (pending) {
+    const j = await loadJob(pending).catch(() => null);
+    if (j && j.status === "done") await onContactSheetComplete(j, (j.result ?? {}) as Record<string, unknown>).catch(() => null);
+    moreJob = j && isActive(j.status) ? toView(j) : null;
+  }
+  const fresh = pending ? ((await getRender(render.id)) ?? render) : render;
+  const sceneCount = scenes.length;
+  return {
+    render: fresh,
+    frames: await framesWithUrls(fresh.frames, words, ids),
+    more: await framesWithUrls(fresh.more_frames, words, ids),
+    morePages: Math.ceil(sceneCount / 16),
+    moreJob,
+    ticks,
+    problems: qcProblems(fresh.auto_checks, ticks),
+    step7,
+    videoExpiresAt: (mf as { expires_at: string | null } | null)?.expires_at ?? null,
+  };
+}
+
+/** Manual tick (any member). */
+export async function setTick(me: Member, projectId: string, renderId: string, key: string, on: boolean): Promise<Ok | Fail> {
+  if (!isManualKey(key)) return no("That tick is not here.");
+  const r = await getRender(renderId);
+  if (!r || r.project_id !== projectId || r.kind !== "full") return no("That video is not here.");
+  const db = studioDb();
+  if (on) await db.from("qc_ticks").upsert({ render_id: renderId, key, ticked_by: me.id, ticked_at: new Date().toISOString(), override_reason: null }, { onConflict: "render_id,key" });
+  else await db.from("qc_ticks").delete().eq("render_id", renderId).eq("key", key);
+  return { ok: true, data: undefined };
+}
+
+/** Owner only (A9.8): accept a red automatic check with a written reason. */
+export async function overrideCheck(me: Member, projectId: string, renderId: string, key: string, reasonIn: string): Promise<Ok | Fail> {
+  if (me.role !== "owner") return no("Only the owner can override a check.");
+  const reason = (reasonIn ?? "").trim().slice(0, 500);
+  if (reason.length < 3) return no("Type a short reason for accepting this.");
+  const r = await getRender(renderId);
+  if (!r || r.project_id !== projectId || r.kind !== "full") return no("That video is not here.");
+  const check = r.auto_checks.find((c) => c.key === key);
+  if (!check || check.ok) return no("That check is already OK.");
+  await studioDb().from("qc_ticks").upsert({ render_id: renderId, key: `override_${key}`.slice(0, 40), ticked_by: me.id, ticked_at: new Date().toISOString(), override_reason: reason }, { onConflict: "render_id,key" });
+  await addActivity(projectId, me.id, `${me.display_name || me.email} accepted the red check “${key}”: ${reason}`);
+  return { ok: true, data: undefined, message: "Check accepted with your reason." };
+}
+
+/** "Mark quality check done" — all automatic checks green or overridden, all manual ticks. Ticks step 7. */
+export async function markQcDone(me: Member, projectId: string): Promise<Ok | Fail> {
+  const render = await checkedRender(projectId);
+  if (!render) return no("Build the full video first.");
+  const ticks = await ticksOf(render.id);
+  const problems = qcProblems(render.auto_checks, ticks);
+  if (problems.length) return no(problems.join(" "));
+  const steps = await getSteps(projectId);
+  const check = checkAction(steps, 7, "done", me.role);
+  if (!check.ok) return check;
+  const actor = actorOf(me);
+  const summary = render.auto_checks.map((c) => `${c.ok ? "OK" : "Accepted"} — ${c.line}`).join("\n");
+  await setStep(projectId, 7, "done", summary, { actor, activity: activityText(actor.name, 7, "done") });
+  return { ok: true, data: undefined, message: "Quality check done." };
+}
+
+/** "More frames": one late frame per scene from the finished video, 16 at a time (free, worker time only). */
+export async function startMoreFrames(me: Member, projectId: string, page: number): Promise<Ok<{ jobId: string }> | Fail> {
+  const render = await checkedRender(projectId);
+  if (!render || !render.video_path) return no("Build the full video first.");
+  if ((await goneSet([render.video_path])).size) return no("The video was deleted after 24 hours. Build it again.");
+  const p = await prepare(projectId, "full");
+  if (!("plan" in p)) return p;
+  const pages = Math.ceil((p.data.scenes as unknown[]).length / 16);
+  const pg = Math.max(0, Math.min(pages - 1, Math.floor(Number(page) || 0)));
+  const r = await startJob({
+    type: "render.contact_sheet",
+    projectId,
+    title: `More frames — page ${pg + 1} of ${pages}`,
+    input: { render_id: render.id, scenes: p.data.scenes, chapters: p.data.chapters, duration: p.data.duration, channel_name: p.data.channel_name, page: pg },
+    files: { video: render.video_path },
+    actor: actorOf(me),
+  });
+  if (!r.ok) return no(r.reason === "not_connected" ? NOT_CONNECTED_MESSAGE : r.message);
+  await patchRender(render.id, { sound: { ...render.sound, more_job: r.jobId } });
+  return { ok: true, data: { jobId: r.jobId } };
+}
+
+// ---------------------------------------------------------------- worker callbacks
+
+function framesFrom(v: unknown): FrameMeta[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((f): f is Record<string, unknown> => Boolean(f) && typeof f === "object")
+    .map((f) => ({
+      t: Number(f.t) || 0,
+      scene_id: typeof f.scene_id === "string" ? f.scene_id : null,
+      scene_idx: Number(f.scene_idx) || 0,
+      chapter_no: Number(f.chapter_no) || undefined,
+      chapter_label: typeof f.chapter_label === "string" ? f.chapter_label.slice(0, 120) : undefined,
+      path: typeof f.path === "string" && isStudioPath(f.path) ? f.path : undefined,
+      blank: f.blank === true,
+    }))
+    .slice(0, 400);
+}
+
+function checksFrom(v: unknown): AutoCheck[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === "object" && typeof c.key === "string")
+    .map((c) => ({ ...c, key: String(c.key).slice(0, 30), ok: c.ok === true, line: String(c.line ?? "").slice(0, 400) }))
+    .slice(0, 30);
+}
+
+async function spellingFor(projectId: string, input: Record<string, unknown>): Promise<AutoCheck> {
+  const project = await getProject(projectId);
+  const channel = project ? await getChannelById(project.channel_id) : null;
+  const scenes = Array.isArray(input.scenes) ? (input.scenes as { idx: number; spec: Record<string, unknown> }[]) : [];
+  const tEnd = Number(input.t_end) || 0;
+  return spellingCheck(
+    scenes
+      .filter((s) => !tEnd || Number((s as { t0?: number }).t0 ?? 0) < tEnd)
+      .map((s) => ({ idx: s.idx, words: spellingProblems(onScreenTexts(s.spec ?? {}), project?.script_text ?? "", channel?.brand_terms ?? []) })),
+  );
+}
+
+export async function onRenderComplete(job: JobRow, result: Record<string, unknown>): Promise<void> {
+  const input = (job.input ?? {}) as Record<string, unknown>;
+  const renderId = typeof input.render_id === "string" ? input.render_id : null;
+  if (!renderId || !job.project_id) return;
+  const render = await getRender(renderId);
+  if (!render || render.project_id !== job.project_id) return;
+
+  if (job.type === "render.contact_sheet") return onContactSheetComplete(job, result);
+
+  if (job.type === "render.full" && input.part && typeof result.part_path === "string") {
+    const no_ = Number((input.part as { no?: number }).no) || 1;
+    const parts = render.parts.map((p) => (p.no === no_ ? { ...p, path: result.part_path as string, done: true } : p));
+    await patchRender(render.id, { parts });
+    if (parts.length === 2 && parts.every((p) => p.done && p.path) && render.status === "building") {
+      const files = { ...((input._files ?? {}) as Record<string, string>), part1: parts[0]!.path!, part2: parts[1]!.path! };
+      const data: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(input)) if (!k.startsWith("_") && k !== "part") data[k] = v;
+      const r = await startJob({
+        type: "render.join",
+        projectId: job.project_id,
+        stepNo: 6,
+        title: "Joining the two halves",
+        input: { ...data, parts: ["part1", "part2"] },
+        files,
+        actor: job.created_by ? { id: job.created_by, name: "Worker" } : null,
+      });
+      if (r.ok) await patchRender(render.id, { job_id: r.jobId });
+      else await patchRender(render.id, { status: "failed" });
+    }
+    return;
+  }
+
+  if (render.status !== "building") return;
+  const checks = checksFrom(result.auto_checks);
+  if (!checks.some((c) => c.key === "spelling")) checks.push(await spellingFor(job.project_id, { ...input, t_end: render.kind === "sample" ? result.t_end : 0 }));
+  await patchRender(render.id, {
+    status: "ready",
+    t_end: num(result.t_end),
+    video_path: typeof result.video_path === "string" && isStudioPath(result.video_path) ? result.video_path : null,
+    sheet_path: typeof result.sheet_path === "string" && isStudioPath(result.sheet_path) ? result.sheet_path : null,
+    duration_video: num(result.duration_video),
+    duration_audio: num(result.duration_audio),
+    lufs: num(result.lufs),
+    true_peak_db: num(result.true_peak_db),
+    bytes: num(result.bytes),
+    auto_checks: checks,
+    frames: framesFrom(result.frames),
+    scenes_drawn: num(result.scenes_drawn),
+    scenes_reused: num(result.scenes_reused),
+    failed_scene: null,
+  });
+  if (render.kind === "full") {
+    // A new full video needs its own quality check: step 7 starts again.
+    const steps = await getSteps(job.project_id);
+    if (steps.find((s) => s.step_no === 7)?.state === "done") await setStep(job.project_id, 7, "todo", null, { activity: "A new full video was built — check it again." }).catch(() => null);
+  }
+}
+
+async function onContactSheetComplete(job: JobRow, result: Record<string, unknown>): Promise<void> {
+  const input = (job.input ?? {}) as Record<string, unknown>;
+  const render = typeof input.render_id === "string" ? await getRender(input.render_id) : null;
+  if (!render || render.project_id !== job.project_id) return;
+  const got = framesFrom(result.frames);
+  const keep = render.more_frames.filter((f) => !got.some((g) => g.scene_idx === f.scene_idx));
+  const sound = { ...render.sound };
+  if (sound.more_job === job.id) delete sound.more_job;
+  await patchRender(render.id, { more_frames: [...keep, ...got].sort((a, b) => a.t - b.t), sound });
+}
+
+/** Progress with `detail.failed_scene`: the scene a build stopped at (shown in the failure text). */
+export async function onRenderProgress(job: JobRow, detail: Record<string, unknown>): Promise<void> {
+  const input = (job.input ?? {}) as Record<string, unknown>;
+  const idx = Number(detail.failed_scene);
+  if (typeof input.render_id !== "string" || !Number.isInteger(idx) || idx < 1) return;
+  const render = await getRender(input.render_id);
+  if (!render || render.project_id !== job.project_id) return;
+  await patchRender(render.id, { failed_scene: idx });
+}
+
+export async function onMusicComplete(job: JobRow, result: Record<string, unknown>): Promise<void> {
+  const input = (job.input ?? {}) as Record<string, unknown>;
+  const trackId = typeof input.track_id === "string" ? input.track_id : null;
+  if (!trackId || !job.project_id) return;
+  const { data } = await studioDb().from("music_tracks").select(TRACK_COLUMNS).eq("id", trackId).maybeSingle();
+  const track = data as MusicTrackRow | null;
+  if (!track || track.project_id !== job.project_id || track.state === "ready") return;
+  const patch: Record<string, unknown> = { state: "ready", duration_seconds: num(result.duration_seconds), lufs: num(result.lufs) };
+  if (job.type === "music.generate" && typeof result.path === "string" && isStudioPath(result.path) && !track.asset_id) {
+    const { data: asset } = await studioDb()
+      .from("assets")
+      .insert({ project_id: job.project_id, kind: "music", source: "ai", title: track.title, author: "ElevenLabs Music", licence: "ElevenLabs Music", credit_line: track.credit_line, path: result.path, gate: "not_checked", fetch_state: "ready", job_id: job.id, created_by: job.created_by })
+      .select("id")
+      .single();
+    if (asset) patch.asset_id = (asset as { id: string }).id;
+  }
+  if (track.asset_id) await studioDb().from("assets").update({ fetch_state: "ready", duration_seconds: num(result.duration_seconds) }).eq("id", track.asset_id);
+  await studioDb().from("music_tracks").update(patch).eq("id", trackId);
+}

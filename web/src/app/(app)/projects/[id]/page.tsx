@@ -32,6 +32,9 @@ import { ScenesTab } from "@/components/scenes/ScenesTab";
 import { scenesView, type ScenesView } from "@/lib/scenes";
 import { PhotosTab } from "@/components/photos/PhotosTab";
 import { photosView, type PhotosView } from "@/lib/assets";
+import { BuildPanel } from "@/components/build/BuildPanel";
+import { CheckPanel } from "@/components/build/CheckPanel";
+import { buildView, checkView, type BuildView, type CheckView } from "@/lib/render";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +45,7 @@ const TABS = [
   { id: "scenes", label: "Scenes", phase: null },
   { id: "photos", label: "Photos", phase: null },
   { id: "build", label: "Build", phase: null },
-  { id: "check", label: "Check", phase: 9 },
+  { id: "check", label: "Check", phase: null },
   { id: "upload", label: "Upload", phase: 15 },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -150,21 +153,35 @@ async function ScriptPanels({ projectId, title, archived, isOwner }: { projectId
   );
 }
 
-/** Build tab: for now only the Captions card (Phase 5); building the video comes in Phase 9. */
+/** Build tab: the video builder (Phase 9: readiness, sound + music, sample = STOP 2, full video) and Captions (Phase 5). */
 async function BuildTab({ projectId, title, isOwner, archived }: { projectId: string; title: string; isOwner: boolean; archived: boolean }) {
   let captions: CaptionsView | null;
+  let build: BuildView | null;
   let workerOn = false;
   try {
-    [captions, workerOn] = await Promise.all([captionsView(projectId), workerConnected()]);
+    [captions, build, workerOn] = await Promise.all([captionsView(projectId), buildView(projectId), workerConnected()]);
   } catch {
-    return <RetryError reason="Could not load the captions." fix="Reload the page." />;
+    return <RetryError reason="Could not load the build." fix="Reload the page." />;
   }
   return (
     <div className="space-y-4">
+      {build ? <BuildPanel projectId={projectId} data={build} workerOn={workerOn} isOwner={isOwner} readOnly={archived} /> : <RetryError reason="Could not load the build." fix="Reload the page." />}
       {captions ? <CaptionsCard projectId={projectId} fileStem={fileStem(title)} data={captions} workerOn={workerOn} isOwner={isOwner} readOnly={archived} /> : null}
-      <TabComingLater label="Building the video" phase={9} />
     </div>
   );
+}
+
+/** Check tab: the quality check of the full video (Phase 9, step 7). */
+async function CheckTabServer({ projectId, isOwner, archived }: { projectId: string; isOwner: boolean; archived: boolean }) {
+  let view: CheckView | null;
+  let workerOn = false;
+  try {
+    [view, workerOn] = await Promise.all([checkView(projectId), workerConnected()]);
+  } catch {
+    return <RetryError reason="Could not load the quality check." fix="Reload the page." />;
+  }
+  if (!view) return <RetryError reason="Could not load the quality check." fix="Reload the page." />;
+  return <CheckPanel projectId={projectId} data={view} isOwner={isOwner} workerOn={workerOn} readOnly={archived} />;
 }
 
 /** Scenes tab: the scene plan with Claude and STOP 1 (Phase 7). */
@@ -321,6 +338,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <ScenesTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
       ) : tab === "photos" ? (
         <PhotosTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
+      ) : tab === "check" ? (
+        <CheckTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
       ) : tab === "voice" ? (
         <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
       ) : (
