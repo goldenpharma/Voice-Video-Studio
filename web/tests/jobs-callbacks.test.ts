@@ -240,10 +240,8 @@ describe("startJob", () => {
   });
 
   it("stops a paid job before it is sent when the monthly limit would be crossed", async () => {
-    db.rpcHandlers.reserve_spend = () => {
-      throw new Error("never");
-    };
-    db.rpc = async (fn: string) => (fn === "reserve_spend" ? { data: null, error: { message: "cap_reached" } } : { data: null, error: null });
+    (db as unknown as { rpc: (fn: string) => Promise<unknown> }).rpc = async (fn: string) =>
+      fn === "reserve_spend" ? { data: null, error: { message: "cap_reached" } } : { data: null, error: null };
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const r = await jobs.startJob({ type: "system.ping", spend: { meter: "paid", provider: "elevenlabs", action: "voice", amountInr: 500 }, actor: null });

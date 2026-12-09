@@ -6,6 +6,7 @@ import { Button, Card, CardHint, CardTitle, Dialog, Pill, TextField, useToast } 
 import { formatDate } from "@/lib/format";
 import { KEY_CARDS, type SecretName, type SecretStatus } from "@/lib/secret-names";
 import { removeKeyAction, saveKeyAction } from "./actions";
+import { WorkerTest } from "./WorkerTest";
 
 function KeyField({ name, label, status }: { name: SecretName; label: string; status: SecretStatus | undefined }) {
   const toast = useToast();
@@ -123,6 +124,9 @@ export function KeysTab({ statuses }: { statuses: SecretStatus[] }) {
             {card.fields.map((f) => (
               <KeyField key={f.name} name={f.name} label={f.label} status={statuses.find((s) => s.name === f.name)} />
             ))}
+            {card.id === "worker" ? (
+              <WorkerTest connected={card.fields.every((f) => statuses.find((s) => s.name === f.name)?.connected)} />
+            ) : null}
           </div>
         </Card>
       ))}

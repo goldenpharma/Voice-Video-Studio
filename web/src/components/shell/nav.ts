@@ -1,4 +1,5 @@
 import {
+  Activity,
   AudioLines,
   BarChart3,
   Clapperboard,
@@ -19,6 +20,8 @@ export type NavItem = { href: string; label: string; icon: LucideIcon; ownerOnly
 export const HOME: NavItem = { href: "/", label: "Home", icon: Home };
 export const NEW_VIDEO: NavItem = { href: "/projects/new", label: "New video", icon: Plus };
 export const SEARCH_ICON = Search;
+/** Jobs list: linked from the sidebar bottom with the running count, not from the main menu. */
+export const JOBS: NavItem = { href: "/jobs", label: "Jobs", icon: Activity };
 
 export const CREATE_ITEMS: NavItem[] = [
   { href: "/voice", label: "Voice Studio", icon: Mic },
@@ -46,7 +49,7 @@ export const COMING_LATER: Record<string, { title: string; phase: number; line: 
   usage: { title: "Usage", phase: 17, line: "Every rupee and credit used, month by month." },
 };
 
-const ALL: NavItem[] = [HOME, NEW_VIDEO, ...CREATE_ITEMS, ...MANAGE_ITEMS];
+const ALL: NavItem[] = [HOME, NEW_VIDEO, ...CREATE_ITEMS, ...MANAGE_ITEMS, JOBS];
 
 export function titleForPath(pathname: string): string {
   if (pathname === "/") return "Home";

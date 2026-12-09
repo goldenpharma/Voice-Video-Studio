@@ -36,6 +36,8 @@ export type JobView = {
   status: JobStatus;
   percent: number;
   message: string | null;
+  /** Short code (e.g. "bad_signature"), never a message from outside. */
+  errorCode: string | null;
   errorWhat: string | null;
   errorTry: string | null;
   projectId: string | null;
@@ -113,6 +115,7 @@ export function toView(job: JobRow, names: { member?: string | null; project?: s
     status: job.status,
     percent: Math.max(0, Math.min(100, job.percent ?? 0)),
     message: job.message,
+    errorCode: job.status === "failed" ? job.error_code : null,
     errorWhat: job.error_what,
     errorTry: job.error_try,
     projectId: job.project_id,

@@ -13,6 +13,7 @@ import type { MeterReading } from "@/lib/budget-status";
 import { BudgetMeter, meterTone } from "./BudgetMeter";
 import { CREATE_ITEMS, HOME, MANAGE_ITEMS, NEW_VIDEO, SEARCH_ICON, isActive, titleForPath, type NavItem } from "./nav";
 import { SearchDialog } from "./SearchDialog";
+import { JobsBadge } from "@/components/jobs/JobsBadge";
 
 export type ShellMember = { name: string; email: string; role: "owner" | "editor" };
 export type ShellMeters = { paid: MeterReading; claude: MeterReading } | null;
@@ -131,6 +132,7 @@ function SidebarBody({
         ) : null}
         <div className={cn("flex items-center gap-1", folded ? "flex-col" : "justify-between")}>
           <ThemeToggle />
+          <JobsBadge folded={folded} onNavigate={onNavigate} active={isActive(pathname, "/jobs")} />
           {onFold ? (
             <button
               type="button"
