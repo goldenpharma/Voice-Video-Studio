@@ -84,10 +84,10 @@ export function fileGone(f: FileState, now = Date.now()): boolean {
 }
 
 /** Signed 1-hour link for a stored file by its path (only if it still exists). */
-export async function signedUrlFor(path: string | null): Promise<string | null> {
+export async function signedUrlFor(path: string | null, downloadName?: string): Promise<string | null> {
   const f = await fileState(path);
   if (!path || fileGone(f)) return null;
-  const s = await studioDb().bucket().createSignedUrl(path, 3600);
+  const s = downloadName ? await studioDb().bucket().createSignedUrl(path, 3600, { download: downloadName }) : await studioDb().bucket().createSignedUrl(path, 3600);
   return s.error || !s.data ? null : s.data.signedUrl;
 }
 

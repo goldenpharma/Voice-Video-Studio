@@ -138,6 +138,7 @@ test("owner watches the sample's checks, approves STOP 2 and the full video unlo
   await expect(page.getByTestId("ready-photos")).toContainText("Photos: 0 of 1 ready");
   const sample = page.getByTestId("sample-card");
   await expect(sample.getByText("Builds the first 2 minutes in full final quality.")).toBeVisible();
+  await expect(sample.getByText("Needs your approval", { exact: true })).toBeVisible();
   await expect(sample.getByText("0:09.00 vs 0:09.02 — OK, within 0.05 s")).toBeVisible();
   await expect(sample.getByText("−14.1 LUFS, peak −1.7 dB — OK")).toBeVisible();
   await expect(page.getByTestId("full-locked")).toHaveText("Approve the 2-minute sample first");
@@ -198,6 +199,7 @@ test("editor sees 'Waiting for the owner' with Send to owner, and the full video
   await open(page, `/projects/${id}?tab=build`);
   const sample = page.getByTestId("sample-card");
   await expect(sample.getByRole("button", { name: "Waiting for the owner" })).toBeDisabled();
+  await expect(sample.getByText("Needs your approval", { exact: true })).toHaveCount(0);
   await expect(sample.getByRole("button", { name: "Approve sample" })).toHaveCount(0);
   await expect(page.getByTestId("full-locked")).toBeVisible();
   await sample.getByRole("button", { name: "Send to owner" }).click();

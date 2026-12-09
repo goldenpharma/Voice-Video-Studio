@@ -203,7 +203,10 @@ export class FakeDb {
           .map((p) => ({ name: p.slice(folder.length + 1), metadata: { size: 1000, mimetype: "audio/mpeg" } })),
         error: null,
       }),
-      createSignedUrl: async (path: string) => ({ data: { signedUrl: `https://signed/${path}` }, error: null }),
+      createSignedUrl: async (path: string, _secs?: number, opts?: { download?: string | boolean }) => ({
+        data: { signedUrl: `https://signed/${path}${opts?.download ? `?download=${encodeURIComponent(String(opts.download))}` : ""}` },
+        error: null,
+      }),
       remove: async (paths: string[]) => {
         for (const p of paths) this.storage.objects.delete(p);
         this.storage.removed.push(...paths);

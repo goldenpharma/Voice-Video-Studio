@@ -23,7 +23,7 @@ from PIL import Image
 from ...common.errors import JobError
 from .. import anim, layouts, photo
 from .. import sprites as sp
-from ..canvas import EMPHASIS, GREY, INK, PAPER, RED, TINT_GREY, WHITE, Pen, canvas, done, text_layer
+from ..canvas import EMPHASIS, GREY, INK, PAPER, RED, TINT_GREY, Pen, canvas, done, text_layer
 from ..timeline import FPS, H, W
 
 ENGINE_VERSION = "doodle-1"
@@ -258,7 +258,7 @@ class DoodleEngine:
         p.round_rect(10, 10, 1290, 710, 30, 7, GREY, TINT_GREY)
         for k in range(9):
             x = 80 + k * 140
-            p.line([(x, 680), (x + 260, 40)], 4, WHITE, j=1)
+            p.line([(x, 680), (x + 260, 40)], 4, PAPER, j=1)  # rule 17: paper stripes, never white
         self._place(prep, done(im), (960, 580, 1300, 720), 0.0, "fade", 0.0, 0.0, dur, cap=1.0)
         texts = [t for t in (spec.get("text") or []) if isinstance(t, dict) and t.get("text")]
         if texts:

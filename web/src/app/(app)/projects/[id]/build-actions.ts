@@ -77,14 +77,14 @@ export async function sendSampleAction(projectId: string): Promise<ActionResult>
   return run(projectId, () => sendSample(me, projectId), "Could not send it to the owner. Try again.");
 }
 
-export async function renderUrlAction(projectId: string, renderId: string): Promise<ActionResult<{ url: string }>> {
+export async function renderUrlAction(projectId: string, renderId: string): Promise<ActionResult<{ url: string; downloadUrl: string }>> {
   await requireMember();
   if (!UUID.test(renderId)) return fail("That video is not here.");
   return run(
     projectId,
     async () => {
-      const url = await renderVideoUrl(projectId, renderId);
-      return url ? { ok: true as const, data: { url } } : { ok: false as const, error: "This video was deleted after 24 hours. Build it again." };
+      const links = await renderVideoUrl(projectId, renderId);
+      return links ? { ok: true as const, data: links } : { ok: false as const, error: "This video was deleted after 24 hours. Build it again." };
     },
     "Could not open the video. Try again.",
     true,

@@ -73,3 +73,23 @@ describe("job card", () => {
     expect(screen.getByText("Done")).toBeInTheDocument();
   });
 });
+
+describe("JobProgress live updates (Phase 9 fix)", () => {
+  it("hands every fresh poll to onUpdate, so a 'minutes left' line follows the live percent", async () => {
+    vi.resetModules();
+    const answers = [job({ percent: 40 }), job({ percent: 70 })];
+    vi.doMock("@/components/jobs/api", () => ({
+      fetchJob: vi.fn(async () => answers.shift() ?? job({ percent: 70 })),
+      retryJob: vi.fn(),
+      stopJob: vi.fn(),
+    }));
+    vi.doMock("@/components/ui", async (orig) => ({ ...(await orig<object>()), useToast: () => vi.fn() }));
+    const { JobProgress } = await import("@/components/jobs/JobProgress");
+    const seen: number[] = [];
+    render(<JobProgress jobId="j1" initial={job({ percent: 10 })} onUpdate={(j) => seen.push(j.percent)} />);
+    await waitFor(() => expect(seen).toContain(40));
+    expect(seen.every((p) => p >= 40)).toBe(true);
+    vi.doUnmock("@/components/jobs/api");
+    vi.doUnmock("@/components/ui");
+  });
+});

@@ -23,6 +23,7 @@ import {
   MUSIC_USD_PER_MINUTE,
   RENDER_COLUMNS,
   blocksFull,
+  downloadName,
   failedSceneText,
   musicCostInr,
   musicUploadProblem,
@@ -553,11 +554,20 @@ export async function sendSample(me: Member, projectId: string): Promise<Ok | Fa
 
 // ---------------------------------------------------------------- links
 
-/** A 1-hour link to a render's video (only while the file exists). */
-export async function renderVideoUrl(projectId: string, renderId: string): Promise<string | null> {
+/**
+ * 1-hour links to a render's video (only while the file exists): `url` for playing it, and `downloadUrl` that makes the
+ * browser save it as "<title>.mp4" (a plain `<a download>` is ignored on a link to another site, so the file name and
+ * the save come from the storage link itself).
+ */
+export async function renderVideoUrl(projectId: string, renderId: string): Promise<{ url: string; downloadUrl: string } | null> {
   const r = await getRender(renderId);
   if (!r || r.project_id !== projectId || !r.video_path || !isStudioPath(r.video_path)) return null;
-  return signedUrlFor(r.video_path);
+  const url = await signedUrlFor(r.video_path);
+  if (!url) return null;
+  const project = await getProject(projectId);
+  const name = downloadName(project?.title ?? "", r.kind);
+  const downloadUrl = (await signedUrlFor(r.video_path, name)) ?? url;
+  return { url, downloadUrl };
 }
 
 // ---------------------------------------------------------------- sound settings and music

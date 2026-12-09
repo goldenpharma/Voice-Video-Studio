@@ -273,3 +273,19 @@ describe("background music", () => {
     expect(started).toHaveLength(0);
   });
 });
+
+describe("Phase 9 fix: video links", () => {
+  it("gives a playback link and a separate download link that saves the file under the video's name", async () => {
+    seed();
+    const r = await actions.buildSampleAction(P);
+    await finish(jobOf(r), RESULT);
+    db.rows("media_files").push({ id: "f9", path: RESULT.video_path, expires_at: later(), deleted_at: null });
+    const id = renders()[0]!.id as string;
+    const links = await actions.renderUrlAction(P, id);
+    expect(links.ok).toBe(true);
+    if (!links.ok || !links.data) return;
+    expect(links.data.url).toBe(`https://signed/${RESULT.video_path}`);
+    expect(links.data.downloadUrl).toBe(`https://signed/${RESULT.video_path}?download=dead-phones-sample.mp4`);
+  });
+});
+

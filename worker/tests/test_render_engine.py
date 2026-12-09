@@ -97,3 +97,16 @@ def test_on_screen_texts_lists_every_text(project):
     _, scenes, _ = project
     assert on_screen_texts(scenes[0]) == ["VOICESTREAM", "worst possible moment"]
     assert on_screen_texts(scenes[4]) == ["1999", "Launch", "2008", "Shut down"]
+
+
+def test_placeholder_card_uses_only_rule_17_colours(project):
+    """Phase 9 fix: the neutral card for AI pictures / clips is paper, grey tint and grey — no white stripes."""
+    eng, _, _ = project
+    scene = {"id": "ph1", "idx": 9, "chapter_no": 1, "kind": "ai_picture", "spec": {"prompt": "a quiet street"}}
+    prep = eng.prepare(scene, 60)
+    a = np.asarray(eng.frame(prep, 50)).reshape(-1, 3).astype(np.int16)
+    allowed = [cv.PAPER, cv.INK, cv.RED, cv.BLUE, cv.GREY, cv.TINT_BLUE, cv.TINT_GREY, cv.TINT_RED]
+    colours, counts = np.unique(a, axis=0, return_counts=True)
+    for c in colours[counts > 2000]:
+        assert min(np.abs(np.array(x) - c).sum() for x in allowed) <= 12, tuple(c)
+    assert int((np.abs(a - np.array(cv.WHITE)).max(axis=1) <= 2).sum()) < 50

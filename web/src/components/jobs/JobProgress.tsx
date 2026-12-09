@@ -18,11 +18,14 @@ export function JobProgress({
   initial,
   renderDone,
   onFinished,
+  onUpdate,
 }: {
   jobId: string;
   initial?: JobView | null;
   renderDone?: (job: JobView) => ReactNode;
   onFinished?: (job: JobView) => void;
+  /** Called with every fresh poll (e.g. for a "minutes left" line that follows the live percent). */
+  onUpdate?: (job: JobView) => void;
 }) {
   const toast = useToast();
   const [id, setId] = useState(jobId);
@@ -38,11 +41,12 @@ export function JobProgress({
       return;
     }
     setLost(false);
+    onUpdate?.(j);
     setJob((prev) => {
       if (prev && isActive(prev.status) && !isActive(j.status)) onFinished?.(j);
       return j;
     });
-  }, [id, onFinished]);
+  }, [id, onFinished, onUpdate]);
 
   useEffect(() => {
     void load();

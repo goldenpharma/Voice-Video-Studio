@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Download, Film, Lock, Music, Send, ThumbsUp, Trash2, Wand2, XCircle } from "lucide-react";
@@ -8,7 +8,7 @@ import { Button, Card, CardHint, CardTitle, CostTag, NotConnected, Pill, inputCl
 import { cn } from "@/components/ui/cn";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { UploadDrop } from "@/components/voiceover/UploadDrop";
-import { isActive } from "@/lib/jobs-core";
+import { isActive, type JobView } from "@/lib/jobs-core";
 import {
   MUSIC_SECONDS,
   MUSIC_UNDER,
@@ -66,22 +66,27 @@ function ChecksList({ checks, keys }: { checks: AutoCheck[]; keys?: string[] }) 
 
 function useVideoUrl(projectId: string, renderId: string | null, ready: boolean) {
   const [url, setUrl] = useState<string | null>(null);
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     setUrl(null);
+    setDownloadUrl(null);
     setError(null);
     if (!renderId || !ready) return;
     let live = true;
     void renderUrlAction(projectId, renderId).then((r) => {
       if (!live) return;
-      if (r.ok && r.data) setUrl(r.data.url);
+      if (r.ok && r.data) {
+        setUrl(r.data.url);
+        setDownloadUrl(r.data.downloadUrl);
+      }
       else if (!r.ok) setError(r.error);
     });
     return () => {
       live = false;
     };
   }, [projectId, renderId, ready]);
-  return { url, error };
+  return { url, downloadUrl, error };
 }
 
 function Player({ url, error, testId }: { url: string | null; error: string | null; testId: string }) {
@@ -357,7 +362,7 @@ function SampleCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
   const card = data.sample;
   const r = card?.render ?? null;
   const ready = Boolean(r && (r.status === "ready" || r.status === "approved" || r.status === "changes_asked") && r.video_path);
-  const { url, error } = useVideoUrl(projectId, r?.id ?? null, ready);
+  const { url, downloadUrl, error } = useVideoUrl(projectId, r?.id ?? null, ready);
   const building = r?.status === "building";
   const canBuild = data.readiness.planApproved && data.readiness.voiceAccepted && !data.readiness.problem;
   const act = (fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) =>
@@ -373,7 +378,7 @@ function SampleCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
     <Card data-testid="sample-card">
       <div className="flex flex-wrap items-center gap-2">
         <CardTitle>2-minute sample (STOP 2)</CardTitle>
-        {r?.status === "approved" ? <Pill tone="green">Approved</Pill> : r?.status === "changes_asked" ? <Pill tone="amber">Changes asked</Pill> : r?.status === "ready" ? <Pill tone="amber">Waiting for the owner</Pill> : null}
+        {r?.status === "approved" ? <Pill tone="green">Approved</Pill> : r?.status === "changes_asked" ? <Pill tone="amber">Changes asked</Pill> : r?.status === "ready" ? <Pill tone="amber">{isOwner ? "Needs your approval" : "Waiting for the owner"}</Pill> : null}
       </div>
       <CardHint>Builds the first 2 minutes in full final quality.</CardHint>
       {!workerOn ? <NotConnected className="mt-3" isOwner={isOwner} what="Worker" /> : null}
@@ -406,8 +411,8 @@ function SampleCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
           <Player url={url} error={error} testId="sample-player" />
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <span className="tabular-nums">Length {sampleLengthText(r.t_end)}</span>
-            {url ? (
-              <a href={url} download className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-zinc-200 px-3 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+            {downloadUrl ? (
+              <a href={downloadUrl} download data-testid="download-link" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-zinc-200 px-3 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
                 <Download className="h-4 w-4" aria-hidden /> Download sample
               </a>
             ) : null}
@@ -469,11 +474,17 @@ function FullCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
   const card: RenderCardView | null = data.full;
   const r = card?.render ?? null;
   const ready = Boolean(r && r.status === "ready" && r.video_path);
-  const { url, error } = useVideoUrl(projectId, r?.id ?? null, ready);
+  const { url, downloadUrl, error } = useVideoUrl(projectId, r?.id ?? null, ready);
   const building = r?.status === "building";
   const locked = !data.sampleApproved;
   const countdown = deleteCountdown(card?.expiresAt, now);
-  const left = card?.job ? timeLeft(card.job.percent, card.job.startedAt ?? null, now) : null;
+  const [live, setLive] = useState<{ id: string; percent: number; startedAt: string | null } | null>(null);
+  const liveJob = card?.job ? (live && live.id === card.job.id ? live : { id: card.job.id, percent: card.job.percent, startedAt: card.job.startedAt ?? null }) : null;
+  const left = liveJob ? timeLeft(liveJob.percent, liveJob.startedAt, now) : null;
+  const onJobUpdate = useCallback((j: JobView) => {
+    setLive({ id: j.id, percent: j.percent, startedAt: j.startedAt ?? null });
+    setNow(Date.now());
+  }, []);
   const build = () =>
     start(async () => {
       const res = await buildFullAction(projectId);
@@ -505,7 +516,7 @@ function FullCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
       )}
       {building && card?.job ? (
         <div className="mt-4">
-          <JobProgress key={card.job.id} jobId={card.job.id} initial={card.job} onFinished={() => router.refresh()} />
+          <JobProgress key={card.job.id} jobId={card.job.id} initial={card.job} onFinished={() => router.refresh()} onUpdate={onJobUpdate} />
           {left ? <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{left}</p> : null}
         </div>
       ) : null}
@@ -526,8 +537,8 @@ function FullCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
                 {r.scenes_drawn} scenes drawn, {r.scenes_reused ?? 0} reused
               </span>
             ) : null}
-            {url ? (
-              <a href={url} download className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-zinc-200 px-3 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+            {downloadUrl ? (
+              <a href={downloadUrl} download data-testid="download-link" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-zinc-200 px-3 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
                 <Download className="h-4 w-4" aria-hidden /> Download video (MP4)
               </a>
             ) : null}

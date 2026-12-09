@@ -322,6 +322,19 @@ export function spellingCheck(perScene: { idx: number; words: string[] }[]): Aut
   return { key: "spelling", ok: false, line: `Check these words — ${list.join("; ")}`, scenes: bad.map((s) => s.idx) };
 }
 
+/** "every-dead-phone-sample.mp4" / "every-dead-phone.mp4": a safe file name for the download link. */
+export function downloadName(title: string, kind: RenderKind): string {
+  const stem =
+    title
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60)
+      .replace(/-+$/, "") || "video";
+  return `${stem}${kind === "sample" ? "-sample" : ""}.mp4`;
+}
+
 export function costLine(inr: number): string {
   return `About ${formatINR(inr)}`;
 }

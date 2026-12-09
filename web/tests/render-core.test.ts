@@ -162,3 +162,13 @@ describe("job types (rule 6: renders deleted after 24 hours)", () => {
     expect(failureText("music.generate", "content_blocked").what).toContain("content rule");
   });
 });
+
+describe("downloadName (Phase 9 fix)", () => {
+  it("makes a safe file name from the title, marking the sample", async () => {
+    const { downloadName } = await import("@/lib/render-core");
+    expect(downloadName("Every Dead Phone: Part 2!", "full")).toBe("every-dead-phone-part-2.mp4");
+    expect(downloadName("Every Dead Phone", "sample")).toBe("every-dead-phone-sample.mp4");
+    expect(downloadName("தமிழ்", "full")).toBe("video.mp4");
+  });
+});
+
