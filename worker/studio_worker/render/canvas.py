@@ -49,6 +49,9 @@ FONT_FILES = {
     "plain": ("Inter-Bold.otf", "Inter-Bold.ttf", "DejaVuSans-Bold.ttf"),
     "plain_regular": ("Inter-Regular.otf", "Inter-Regular.ttf", "DejaVuSans.ttf"),
     "mono": ("DejaVuSansMono.ttf",),
+    "mono_bold": ("DejaVuSansMono-Bold.ttf", "DejaVuSansMono.ttf"),
+    "barlow": ("BarlowCondensed-SemiBold.ttf", "Inter-Bold.otf", "DejaVuSans-Bold.ttf"),
+    "barlow_bold": ("BarlowCondensed-Bold.ttf", "Inter-Bold.otf", "DejaVuSans-Bold.ttf"),
 }
 SYSTEM_FONT_DIRS = ("/usr/share/fonts",)
 
