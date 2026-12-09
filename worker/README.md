@@ -140,3 +140,19 @@ out of date. The content-rule terms live in `shared/content-rules.json` with a `
 `LLM_MOCK=1` swaps Claude for canned answers and the transcript fetcher for a fixed text, so tests make no real
 calls (tests also replay recorded API answers from `tests/fixtures/llm/`). YouTube may block caption fetching
 from cloud addresses; the Research page then shows the paste box.
+
+## Scene plan (Phase 7)
+
+`studio_worker/jobs/scenes.py` plans the scenes with the same Claude wrapper and money path (CPU pool, `claude` meter).
+
+| Job | What it does |
+|---|---|
+| `llm.scene_plan` | One Claude call per chapter, in order ("Planning scenes — chapter 3 of 9"). Starts are snapped to sentence starts and pause cut points; a still longer than 12 s is split at the pause nearest its middle; sound effects on at most one scene in three; an answer that does not fit the schema gets one repair call, then becomes a plain text scene marked "Needs attention". `mode: chapter` plans one chapter again. |
+| `llm.scene_redo` | Plans one scene again, with an optional hint from the team. |
+
+The scene data format lives in `shared/scene-schema/*.json` and `shared/sfx.json`; their Python copies in
+`studio_worker/scenes/schema_data.py` are made with `python -m studio_worker.scenes.build_data` (a test fails if
+they are out of date). `studio_worker/scenes/validate.py` mirrors the app's plan checks (timing, pauses, 12 s,
+AI clip cap, content rules, real products) and `scenes/content.py` the content check v2. There is no check of any
+kind for people, faces or animals (the owner removed that rule). Prompts: `llm/prompts/scene_plan*.md` and
+`scene_redo.md`. `LLM_MOCK=1` answers with a canned plan for each look.

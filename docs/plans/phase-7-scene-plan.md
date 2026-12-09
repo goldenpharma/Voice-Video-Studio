@@ -114,3 +114,22 @@ Migration: `supabase/migrations/20261209000700_studio_scenes.sql` (not applied b
 - A7.8 (Assumed) Editors use "Send to owner for approval"; the owner is told only inside the app (Home "Needs you"), not by email or WhatsApp.
 
 ## Decided during build
+- Phase 6 money fixes done first, as asked (two commits "Phase 6 fix: …"): each fact-check batch is capped at 3,000 output tokens, and the Claude estimate now counts about 3,000 input tokens per web search (web and worker agree); a failed job now settles what it already spent instead of releasing it, and before an automatic retry it settles and reserves again (refused with the normal limit message if that would cross the cap).
+- The 12-second rule applies to stills only; moving kinds (clip, split, recording, AI clip) are not split.
+- "On a pause" means the start is inside a pause from the alignment, give or take 0.05 s; the first scene (0:00) is exempt.
+- Spelling of on-screen text is amber (a warning), not red: it never blocks sending or approving.
+- An AI prompt naming a real product can be saved (so the team can fix it), but it is a red check that blocks sending and approving until the scene is switched to a photo; content-rule words block saving outright.
+- Content check v2 is used on all Phase 7 fields (notes, hints, scene texts, prompts); Phase 6 screens keep their own amber content lines unchanged.
+- The device brand list leaves out common words that are also brands (Beats, Canon, Sprint, Moto); Apple, Galaxy, Pixel, Surface and Palm count only in product forms (e.g. "Galaxy S3").
+- Prompts are one shared `scene_plan.md` plus one rules file per look, instead of four full copies.
+- The worker itself splits too-long stills, snaps starts to cut points (±0.25 s) and limits sound effects to one scene in three, so Claude's small timing slips never reach the plan.
+- Output limit per chapter is about 160 tokens a sentence (1,500–6,000); the cost estimate charges that for every chapter (a 9-minute script comes to roughly ₹30–40).
+- "AI clip (about ₹X)" in the summary uses $0.30 per clip until Phase 11 sets the real RunPod prices.
+- Re-approval (A7.4): any change in a number that was below 10 counts (e.g. AI clips 0 → 1); the watched numbers are scenes, photos, AI clips, AI pictures, sound effects and recordings. Planning the whole video again after approval re-opens step 4 at once.
+- "Add scene by hand" with no plan yet starts a plain plan (one text scene per sentence, the look's text kind); with a plan it adds a text scene at the pause nearest the typed time. "Start by hand" sits next to "Plan scenes with Claude" so the step can be finished with no Claude key.
+- "Switch to photo" keeps the AI prompt as the photo search words. The cards look has no photo kind, so there it asks the team to pick another kind.
+- The edit panel has simple fields (kind, description, on-screen text, photo words, AI prompt, sound effect, shown source) plus "More details" with the raw scene details for kinds whose fields are richer (chat, split, map…). The server checks every save against the JSON Schema.
+- Task-list approve on step 4 with no scene plan keeps the Phase 2 behaviour (owner only); once a plan exists, approve / ask for changes / send from the task list go through the scene-plan checks.
+- Scene lists are rewritten as a whole on each structural edit (delete + insert, scene ids kept so photos stay attached); if the insert fails the old list is put back.
+- A redo answer is saved only if the scene was not changed meanwhile (checked by its spec hash).
+- Tasks 7–10 were built together in one commit because they share one server module (`web/src/lib/scenes.ts`).
