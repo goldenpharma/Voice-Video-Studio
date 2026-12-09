@@ -1,7 +1,7 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
 import { getSettings } from "@/lib/settings";
-import { budgetStatus, type MeterReading } from "@/lib/budget-status";
+import { computeBudgetStatus, type MeterReading } from "@/lib/budget-status";
 import type { StudioSettings } from "@/lib/settings-schema";
 
 export async function monthSpend(meter: "paid" | "claude" | "modal"): Promise<number> {
@@ -22,7 +22,7 @@ export async function readMeters(settings?: StudioSettings): Promise<{ paid: Met
   const [paid, claude, modal] = await Promise.all([monthSpend("paid"), monthSpend("claude"), monthSpend("modal")]);
   const make = (meter: "paid" | "claude" | "modal", spentInr: number): MeterReading => {
     const capInr = capFor(meter, s);
-    return { meter, spentInr, capInr, ...budgetStatus(spentInr, capInr, s.budget_warn_percent) };
+    return { meter, spentInr, capInr, ...computeBudgetStatus(spentInr, capInr, s.budget_warn_percent) };
   };
   return { paid: make("paid", paid), claude: make("claude", claude), modal: make("modal", modal) };
 }

@@ -10,7 +10,7 @@ export type MeterReading = {
   percent: number;
 };
 
-export function budgetStatus(spentInr: number, capInr: number | null, warnPercent: number): { level: BudgetLevel; percent: number } {
+export function computeBudgetStatus(spentInr: number, capInr: number | null, warnPercent: number): { level: BudgetLevel; percent: number } {
   if (capInr === null) return { level: "ok", percent: 0 };
   if (capInr <= 0) return { level: "stopped", percent: 100 };
   const percent = (spentInr / capInr) * 100;

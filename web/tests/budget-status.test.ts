@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { budgetStatus } from "@/lib/budget-status";
+import { computeBudgetStatus } from "@/lib/budget-status";
 import { DEFAULT_SETTINGS, mergeSettings } from "@/lib/settings-schema";
 import { isActive, titleForPath, COMING_LATER } from "@/components/shell/nav";
 
-describe("budgetStatus", () => {
-  it("is ok under the warning level", () => expect(budgetStatus(500, 1000, 80).level).toBe("ok"));
-  it("warns at 80%", () => expect(budgetStatus(800, 1000, 80).level).toBe("warn"));
-  it("stops at 100%", () => expect(budgetStatus(1000, 1000, 80)).toEqual({ level: "stopped", percent: 100 }));
-  it("has no cap for the information-only meter", () => expect(budgetStatus(5000, null, 80).level).toBe("ok"));
+describe("computeBudgetStatus", () => {
+  it("is ok under the warning level", () => expect(computeBudgetStatus(500, 1000, 80).level).toBe("ok"));
+  it("warns at 80%", () => expect(computeBudgetStatus(800, 1000, 80).level).toBe("warn"));
+  it("stops at 100%", () => expect(computeBudgetStatus(1000, 1000, 80)).toEqual({ level: "stopped", percent: 100 }));
+  it("has no cap for the information-only meter", () => expect(computeBudgetStatus(5000, null, 80).level).toBe("ok"));
 });
 
 describe("settings merge", () => {
