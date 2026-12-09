@@ -92,3 +92,21 @@ Migration: `supabase/migrations/20261209001000_studio_recordings.sql` (not appli
 - A10.7 (Assumed) Members mark recording sections by hand on a scrubber; the app does not detect sections itself.
 
 ## Decided during build
+- Phase 9 fixes done first (coordinator request): download links save under the video's name (`createSignedUrl(path, 3600, { download })`), the full video's time left follows the live percent, placeholder stripes use only rule 17 colours, and the sample pill says "Needs your approval" to the owner.
+- The doodle look moved onto the engine interface unchanged (snapshot of its stills made from the Phase 9 code still matches).
+- Cards and maps scenes draw the chapter label small at the top left, like the doodle header, so the chapter check works the same way.
+- Cards: footage loops are snapped to source frames whose own time is inside the section (not even the frame before its start can show). Clip arrow notes are placed automatically; an optional x/y (0–1) points the arrow at a spot. The field is called `arrows` (the common `notes` field stays the planner's notes).
+- Cards: footage comes from the sides' recordings (Photos tab → Recordings), not from a recording attached per scene; `clip`, `split`, `score`, `hook` and `chat` no longer ask for a scene recording on the Photos tab. The `recording` kind still takes a per-scene recording in any look, or a side + section.
+- The Phase 7 cards and maps schemas were replaced by ones that match the engines (sides and section names instead of `src`/times; `stops` and start/end views on maps; `pull_out` move); the schema fixtures, the worker copy and the canned plans were updated with them.
+- Map shapes: Natural Earth 1:50m states/provinces (covers the large countries) instead of 1:10m admin-1, to keep the bundle small (countries 237, states 293, places 7,342). The data is committed in `worker/assets/maps/` (made once by `worker/scripts/prep_maps.py`) rather than downloaded at image build, so builds do not depend on a download. Place search also knows each city's other spellings plus a few common English ones (Samarkand → Samarqand).
+- The web copies of the place and region lists live in `web/src/lib/shared/` and are loaded only when the region or route form opens (not under `public/`, which the sign-in middleware would guard).
+- Maps: Barlow Condensed (OFL) is bundled; labels and the date/quote/title cards use it. Pillow's wide polygon outline was too slow, so borders are drawn as lines (about 0.2 s a frame).
+- Maps: a photo too narrow for a full-frame push-in (rule 18, or narrower than the frame) is shown smaller in a thin frame, never blown up.
+- QC: a `hook` scene counts as moving footage for the 12-second still rule. The hook-captions check needs the alignment's word timings, so the app sends the words up to the end of the last hook scene with every build of a cards video.
+- "Preview this scene" previews the unsaved details in the panel (checked against the schema first) and is offered for every built look, not only cards and maps.
+- A cards sample may build without recordings (a quiet panel shows instead); the full video is refused with the scene and side named, and the Build tab shows a "Recordings" line.
+- The private-details tick is shown before the upload and checked again on the server when the recording is attached to a side; the asset records who ticked it and when.
+- Close-ups are drawn on a paused frame of the recording (or its poster) with a 3×3 grid and snapped to 16:9 so a close-up fills a card.
+- The contact-sheet snapshots are of 20-second fixture films (the render fixtures' voice and pause map), not 60 seconds, to keep the test run short; both films render end to end through `render.full` with sync, loudness and every check measured.
+- The `painted` look is still refused by the worker and the app until Phase 11.
+

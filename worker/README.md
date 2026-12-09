@@ -186,3 +186,19 @@ to the job scratch folders).
 - Music: `MUSIC_MOCK=1` makes a synthetic tune (no key). Real tracks use the owner's ElevenLabs key
   (`elevenlabs_api_key`) and are paid — the app reserves the ₹ cost first.
 - Tests make real small renders with the local ffmpeg: `pytest tests/test_render_*.py tests/test_music_jobs.py`.
+
+## Cards and maps looks (Phase 10)
+
+- Engine interface: `studio_worker/render/engines/__init__.py` (`make(project)`, `prepare(project) -> ctx`,
+  `frame(scene, local_t, progress, ctx)`, `stills(...)`). Looks: `doodle.py`, `cards.py` (comparison cards, drawn at
+  15 fps and written at 30, the hook at 30), `maps.py` (dark maps). `recording` scenes work in any look (`shared.py`).
+- Screen recordings: each side's recording is extracted once at 15 fps, 1280 px wide, into `/cache/footage/<asset id>`
+  (purged after 24 hours with the rest of `/cache`); a scene loops only inside its marked section.
+- Map data: `assets/maps/` (Natural Earth, public domain), made by `scripts/prep_maps.py`; Barlow Condensed (OFL) is
+  in `assets/fonts/`. No online map tiles.
+- New job: `render.scene_stills` (CPU) — three stills of one scene for "Preview this scene", any look.
+- Extra quality checks (`render/qc_looks.py`): cards — footage stays in its section, hook captions match the spoken
+  words; maps — every quote card has a source, map labels fit on screen.
+- Tests: `pytest tests/test_render_engines.py tests/test_render_cards*.py tests/test_render_maps.py
+  tests/test_render_looks_*.py` (real small renders; snapshots in `tests/snapshots/`, refresh with `UPDATE_SNAPSHOTS=1`).
+
