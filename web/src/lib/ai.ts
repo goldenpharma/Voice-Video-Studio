@@ -530,7 +530,7 @@ async function attach(projectId: string, sceneId: string, assetId: string, membe
 }
 
 /** "Use" a past result (pictures: click a thumbnail; clips: the Use button). A clip counts against the per-video limit. */
-export async function useResult(me: Member, projectId: string, sceneId: string, generationId: string): Promise<Ok | Fail> {
+export async function pickResult(me: Member, projectId: string, sceneId: string, generationId: string): Promise<Ok | Fail> {
   if (!UUID_RE.test(generationId)) return no("That result is not here.");
   const { data } = await studioDb().from("ai_generations").select(GEN_COLUMNS).eq("id", generationId).maybeSingle();
   const g = data as GenerationRow | null;

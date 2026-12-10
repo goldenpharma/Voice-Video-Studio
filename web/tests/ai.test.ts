@@ -281,7 +281,7 @@ describe("Make AI clip (rule 5)", () => {
     await ai.onAiComplete({ ...job, status: "done" } as never, result);
     expect(db.rows("assets")[0]).toMatchObject({ kind: "ai_clip" });
     expect(db.rows("scene_assets")).toHaveLength(0);
-    const used = await ai.useResult(EDITOR as never, P, sid(0), gen.id as string);
+    const used = await ai.pickResult(EDITOR as never, P, sid(0), gen.id as string);
     expect(used.ok).toBe(true);
     expect(db.rows("scene_assets")[0]).toMatchObject({ scene_id: sid(0), asset_id: db.rows("assets")[0]!.id });
   });
@@ -293,7 +293,7 @@ describe("Make AI clip (rule 5)", () => {
     ]);
     await ai.makeClip(EDITOR as never, P, sid(0), {});
     clipDone(db.rows("ai_generations")[0]!, "dddddddd-dddd-4ddd-8ddd-dddddddddddd");
-    await ai.useResult(EDITOR as never, P, sid(0), db.rows("ai_generations")[0]!.id as string);
+    await ai.pickResult(EDITOR as never, P, sid(0), db.rows("ai_generations")[0]!.id as string);
     const r = await ai.makeClip(EDITOR as never, P, sid(1), {});
     expect(r).toEqual({ ok: false, error: "This video already has its 1 AI clip. Remove it or ask the owner to raise the limit." });
     expect(started).toHaveLength(1);

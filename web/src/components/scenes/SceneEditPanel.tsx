@@ -6,7 +6,8 @@ import { Button, Dialog, NotConnected, inputClass, useToast } from "@/components
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { KindForm } from "@/components/scenes/KindForm";
 import { formProblems, hasForm, titleWarning, wordsInScene, type SideOption, type WordTime } from "@/lib/scenes/forms";
-import { previewSceneAction, previewStillsAction } from "@/app/(app)/projects/[id]/scenes-actions";
+import { previewSceneAction, previewStillsAction, saveSceneAction } from "@/app/(app)/projects/[id]/scenes-actions";
+import { AiScenePanel } from "@/components/scenes/AiScenePanel";
 import { ContentCheckLine } from "@/components/content/ContentCheckLine";
 import { checkContent, type ContentCheck } from "@/lib/content-check";
 import { KIND_LABELS, SFX_LABELS, SFX_NAMES, AI_KINDS, type Look } from "@/lib/scenes/schema";
@@ -65,6 +66,7 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
   const [spec, setSpec] = useState<Record<string, unknown>>(scene.spec);
   const [raw, setRaw] = useState(JSON.stringify(scene.spec, null, 2));
   const [rawError, setRawError] = useState<string | null>(null);
+  const toast = useToast();
 
   const isAi = (AI_KINDS as readonly string[]).includes(kind);
   const set = (k: string, v: unknown) => {
@@ -86,6 +88,16 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
   const warning = titleWarning(look, kind, scene.t1 - scene.t0);
   const sceneWords = useMemo(() => wordsInScene(wordTimes, scene.t0, scene.t1), [wordTimes, scene.t0, scene.t1]);
   const blocked = Boolean(textCheck.message || promptCheck.message || problems.length);
+  /** The AI panel paints what is saved: save the draft first, keeping the panel open. */
+  const saveDraft = async (): Promise<boolean> => {
+    if (!projectId || readOnly || blocked || rawError) {
+      if (blocked || rawError) toast("Fix the scene first.", "error");
+      return !blocked && !rawError && !readOnly;
+    }
+    const r = await saveSceneAction(projectId, scene.id, { kind, description, spec });
+    if (!r.ok) toast(r.error, "error");
+    return r.ok;
+  };
   const replaceSpec = (next: Record<string, unknown>) => {
     setSpec(next);
     setRaw(JSON.stringify(next, null, 2));
@@ -186,6 +198,24 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
             <textarea className={`${inputClass} min-h-24 py-2`} value={prompt} maxLength={1000} disabled={readOnly} onChange={(e) => set("prompt", e.target.value)} />
           </label>
           <ContentCheckLine check={promptCheck} onSwitchToPhoto={readOnly ? undefined : onSwitchToPhoto} />
+          {projectId && (kind === "ai_picture" || kind === "ai_clip") ? (
+            <div className="mt-3">
+              <AiScenePanel
+                key={kind}
+                projectId={projectId}
+                sceneId={scene.id}
+                kind={kind}
+                look={look}
+                spec={spec}
+                onSpec={set}
+                sceneSeconds={scene.t1 - scene.t0}
+                readOnly={readOnly}
+                promptBlocked={Boolean(promptCheck.blocked) || prompt.trim().length < 3}
+                saveDraft={saveDraft}
+                isOwner={isOwner}
+              />
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -199,7 +229,7 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
           ))}
         </ul>
       ) : null}
-      {projectId && look !== "painted" ? <ScenePreview projectId={projectId} sceneId={scene.id} kind={kind} spec={spec} workerOn={workerOn} isOwner={isOwner} disabled={problems.length > 0} /> : null}
+      {projectId && !isAi ? <ScenePreview projectId={projectId} sceneId={scene.id} kind={kind} spec={spec} workerOn={workerOn} isOwner={isOwner} disabled={problems.length > 0} /> : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm">
