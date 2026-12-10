@@ -1,5 +1,6 @@
 "use client";
 
+import { LimitLine } from "@/components/ui/LimitLine";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, useTransition } from "react";
 import { AlertTriangle, CheckCircle2, ChevronDown, Clock, Music, Volume2 } from "lucide-react";
@@ -171,7 +172,7 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
         <textarea className={`${inputClass} min-h-20 py-2`} value={notes} maxLength={2000} disabled={readOnly} placeholder="e.g. Use real photos for every phone" onChange={(e) => setNotes(e.target.value)} />
       </label>
       <ContentCheckLine check={notesCheck} />
-      {data.claude.line ? <p className={cn("mt-3 rounded-lg px-3 py-2 text-sm", data.claude.line.tone === "red" ? "bg-accent/10 text-accent" : "bg-amber-500/15 text-amber-800 dark:text-amber-300")}>{data.claude.line.text}</p> : null}
+      {data.claude.line ? <LimitLine className="mt-3" tone={data.claude.line.tone} text={data.claude.line.text} /> : null}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {claudeGate(
           <>

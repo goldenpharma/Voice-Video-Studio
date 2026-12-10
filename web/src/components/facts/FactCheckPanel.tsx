@@ -1,5 +1,6 @@
 "use client";
 
+import { LimitLine } from "@/components/ui/LimitLine";
 import { useRouter } from "next/navigation";
 import { useCallback, useState, useTransition, type ReactNode } from "react";
 import { CheckCircle2, Copy, ExternalLink } from "lucide-react";
@@ -83,7 +84,7 @@ export function FactCheckPanel({ projectId, data, workerOn, isOwner, readOnly }:
           </Pill>
         ) : null}
       </div>
-      {data.claude.line ? <p className={cn("mt-3 rounded-lg px-3 py-2 text-sm", data.claude.line.tone === "red" ? "bg-accent/10 text-accent" : "bg-amber-500/15 text-amber-800 dark:text-amber-300")}>{data.claude.line.text}</p> : null}
+      {data.claude.line ? <LimitLine className="mt-3" tone={data.claude.line.tone} text={data.claude.line.text} /> : null}
 
       <div className="mt-4 flex flex-wrap items-start gap-4">
         {claudeButton("Find facts in this script", data.costs.find, 0, () => act(() => findFactsAction(projectId), (d) => d?.jobId && setJobs((j) => ({ ...j, fact_list: d.jobId }))))}

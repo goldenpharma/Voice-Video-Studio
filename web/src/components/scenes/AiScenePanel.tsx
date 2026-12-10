@@ -1,5 +1,6 @@
 "use client";
 
+import { LimitLine } from "@/components/ui/LimitLine";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Clapperboard, Paintbrush, Trash2 } from "lucide-react";
@@ -198,9 +199,9 @@ export function AiScenePanel({ projectId, sceneId, kind, look, spec, onSpec, sce
 
       {!view.connected ? <NotConnected isOwner={isOwner} what="RunPod" /> : null}
       {view.money.line ? (
-        <p className={`text-sm ${stopped ? "text-accent" : "text-amber-700 dark:text-amber-400"}`} data-testid="ai-budget-line">
-          {view.money.line}
-        </p>
+        <div data-testid="ai-budget-line">
+          <LimitLine tone={stopped ? "red" : "amber"} text={view.money.line} />
+        </div>
       ) : null}
       {isClip && view.clipCap?.reason ? (
         <p className="text-sm text-accent" data-testid="clip-cap-line">

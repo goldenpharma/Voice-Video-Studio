@@ -1,5 +1,6 @@
 "use client";
 
+import { LimitLine } from "@/components/ui/LimitLine";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { History, Mic, Settings2, Trash2 } from "lucide-react";
 import { Button, Card, CostTag, Dialog, ErrorState, NotConnected, ProgressBar, Slider, Tabs, useToast } from "@/components/ui";
@@ -279,7 +280,7 @@ export function VoiceStudio(props: VoiceStudioProps) {
     <div className="sticky bottom-0 z-10 -mx-4 border-t border-zinc-200 bg-zinc-50/95 px-4 py-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95 sm:mx-0 sm:rounded-xl sm:border">
       {tooLong ? <p className="mb-2 text-sm font-medium text-accent">This is very long. Split it into two takes.</p> : null}
       {voice?.isPaid && props.money.line ? (
-        <p className={cn("mb-2 text-sm font-medium", props.money.line.tone === "red" ? "text-accent" : "text-amber-700 dark:text-amber-400")}>{props.money.line.text}</p>
+        <LimitLine className="mb-2" tone={props.money.line.tone} text={props.money.line.text} />
       ) : null}
       {error ? (
         <p role="alert" className="mb-2 text-sm font-medium text-accent">

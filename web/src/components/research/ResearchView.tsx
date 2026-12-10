@@ -1,5 +1,6 @@
 "use client";
 
+import { LimitLine } from "@/components/ui/LimitLine";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
@@ -151,11 +152,7 @@ export function ResearchView({ data }: { data: ResearchData }) {
           </Button>
         </div>
       </div>
-      {data.claude.line ? (
-        <p className={cn("rounded-lg px-3 py-2 text-sm", data.claude.line.tone === "red" ? "bg-accent/10 text-accent" : "bg-amber-500/15 text-amber-800 dark:text-amber-300")} role="status">
-          {data.claude.line.text}
-        </p>
-      ) : null}
+      {data.claude.line ? <LimitLine tone={data.claude.line.tone} text={data.claude.line.text} /> : null}
       {readOnly && s?.projectId ? (
         <Card className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm">This research already made a video, so it opens read-only.</p>

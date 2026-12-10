@@ -1,5 +1,6 @@
 "use client";
 
+import { LimitLine } from "@/components/ui/LimitLine";
 import { useEffect, useMemo, useState } from "react";
 import { Button, CostTag, Dialog, NotConnected, inputClass, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
@@ -157,7 +158,7 @@ export function RevoiceDialog({
             {plan ? <CostTag inr={plan.estimateInr} free={!plan.paid} /> : null}
           </div>
         )}
-        {plan?.paid && data.money.line ? <p className={data.money.line.tone === "red" ? "text-accent" : "text-amber-600 dark:text-amber-400"}>{data.money.line.text}</p> : null}
+        {plan?.paid && data.money.line ? <LimitLine tone={data.money.line.tone} text={data.money.line.text} /> : null}
         {confirm !== null ? (
           <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
             <p>This line costs about {formatINR(confirm)}. Make it?</p>
