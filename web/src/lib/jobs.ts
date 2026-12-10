@@ -24,6 +24,7 @@ import {
 import type { SecretName } from "@/lib/secret-names";
 import { accessTokenFor } from "@/lib/youtube-oauth";
 import { logTransfer } from "@/lib/transfer-log";
+import { PAID_WITHOUT_SPEND_MESSAGE, paidWithoutSpend } from "@/lib/paid-jobs";
 
 /**
  * Rule 15: job types that put a video on YouTube through the API. They are refused unless the owner has ticked
@@ -279,6 +280,8 @@ export async function startJob(req: StartJobInput): Promise<StartJobResult> {
   const def = jobTypeDef(req.type);
   if (!def) return { ok: false, reason: "unknown_type", message: "This kind of job does not exist." };
   if (AUDIT_GATED_TYPES.includes(req.type) && !(await auditApproved())) return { ok: false, reason: "failed", message: AUDIT_OFF_MESSAGE };
+  // Rule 4: a paid job type never starts without its money reserved first.
+  if (paidWithoutSpend(def, req.input, req.spend)) return { ok: false, reason: "failed", message: PAID_WITHOUT_SPEND_MESSAGE };
   const cfg = await getWorkerConfig();
   if (!cfg) return { ok: false, reason: "not_connected", message: NOT_CONNECTED_MESSAGE };
 

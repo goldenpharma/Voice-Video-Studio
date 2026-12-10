@@ -21,6 +21,12 @@ export type JobTypeDef = {
   stepOnDone: "done" | "needs_owner";
   /** Plain-words title when the caller gives none. */
   defaultTitle: string;
+  /**
+   * Paid actions (rule 4, Phase 17 guard): "always" — never started without a `spend` block; "by_provider" — needs one
+   * when the job's voice provider is paid (ElevenLabs, Google, Sarvam). startJob refuses either without it, and
+   * scripts/check-paid-jobs.mjs fails the build on a startJob call for these types that has no `spend`.
+   */
+  paid?: "always" | "by_provider";
 };
 
 export const JOB_TYPES = {
@@ -44,6 +50,7 @@ export const JOB_TYPES = {
   },
   // Phase 4 — Voice Studio. Paid providers run on the CPU pool and name their key per job (startJob `compute`/`keys`).
   "voice.generate": {
+    paid: "by_provider",
     compute: "gpu",
     keys: [],
     uploads: { voice_chunk: "working", voice_wav: "working", voice_mp3: "working" },
@@ -53,6 +60,7 @@ export const JOB_TYPES = {
     defaultTitle: "Making a voiceover",
   },
   "voice.redo_chunk": {
+    paid: "by_provider",
     compute: "gpu",
     keys: [],
     uploads: { voice_chunk: "working", voice_wav: "working", voice_mp3: "working" },
@@ -62,6 +70,7 @@ export const JOB_TYPES = {
     defaultTitle: "Making one paragraph again",
   },
   "voice.preview": {
+    paid: "by_provider",
     compute: "gpu",
     keys: [],
     uploads: { voice_preview: "keep" },
@@ -136,6 +145,7 @@ export const JOB_TYPES = {
   },
   // Phase 6 — Research and Fact check. Claude jobs use the owner's Claude key on its own meter (`claude`).
   "llm.angles": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
@@ -145,6 +155,7 @@ export const JOB_TYPES = {
     defaultTitle: "Asking Claude for angles",
   },
   "llm.titles": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
@@ -154,6 +165,7 @@ export const JOB_TYPES = {
     defaultTitle: "Asking Claude for 3 titles",
   },
   "llm.script_part": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
@@ -163,6 +175,7 @@ export const JOB_TYPES = {
     defaultTitle: "Writing the script with Claude",
   },
   "llm.rewrite_line": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
@@ -172,6 +185,7 @@ export const JOB_TYPES = {
     defaultTitle: "Rewriting one line",
   },
   "llm.fact_list": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
@@ -181,6 +195,7 @@ export const JOB_TYPES = {
     defaultTitle: "Finding the facts in the script",
   },
   "llm.fact_check": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
@@ -190,6 +205,7 @@ export const JOB_TYPES = {
     defaultTitle: "Checking the facts",
   },
   "llm.key_test": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
@@ -200,6 +216,7 @@ export const JOB_TYPES = {
   },
   // Phase 7 — scene plan (STOP 1). Claude on the `claude` meter, like Phase 6.
   "llm.scene_plan": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
@@ -209,6 +226,7 @@ export const JOB_TYPES = {
     defaultTitle: "Planning the scenes",
   },
   "llm.scene_redo": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
@@ -331,6 +349,7 @@ export const JOB_TYPES = {
     defaultTitle: "Previewing a scene",
   },
   "music.generate": {
+    paid: "always",
     compute: "cpu",
     keys: ["elevenlabs_api_key"],
     uploads: { music_track: "working" },
@@ -349,6 +368,7 @@ export const JOB_TYPES = {
     defaultTitle: "Checking the music track",
   },
   "ai.picture": {
+    paid: "always",
     compute: "cpu",
     keys: ["runpod_api_key"],
     uploads: { ai_picture: "working", ai_preview: "working" },
@@ -358,6 +378,7 @@ export const JOB_TYPES = {
     defaultTitle: "Painting AI pictures",
   },
   "ai.clip": {
+    paid: "always",
     compute: "cpu",
     keys: ["runpod_api_key"],
     uploads: { ai_clip: "working", ai_preview: "working" },
@@ -396,6 +417,7 @@ export const JOB_TYPES = {
   },
   // Paid voices run on the CPU pool and name their key per job (startJob `compute`/`keys`), as for voice.generate.
   "edit.revoice": {
+    paid: "by_provider",
     compute: "gpu",
     keys: [],
     uploads: { revoice_audio: "working" },
@@ -434,6 +456,7 @@ export const JOB_TYPES = {
   },
   // Optional: Claude ranks the free scorer's windows (the owner's Claude key, `claude` meter).
   "llm.shorts_pick": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
@@ -454,6 +477,7 @@ export const JOB_TYPES = {
     defaultTitle: "Checking a thumbnail",
   },
   "llm.description_bits": {
+    paid: "always",
     compute: "cpu",
     keys: ["anthropic_api_key"],
     uploads: {},
