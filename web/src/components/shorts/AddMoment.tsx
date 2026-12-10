@@ -19,7 +19,9 @@ export function AddMoment({ sourceId, pauses, duration, disabled, onAdded }: { s
   return (
     <Card className="space-y-3" data-testid="add-moment">
       <h3 className="font-heading text-lg">Add my own</h3>
-      <p className="text-sm text-zinc-500 dark:text-zinc-400">Type where it starts and ends (for example 3:12 and 3:54). Both move to the nearest pause in the voice. The video is {clock(duration)} long.</p>
+      <p className="text-sm text-zinc-500 dark:text-zinc-400">
+        Type where it starts and ends (for example 3:12 and 3:54). Both move to the nearest pause in the voice. The video is {clock(duration)} long.
+      </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField label="Start" inputMode="decimal" placeholder="3:12" value={from} onChange={(e) => setFrom(e.target.value)} error={from && a === null ? "Type a time like 3:12." : null} />
         <TextField label="End" inputMode="decimal" placeholder="3:54" value={to} onChange={(e) => setTo(e.target.value)} error={to && b === null ? "Type a time like 3:54." : null} />

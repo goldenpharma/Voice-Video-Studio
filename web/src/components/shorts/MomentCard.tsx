@@ -11,7 +11,11 @@ import { lengthState, rangeLine, snapTo, stepPoint, type Pause as PauseSpan } fr
 import type { ShortCardData } from "@/lib/shorts";
 
 const LENGTH_TONE = { ok: "green", amber: "amber", bad: "red" } as const;
-const LENGTH_TEXT = { ok: "", amber: " — shorter than 30 s", bad: " — must be 15–60 s" } as const;
+const LENGTH_TEXT = {
+  ok: "",
+  amber: " — shorter than 30 s",
+  bad: " — must be 15–60 s",
+} as const;
 
 /** Plays only the moment's range of the source video (stops at its end; seeking outside jumps back in). */
 export function MiniPlayer({ url, t0, t1, label }: { url: string | null; t0: number; t1: number; label: string }) {
@@ -100,7 +104,14 @@ function Adjust({
         {pauses
           .filter(([p, q]) => q > lo && p < hi)
           .map(([p, q]) => (
-            <div key={`${p}-${q}`} className="absolute inset-y-2 rounded-sm bg-zinc-400/70 dark:bg-zinc-500" style={{ left: pct(Math.max(lo, p)), width: `max(2px, ${((Math.min(hi, q) - Math.max(lo, p)) / span) * 100}%)` }} />
+            <div
+              key={`${p}-${q}`}
+              className="absolute inset-y-2 rounded-sm bg-zinc-400/70 dark:bg-zinc-500"
+              style={{
+                left: pct(Math.max(lo, p)),
+                width: `max(2px, ${((Math.min(hi, q) - Math.max(lo, p)) / span) * 100}%)`,
+              }}
+            />
           ))}
         <div className="absolute inset-y-0 w-0.5 bg-indigo-600" style={{ left: pct(a) }} />
         <div className="absolute inset-y-0 w-0.5 bg-accent" style={{ left: pct(b) }} />
@@ -124,7 +135,10 @@ function Adjust({
           Later <ChevronRight className="h-4 w-4" aria-hidden />
         </Button>
       </div>
-      <p className={cn("text-sm font-medium tabular-nums", st === "ok" ? "text-green-700 dark:text-green-400" : st === "amber" ? "text-amber-700 dark:text-amber-400" : "text-accent")} data-testid="adjust-length">
+      <p
+        className={cn("text-sm font-medium tabular-nums", st === "ok" ? "text-green-700 dark:text-green-400" : st === "amber" ? "text-amber-700 dark:text-amber-400" : "text-accent")}
+        data-testid="adjust-length"
+      >
         {Math.round(b - a)} s{LENGTH_TEXT[st]}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -133,7 +147,10 @@ function Adjust({
           disabled={st === "bad"}
           onClick={async () => {
             setBusy(true);
-            const r = await updateMomentAction(sourceId, moment.id, { t0: a, t1: b });
+            const r = await updateMomentAction(sourceId, moment.id, {
+              t0: a,
+              t1: b,
+            });
             setBusy(false);
             if (!r.ok) {
               toast(r.error, "error");
@@ -215,7 +232,13 @@ export function MomentCard({
             </span>
             {st !== "ok" ? <Pill tone={LENGTH_TONE[st]}>{st === "amber" ? "Under 30 s" : "Too long or short"}</Pill> : null}
             {moment.pickedBy === "claude" ? <Pill tone="indigo">Claude</Pill> : moment.pickedBy === "manual" ? <Pill>By hand</Pill> : null}
-            {moment.status === "ready" ? <Pill tone="green">Made</Pill> : moment.status === "making" ? <Pill tone="indigo">Making</Pill> : moment.status === "failed" ? <Pill tone="red">Not made</Pill> : null}
+            {moment.status === "ready" ? (
+              <Pill tone="green">Made</Pill>
+            ) : moment.status === "making" ? (
+              <Pill tone="indigo">Making</Pill>
+            ) : moment.status === "failed" ? (
+              <Pill tone="red">Not made</Pill>
+            ) : null}
           </div>
           {moment.firstLine ? <p className="break-words font-semibold">{moment.firstLine}</p> : null}
           {moment.lastLine && moment.lastLine !== moment.firstLine ? <p className="break-words text-sm text-zinc-600 dark:text-zinc-300">… {moment.lastLine}</p> : null}
@@ -255,27 +278,29 @@ export function MomentCard({
             if (title.trim() !== moment.title && !titleCheck.blocked) void save({ title });
           }}
         />
-        {titleCheck.message ? <p className="mt-1 text-sm text-accent">{titleCheck.message}</p> : <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{title.trim().length} / 100 — kept for your upload</p>}
+        {titleCheck.message ? (
+          <p className="mt-1 text-sm text-accent">{titleCheck.message}</p>
+        ) : (
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{title.trim().length} / 100 — kept for your upload</p>
+        )}
       </div>
 
       {fill ? (
         <div className="space-y-2">
-          <Slider
-            label="Focus"
-            value={focus}
-            min={0}
-            max={1}
-            step={0.05}
-            onChange={setFocus}
-            format={(v) => (v < 0.34 ? "Left" : v > 0.66 ? "Right" : "Centre")}
-          />
+          <Slider label="Focus" value={focus} min={0} max={1} step={0.05} onChange={setFocus} format={(v) => (v < 0.34 ? "Left" : v > 0.66 ? "Right" : "Centre")} />
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" size="sm" disabled={disabled || making || focus === moment.focus} onClick={() => void save({ focus }, false)}>
               Save focus
             </Button>
             {canFollow ? (
               <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-                <input type="checkbox" className="h-5 w-5 accent-indigo-600" checked={moment.followAction} disabled={disabled || making} onChange={(e) => void save({ followAction: e.target.checked })} />
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 accent-indigo-600"
+                  checked={moment.followAction}
+                  disabled={disabled || making}
+                  onChange={(e) => void save({ followAction: e.target.checked })}
+                />
                 Follow the action
               </label>
             ) : null}
