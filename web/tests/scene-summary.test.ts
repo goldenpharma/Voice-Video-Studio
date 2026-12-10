@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSummary, countPlan, groupChapters, needsReapproval, MAX_SUMMARY_LINES, type SummaryInput, type SummaryScene } from "@/lib/scenes/summary";
 import { needsFor } from "@/lib/scenes/needs";
+import { checkSceneLine } from "@/lib/scenes/ui";
 
 /** A plan with `chapters` chapters of `per` scenes of 4 s each, cuts inside pauses. */
 function plan(chapters: number, per = 5, extra: Partial<SummaryInput> = {}): SummaryInput {
@@ -101,5 +102,15 @@ describe("re-approval rule (A7.4)", () => {
 
   it("never asks before a first approval", () => {
     expect(needsReapproval(null, base, null).again).toBe(false);
+  });
+});
+
+describe("check scene numbers on phones (tidy-up item 2)", () => {
+  it("writes the scene numbers out unless the text already names them", () => {
+    expect(checkSceneLine({ level: "red", text: "2 scenes longer than 12 s", scenes: [3, 7] })).toBe(" (scenes 3, 7)");
+    expect(checkSceneLine({ level: "red", text: "1 cut off a pause", scenes: [4] })).toBe(" (scene 4)");
+    expect(checkSceneLine({ level: "red", text: "x", scenes: [1, 2, 3, 4, 5, 6, 7] })).toBe(" (scenes 1, 2, 3, 4, 5, 6…)");
+    expect(checkSceneLine({ level: "red", text: "Gap before scene 3.", scenes: [3] })).toBe("");
+    expect(checkSceneLine({ level: "ok", text: "0 scenes longer than 12 s", scenes: [] })).toBe("");
   });
 });

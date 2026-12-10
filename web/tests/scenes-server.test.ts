@@ -260,7 +260,8 @@ describe("re-approval after the owner said yes", () => {
     await planned();
     await scenes.approveScenePlan(OWNER as never, P);
     const r = await scenes.splitSceneAt(EDITOR as never, P, sceneRows()[2]!.id as string);
-    expect(r).toMatchObject({ ok: true, data: { reopened: true }, message: REAPPROVAL_MESSAGE });
+    // The toast carries the reason.
+    expect(r).toMatchObject({ ok: true, data: { reopened: true }, message: `${REAPPROVAL_MESSAGE}. The number of scenes changed from 4 to 5.` });
     expect(plan().status).toBe("awaiting_owner");
     expect(step4().state).toBe("needs_owner");
     expect(db.rows("project_activity").map((a) => a.text)).toContain(`${REAPPROVAL_MESSAGE}. The number of scenes changed from 4 to 5.`);

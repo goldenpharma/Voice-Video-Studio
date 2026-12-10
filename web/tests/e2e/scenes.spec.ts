@@ -129,6 +129,12 @@ test("owner reads the summary, filters the scenes and approves STOP 1", async ({
   await expect(page.getByText("It sold badly in its first year.")).toBeVisible();
   await expect(page.getByText("Needs photo")).toBeVisible();
   await expectNoSideScroll(page);
+  // Tapping a "Needs …" label opens that scene's edit panel (phones have no hover).
+  await page.getByRole("button", { name: /^Needs photo — edit scene \d+$/ }).click();
+  const panel = page.getByRole("dialog", { name: /^Scene \d+$/ });
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
 
   await page.getByRole("button", { name: "Photos", exact: true }).click();
   await expect(page.getByTestId("scene-row")).toHaveCount(1);

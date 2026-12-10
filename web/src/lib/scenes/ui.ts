@@ -69,3 +69,14 @@ export function parseClock(text: string): number | null {
   const v = (m[1] ? Number(m[1]) * 60 : 0) + Number(m[2]);
   return Number.isFinite(v) ? v : null;
 }
+
+/**
+ * The scene numbers a check names, written out so a phone (no hover) can see them: "" when the check is fine, names
+ * no scene, or its own text already says which scenes ("Gap before scene 3."). At most 6 numbers, then "…".
+ */
+export function checkSceneLine(c: { level: string; text: string; scenes: number[] }): string {
+  if (c.level === "ok" || !c.scenes.length) return "";
+  if (/\bscenes? \d/i.test(c.text)) return "";
+  const list = c.scenes.slice(0, 6).join(", ");
+  return ` (scene${c.scenes.length === 1 ? "" : "s"} ${list}${c.scenes.length > 6 ? "…" : ""})`;
+}

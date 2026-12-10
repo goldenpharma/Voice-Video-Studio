@@ -627,7 +627,8 @@ async function finishEdit(e: { ctx: Ctx; plan: PlanRow; scenes: SceneRow[] }, r:
   await writeScenes(e.ctx.project.id, e.plan.id, r.scenes, me.id, e.scenes);
   if (e.plan.status === "planning") await studioDb().from("scene_plans").update({ status: "draft" }).eq("id", e.plan.id);
   const ref = await refreshPlan(e.ctx, e.plan, actorOf(me));
-  return { ok: true, data: { reopened: ref.reopened }, message: ref.reopened ? REAPPROVAL_MESSAGE : r.message };
+  // The toast says why the approved plan went back to the owner (e.g. "The number of scenes changed from 4 to 5.").
+  return { ok: true, data: { reopened: ref.reopened }, message: ref.reopened ? `${REAPPROVAL_MESSAGE}. ${ref.why ?? ""}`.trim() : r.message };
 }
 
 // ---------------------------------------------------------------- Phase 12: the timeline editor's way in

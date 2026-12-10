@@ -2,7 +2,7 @@
 
 import { LimitLine } from "@/components/ui/LimitLine";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { AlertTriangle, CheckCircle2, ChevronDown, Clock, Music, Volume2 } from "lucide-react";
 import { Button, Card, CardHint, CardTitle, CostTag, Dialog, NotConnected, Pill, cn, inputClass, useToast, type PillTone } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
@@ -14,7 +14,7 @@ import { formatDuration } from "@/lib/format";
 import { LOOK_LABELS, LOOKS } from "@/lib/channels-core";
 import { KIND_LABELS, SFX_LABELS } from "@/lib/scenes/schema";
 import { NEED_LABELS, type Need } from "@/lib/scenes/needs";
-import { SCENE_FILTERS, matchesFilter, parseClock, timeLabel, type SceneFilter } from "@/lib/scenes/ui";
+import { SCENE_FILTERS, checkSceneLine, matchesFilter, parseClock, timeLabel, type SceneFilter } from "@/lib/scenes/ui";
 import type { ScenesView, SceneItem } from "@/lib/scenes";
 import {
   addSceneAction,
@@ -62,6 +62,23 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
   const [planJob, setPlanJob] = useState<string | null>(data.job?.id ?? null);
   const [redoJobs, setRedoJobs] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<SceneFilter>("all");
+  // "Jump to scene" from a red check: shows every scene, then scrolls to it and outlines it for a moment.
+  const [jump, setJump] = useState<{ idx: number; n: number } | null>(null);
+  const jumpTo = useCallback((idx: number) => {
+    setFilter("all");
+    setJump((j) => ({ idx, n: (j?.n ?? 0) + 1 }));
+  }, []);
+  useEffect(() => {
+    if (!jump) return;
+    const el = document.getElementById(`scene-${jump.idx}`);
+    if (!el) return;
+    const d = el.closest("details");
+    if (d && !d.open) d.open = true;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.focus({ preventScroll: true });
+    const t = setTimeout(() => setJump(null), 2500);
+    return () => clearTimeout(t);
+  }, [jump]);
   const [editing, setEditing] = useState<SceneItem | null>(null);
   const [redoFor, setRedoFor] = useState<SceneItem | null>(null);
   const [hint, setHint] = useState("");
@@ -261,15 +278,35 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
 
   const checksStrip = data.checks.length ? (
     <ul className="flex flex-wrap gap-2" aria-label="Checks">
-      {data.checks.map((c) => (
-        <li key={c.id} className={cn("flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm", CHECK_TONE[c.level])} title={c.scenes.length ? `Scenes ${c.scenes.join(", ")}` : undefined}>
-          {c.level === "ok" ? <CheckCircle2 className="h-4 w-4" aria-hidden /> : <AlertTriangle className="h-4 w-4" aria-hidden />}
-          <span>
-            {c.text}
-            {c.level !== "ok" && c.scenes.length && c.id !== "timing" ? ` (scene ${c.scenes.slice(0, 6).join(", ")}${c.scenes.length > 6 ? "…" : ""})` : ""}
-          </span>
-        </li>
-      ))}
+      {data.checks.map((c) => {
+        const body = (
+          <>
+            {c.level === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden /> : <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />}
+            <span>
+              {c.text}
+              {checkSceneLine(c)}
+            </span>
+          </>
+        );
+        const jumpable = c.level !== "ok" && c.scenes.length > 0;
+        return (
+          <li key={c.id}>
+            {jumpable ? (
+              <button
+                type="button"
+                onClick={() => jumpTo(c.scenes[0]!)}
+                aria-label={`${c.text}${checkSceneLine(c)} — go to scene ${c.scenes[0]}`}
+                className={cn("flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-left text-sm", CHECK_TONE[c.level])}
+                data-testid="check-jump"
+              >
+                {body}
+              </button>
+            ) : (
+              <span className={cn("flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm", CHECK_TONE[c.level])}>{body}</span>
+            )}
+          </li>
+        );
+      })}
     </ul>
   ) : null;
 
@@ -277,15 +314,28 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
     const sfx = Array.isArray(s.spec.sfx) ? (s.spec.sfx as { name?: string }[]).map((e) => SFX_LABELS[e?.name ?? ""] ?? e?.name).filter(Boolean) : [];
     const redo = redoJobs[s.id];
     return (
-      <li key={s.id} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800" data-testid="scene-row">
+      <li
+        key={s.id}
+        id={`scene-${s.idx}`}
+        tabIndex={-1}
+        className={cn("scroll-mt-4 rounded-xl border border-zinc-200 p-3 outline-none dark:border-zinc-800", jump?.idx === s.idx && "ring-2 ring-accent")}
+        data-testid="scene-row"
+      >
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-heading text-lg">{s.idx}</span>
           <span className="text-sm text-zinc-500 dark:text-zinc-400">{timeLabel(s.t0, s.t1)}</span>
           <Pill tone="indigo">{KIND_LABELS[s.kind] ?? s.kind}</Pill>
           {s.needs.map((nd) => (
-            <Pill key={nd} tone={nd === "attention" ? "red" : "amber"}>
-              {NEED_LABELS[nd as Need] ?? nd}
-            </Pill>
+            <button
+              key={nd}
+              type="button"
+              disabled={readOnly}
+              onClick={() => setEditing(s)}
+              aria-label={`${NEED_LABELS[nd as Need] ?? nd} — edit scene ${s.idx}`}
+              className="inline-flex min-h-11 items-center disabled:cursor-default"
+            >
+              <Pill tone={nd === "attention" ? "red" : "amber"}>{NEED_LABELS[nd as Need] ?? nd}</Pill>
+            </button>
           ))}
           {sfx.length ? (
             <Pill>
