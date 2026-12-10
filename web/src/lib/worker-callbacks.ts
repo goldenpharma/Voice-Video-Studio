@@ -1,4 +1,5 @@
 import "server-only";
+import { logTransfer } from "@/lib/transfer-log";
 import { z } from "zod";
 import { studioDb } from "@/lib/supabase/service";
 import { registerFile } from "@/lib/storage";
@@ -131,6 +132,7 @@ export async function handleDownloadUrl(raw: string, headers: Headers): Promise<
   }
   const s = await studioDb().bucket().createSignedUrl(d.path, WORKER_LINK_SECONDS);
   if (s.error || !s.data) return reply(502, { ok: false, error: "storage_failed" });
+  await logTransfer({ who: "worker", path: d.path, jobId: job.id });
   return reply(200, { ok: true, url: s.data.signedUrl });
 }
 

@@ -1,5 +1,6 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
+import { logTransfer } from "@/lib/transfer-log";
 import { startJob, loadJob } from "@/lib/jobs";
 import { getChannelById } from "@/lib/channels";
 import { getProject, updateProject } from "@/lib/projects";
@@ -88,7 +89,9 @@ export async function signedUrlFor(path: string | null, downloadName?: string): 
   const f = await fileState(path);
   if (!path || fileGone(f)) return null;
   const s = downloadName ? await studioDb().bucket().createSignedUrl(path, 3600, { download: downloadName }) : await studioDb().bucket().createSignedUrl(path, 3600);
-  return s.error || !s.data ? null : s.data.signedUrl;
+  if (s.error || !s.data) return null;
+  await logTransfer({ who: "browser", path });
+  return s.data.signedUrl;
 }
 
 async function brandMap(channelId: string): Promise<Record<string, string>> {

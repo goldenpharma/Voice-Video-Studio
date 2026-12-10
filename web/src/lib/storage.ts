@@ -1,6 +1,7 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
 import { getSettings } from "@/lib/settings";
+import { logTransfer } from "@/lib/transfer-log";
 import { expiresAtFor, isStudioPath, mediaPath, type PathSpec, type Retention } from "@/lib/media-paths";
 
 export const DOWNLOAD_URL_SECONDS = 3600;
@@ -14,16 +15,17 @@ export async function createUploadUrl(spec: PathSpec): Promise<{ path: string; t
 }
 
 /** Signed download/preview URL valid for 1 hour. Counts one download. Null if the file is gone. */
-export async function createDownloadUrl(fileId: string): Promise<{ url: string; expiresAt: string | null } | null> {
+export async function createDownloadUrl(fileId: string, memberId: string | null = null): Promise<{ url: string; expiresAt: string | null } | null> {
   const db = studioDb();
-  const { data, error } = await db.from("media_files").select("id, path, deleted_at, expires_at").eq("id", fileId).maybeSingle();
+  const { data, error } = await db.from("media_files").select("id, path, bytes, deleted_at, expires_at").eq("id", fileId).maybeSingle();
   if (error) throw new Error("Could not read the file record");
-  const row = data as { id: string; path: string; deleted_at: string | null; expires_at: string | null } | null;
+  const row = data as { id: string; path: string; bytes?: number | null; deleted_at: string | null; expires_at: string | null } | null;
   if (!row || row.deleted_at) return null;
   if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) return null;
   const signed = await db.bucket().createSignedUrl(row.path, DOWNLOAD_URL_SECONDS);
   if (signed.error || !signed.data) return null;
   await db.rpc("count_download", { p_id: row.id });
+  await logTransfer({ who: "browser", mediaFileId: row.id, bytes: row.bytes ?? null, memberId });
   return { url: signed.data.signedUrl, expiresAt: row.expires_at };
 }
 

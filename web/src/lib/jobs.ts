@@ -23,6 +23,7 @@ import {
 } from "@/lib/jobs-core";
 import type { SecretName } from "@/lib/secret-names";
 import { accessTokenFor } from "@/lib/youtube-oauth";
+import { logTransfer } from "@/lib/transfer-log";
 
 /**
  * Rule 15: job types that put a video on YouTube through the API. They are refused unless the owner has ticked
@@ -157,6 +158,7 @@ export async function sendJob(job: JobRow, cfgIn?: WorkerConfig | null): Promise
     const s = await studioDb().bucket().createSignedUrl(path, WORKER_LINK_SECONDS);
     if (s.error || !s.data) return { ok: false, code: "input_missing" };
     fileUrls[name] = s.data.signedUrl;
+    await logTransfer({ who: "worker", path, jobId: job.id });
   }
 
   const body = {

@@ -1,5 +1,6 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
+import { logTransfer } from "@/lib/transfer-log";
 import { getProject } from "@/lib/projects";
 import { getAlignment } from "@/lib/voiceovers";
 import { effectiveSentences } from "@/lib/timings-core";
@@ -137,7 +138,9 @@ async function fileInfo(paths: string[]): Promise<Map<string, FileInfo>> {
 async function sign(path: string | null, files: Map<string, FileInfo>): Promise<string | null> {
   if (!path || !files.get(path)?.alive) return null;
   const s = await studioDb().bucket().createSignedUrl(path, 3600);
-  return s.error || !s.data ? null : s.data.signedUrl;
+  if (s.error || !s.data) return null;
+  await logTransfer({ who: "browser", path });
+  return s.data.signedUrl;
 }
 
 export type AssetView = {

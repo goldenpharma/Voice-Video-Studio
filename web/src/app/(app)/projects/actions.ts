@@ -339,10 +339,10 @@ export async function duplicateProjectAction(projectId: string): Promise<ActionR
 }
 
 export async function fileLinkAction(fileId: string): Promise<ActionResult<{ url: string }>> {
-  await requireMember();
+  const me = await requireMember();
   if (!UUID.test(fileId)) return fail("That file is not here.");
   try {
-    const link = await createDownloadUrl(fileId);
+    const link = await createDownloadUrl(fileId, me.id);
     if (!link) return fail("This file was deleted after 24 hours. Upload it again to continue.");
     return { ok: true, data: { url: link.url } };
   } catch {
