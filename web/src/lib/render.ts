@@ -581,6 +581,8 @@ export async function startFull(me: Member, projectId: string): Promise<Ok<{ ren
   const p = await prepare(projectId, "full");
   if (!("plan" in p)) return p;
   if (sample.plan_id && sample.plan_id !== p.plan.id) return no("The scene plan changed after the sample was approved. Build the sample again for the owner.");
+  const current = (p.data.scenes as { id: string; t0: number }[]).map((w) => ({ id: w.id, t0: w.t0, hash: p.hashes[w.id] ?? "" }));
+  if (changeSinceApproval(sample, current)?.big) return no(TOO_MANY_CHANGED);
   const r = await startRenderJob(me, projectId, "full", p);
   if (r.ok) await supersede(projectId, "full", r.data.renderId);
   return r.ok ? { ...r, message: "Building the full video." } : r;
@@ -608,7 +610,14 @@ export async function approveSample(me: Member, projectId: string): Promise<Ok |
   const db = studioDb();
   const ins = await db.from("approvals").insert({ project_id: projectId, stop_no: 2, decision: "approved", summary_lines: lines, comment: null, decided_by: me.id });
   if (ins.error) throw new Error("approval not saved");
-  await patchRender(sample.id, { status: "approved", approved_by: me.id, approved_at: new Date().toISOString(), change_comment: null });
+  await patchRender(sample.id, {
+    status: "approved",
+    approved_by: me.id,
+    approved_at: new Date().toISOString(),
+    change_comment: null,
+    // What the owner saw: later rebuilds count their changes against this, not against the last build.
+    sound: { ...((sample.sound as Record<string, unknown>) ?? {}), approved_hashes: sample.scene_hashes ?? {} },
+  });
   const actor = actorOf(me);
   await setStep(projectId, 5, "done", `Approved by ${actor.name}.\n${lines.join("\n")}`, { actor, activity: activityText(actor.name, 5, "approve") });
   return { ok: true, data: undefined, message: "Sample approved. You can build the full video now." };
@@ -1091,8 +1100,15 @@ async function afterRebuild(render: RenderRow): Promise<void> {
   if (!fresh) return;
   const sound = fresh.sound as Record<string, unknown>;
   if (sound.carry_approval && typeof sound.carry_approval === "object") {
-    const c = sound.carry_approval as { by?: unknown; at?: unknown };
-    await patchRender(render.id, { status: "approved", approved_by: typeof c.by === "string" ? c.by : null, approved_at: typeof c.at === "string" ? c.at : new Date().toISOString() });
+    const c = sound.carry_approval as { by?: unknown; at?: unknown; hashes?: unknown };
+    const hashes = c.hashes && typeof c.hashes === "object" && !Array.isArray(c.hashes) ? (c.hashes as Record<string, string>) : null;
+    await patchRender(render.id, {
+      status: "approved",
+      approved_by: typeof c.by === "string" ? c.by : null,
+      approved_at: typeof c.at === "string" ? c.at : new Date().toISOString(),
+      // The owner's approved hashes travel unchanged; the new build's own hashes never replace them.
+      ...(hashes ? { sound: { ...sound, approved_hashes: hashes } } : {}),
+    });
   }
   const prev = typeof sound.replaces === "string" ? await getRender(sound.replaces) : null;
   if (prev && prev.project_id === render.project_id && prev.id !== render.id && prev.video_path) {
@@ -1183,6 +1199,35 @@ function baseOf(rows: RenderRow[]): RenderRow | null {
   return rows.find((r) => r.status === "ready" || r.status === "approved" || (r.status === "superseded" && Boolean(r.video_path))) ?? null;
 }
 
+/**
+ * The scene hashes of the sample as the OWNER approved it (STOP 2). Kept in `sound.approved_hashes` and carried
+ * unchanged through small rebuilds, so "more than 1 in 10 scenes changed" is always counted since the owner's
+ * approval — never since the last small rebuild (many small rebuilds cannot add up to a big change unseen).
+ * A sample approved before this was kept falls back to its own hashes.
+ */
+export function approvedHashesOf(r: Pick<RenderRow, "status" | "sound" | "scene_hashes"> | null | undefined): Record<string, string> | null {
+  if (!r || r.status !== "approved") return null;
+  const kept = (r.sound as Record<string, unknown> | null)?.approved_hashes;
+  if (kept && typeof kept === "object" && !Array.isArray(kept)) return kept as Record<string, string>;
+  return r.scene_hashes ?? {};
+}
+
+/** Scenes changed since the owner approved the sample (inside the sample's length), and whether that is over 1 in 10. */
+export function changeSinceApproval(sample: RenderRow | null | undefined, current: { id: string; t0: number; hash: string }[]): { changed: string[]; big: boolean } | null {
+  const hashes = approvedHashesOf(sample);
+  if (!sample || !hashes || !Object.keys(hashes).length) return null;
+  const tEnd = sample.t_end ?? null;
+  const changed = changedScenes(hashes, current, tEnd);
+  const inRange = tEnd ? current.filter((c) => c.t0 < tEnd - 0.01).length : current.length;
+  return { changed, big: rebuildMode(changed.length, inRange, false).big };
+}
+
+function approvedSampleOf(rows: RenderRow[]): RenderRow | null {
+  return rows.find((r) => r.kind === "sample" && r.status === "approved") ?? null;
+}
+
+export const TOO_MANY_CHANGED = "More than 1 in 10 scenes changed — build a new 2-minute sample for the owner.";
+
 async function peaksUrl(path: unknown): Promise<string | null> {
   return typeof path === "string" && path ? await signedUrlFor(path) : null;
 }
@@ -1268,22 +1313,26 @@ export async function startEditorRebuild(me: Member, projectId: string): Promise
   if (plan.mode === "none" && alive) return no("Nothing changed since the last build.");
   const actor = actorOf(me);
   const sampleApproved = base.kind === "sample" && base.status === "approved";
+  // Counted since the owner's approval of the sample, so several small rebuilds cannot add up to a big change unseen.
+  const sinceApproval = changeSinceApproval(sampleApproved ? base : approvedSampleOf(rows), current);
+  const big = plan.big || Boolean(sinceApproval?.big);
+  const changedCount = Math.max(changed.length, sinceApproval?.changed.length ?? 0);
 
   // A big change to an approved film: the owner sees a new 2-minute sample first (STOP 2 again).
-  if (plan.big && (sampleApproved || base.kind === "full")) {
+  if (big && (sampleApproved || base.kind === "full")) {
     const ps = base.kind === "sample" ? p : await prepare(projectId, "sample");
     if (!("plan" in ps)) return ps;
     const r = await startRenderJob(me, projectId, "sample", ps, { soundExtra: { replaces: base.kind === "sample" ? base.id : null } });
     if (!r.ok) return r;
     await supersede(projectId, "sample", r.data.renderId);
-    await addActivity(projectId, me.id, `${actor.name} changed ${changed.length} scenes in the editor — more than 1 in 10, so the owner approves a new 2-minute sample.`);
-    return { ok: true, data: { ...r.data, mode: "redraw" }, message: `${changed.length} scenes changed — more than 1 in 10, so a new 2-minute sample is being built for the owner to approve.` };
+    await addActivity(projectId, me.id, `${actor.name} changed ${changedCount} scenes in the editor since the owner approved the sample — more than 1 in 10, so the owner approves a new 2-minute sample.`);
+    return { ok: true, data: { ...r.data, mode: "redraw" }, message: `${changedCount} scenes changed since the owner's approval — more than 1 in 10, so a new 2-minute sample is being built for the owner to approve.` };
   }
   if (base.kind === "full") {
     const sample = rows.find((r) => r.kind === "sample" && r.status !== "superseded" && r.status !== "failed");
     if (sample?.status !== "approved") return no("Approve the 2-minute sample first.");
   }
-  const carry = sampleApproved ? { by: base.approved_by, at: base.approved_at } : null;
+  const carry = sampleApproved ? { by: base.approved_by, at: base.approved_at, hashes: approvedHashesOf(base) } : null;
   const extra = { replaces: base.id, ...(carry ? { carry_approval: carry } : {}) };
 
   if (plan.mode === "remix" && alive) {

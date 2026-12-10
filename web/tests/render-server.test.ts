@@ -497,6 +497,51 @@ describe("Phase 12 — Rebuild changes from the editor", () => {
     expect(started[0]!.stepNo).not.toBeNull();
   });
 
+  it("approving the sample keeps what the owner saw; a carried approval keeps it unchanged", async () => {
+    const base = await built({ many: true, approve: true });
+    const approved = renders().find((x) => x.id === base.id)!;
+    expect((approved.sound as Record<string, unknown>).approved_hashes).toEqual(approved.scene_hashes);
+  });
+
+  it("many small rebuilds cannot add up to a big change: counted since the owner's approval", async () => {
+    await built({ many: true, approve: true });
+    const results: string[] = [];
+    for (let round = 0; round < 5; round++) {
+      db.rows("scenes").find((s) => s.id === S(round + 1))!.spec = { layout: "single", items: [{ type: "text", text: `Round ${round}` }] };
+      started.length = 0;
+      const r = await render.startEditorRebuild(OWNER as never, P);
+      if (!r.ok) throw new Error(r.error);
+      const row = renders().find((x) => x.status === "building")!;
+      const carried = Boolean((row.sound as Record<string, unknown>).carry_approval);
+      results.push(carried ? "small" : "new sample");
+      // The worker finishes the build: the new build becomes the base for the next round.
+      const job = db.rows("jobs").find((j) => j.id === r.data!.jobId)!;
+      Object.assign(job, { status: "done" });
+      await render.onRenderComplete(job as never, { ...RESULT, t_end: 12, scene_hashes: {}, video_path: `projects/${P}/render_sample/0000000${round}-aaaa-4aaa-8aaa-aaaaaaaaaaaa.mp4` });
+      db.rows("media_files").push({ id: `fr${round}`, path: `projects/${P}/render_sample/0000000${round}-aaaa-4aaa-8aaa-aaaaaaaaaaaa.mp4`, expires_at: later(), deleted_at: null });
+      if (!carried) break;
+      // The carried approval still points at what the owner saw, not at this build.
+      const now = renders().find((x) => x.id === row.id)!;
+      expect(now.status).toBe("approved");
+      expect((now.sound as Record<string, unknown>).approved_hashes).toEqual((renders().find((x) => x.id !== row.id && (x.sound as Record<string, unknown>)?.approved_hashes)!.sound as Record<string, unknown>).approved_hashes);
+    }
+    // One scene in twelve is fine; the second change since the approval (2 of 12) crosses 1 in 10.
+    expect(results).toEqual(["small", "new sample"]);
+    expect(started.some((j) => j.type === "render.sample" && j.stepNo !== null && j.stepNo !== undefined)).toBe(true);
+  });
+
+  it("Build full video refuses when more than 1 in 10 scenes changed since the approval (no Rebuild pressed)", async () => {
+    await built({ many: true, approve: true });
+    for (const k of [1, 2, 3, 4]) db.rows("scenes").find((s) => s.id === S(k))!.spec = { layout: "single", items: [{ type: "text", text: `Sneaky ${k}` }] };
+    const r = await render.startFull(EDITOR as never, P);
+    expect(r).toEqual({ ok: false, error: "More than 1 in 10 scenes changed — build a new 2-minute sample for the owner." });
+    expect(started).toHaveLength(0);
+    // One small change is still fine.
+    for (const k of [2, 3, 4]) db.rows("scenes").find((s) => s.id === S(k))!.spec = { layout: "single", items: [{ type: "text", text: `Part ${k}` }] };
+    const ok = await render.startFull(EDITOR as never, P);
+    expect(ok.ok).toBe(true);
+  });
+
   it("the editor knows which scenes changed since the build", async () => {
     await built({ many: true });
     db.rows("scenes").find((s) => s.id === S(5))!.spec = { layout: "single", items: [{ type: "text", text: "Other" }] };
