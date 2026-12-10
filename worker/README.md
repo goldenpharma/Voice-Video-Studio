@@ -202,3 +202,18 @@ to the job scratch folders).
 - Tests: `pytest tests/test_render_engines.py tests/test_render_cards*.py tests/test_render_maps.py
   tests/test_render_looks_*.py` (real small renders; snapshots in `tests/snapshots/`, refresh with `UPDATE_SNAPSHOTS=1`).
 
+
+## AI pictures and clips (Phase 11)
+
+- Adapter interface: `studio_worker/ai/base.py` (`generate_image`, `generate_video`, usage with the reported cost).
+  `runpod` (public endpoints: `POST /v2/<endpoint>/run`, then `GET /status/<id>`; key in the `Authorization` header)
+  and `mock`. `AI_MOCK=1` (or provider `mock`) makes a gradient picture / colour-bars clip with no key and no cost.
+  Tests use recorded RunPod answers only (`tests/fixtures/ai/`); no paid call is ever made by a test.
+- Jobs: `ai.picture` (one picture or a "Paint all missing" batch; a refused prompt is skipped, the batch stops when the
+  service stops answering and reports only what it made), `ai.clip` (polls up to 10 minutes; re-encoded to
+  1920×1080, 30 fps, no sound), `ai.key_test` (free health check). The content check and the rule-2 product check run
+  again before anything is sent. Nothing is added or checked about people, faces or animals.
+- Drawing (`render/engines/shared.py`): an AI picture covers 1920×1080 with its move (push-in, pull-out, pan left,
+  pan right, still with sway); in the doodle look it sits in a photo card unless the scene says full screen. An AI
+  clip plays once, then holds its last frame with a 3% push-in. The AI-painted look is `render/engines/painted.py`.
+- Tests: `pytest tests/test_ai_adapters.py tests/test_ai_jobs.py` (a mock-made painted film renders and passes QC).

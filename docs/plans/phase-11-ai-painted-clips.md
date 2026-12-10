@@ -116,3 +116,26 @@ Migration: `supabase/migrations/20261209001100_studio_ai_media.sql` (not applied
 - A11.7 (Assumed) "no text, no watermark, no logo" is added to every AI prompt to keep frames free of labels (rule 3); nothing is added about people or animals.
 
 ## Decided during build
+- Phase 10 review fixes done first (coordinator request): "Remove side C" asks first ("Remove side C and its sections and close-ups?"); region chips and their × button are 44 px; the close-up box is measured on the drawn picture (letterboxing counted); scrubber section bars are 44 px tall; looks smoke checks no sideways scroll at 380 px.
+- Costs shown before running are rounded up: a picture to 5 paise (about ₹0.50), a clip to a whole rupee (5 s about ₹29). Pictures confirm only for batches of ₹50 or more (A11.4); clips always confirm, inside the panel (not a second dialog over the edit dialog).
+- `provider_unreachable` is not added to the app's automatic-retry list (the app and worker lists must stay the same, and a retry would reserve again); the worker asks once more by itself inside the job, which costs nothing.
+- `studio.ai_generations` also keeps `seed` and `start_asset_id` (which picture a clip started from).
+- Pictures attach to their scene by themselves when painted; a clip waits for "Use". The per-video clip limit counts clips used in this video's scenes ("Make again" on the same scene replaces it, so it does not count twice). Paid attempts = clip requests that were sent (refused-before-sending ones cost nothing and do not count).
+- "Paint all missing" reserves only what fits in this month's budget and sends that many (it says how many were left); the worker reports the real cost so any picture not made goes back; scenes whose prompt names a real product or hits a content rule are skipped and named. At most 300 per batch.
+- The panel paints what is saved: "Paint with AI" / "Make AI clip" save the scene's draft first, keeping the panel open.
+- A scene not painted yet shows a quiet card in the 2-minute sample in every look; the full video is refused until every AI picture is painted and every AI clip scene has a clip in use (the Build tab says which scenes).
+- Rule 2 at render time too: an AI picture never fills a real-photo scene's slot, and AI scenes only take an asset of their own kind.
+- AI pictures are not width-gated by rule 18 (that rule is for real photos); they are made at 1344×768 and scaled to cover 1920×1080 with room for the move.
+- AI pictures and clips are not listed in the video's credits (they were made for it; the upload declares the video as AI instead, rule 3).
+- Shared scene schema: `ai_picture` gains `move` (push_in, pull_out, pan_left, pan_right, sway), `frame` (card / full; doodle look only, card by default) and `caption`; `ai_clip` gains `style`, `start_asset_id` and `caption`.
+- "Start from this picture" offers the AI pictures and photos of this video that are ready. RunPod's image-to-video endpoint is sent the picture as a base64 data link in `input.image` (Assumed; the endpoint names are editable in Settings).
+- AI clip frames are extracted once at 15 fps and full 1920 width (like recordings), then drawn at 30 fps; after the clip ends its last frame holds with a 3% push-in.
+- AI-painted look engine: pictures and clips full screen; title and text cards on a dark (20,20,24) backdrop in Inter; captions on a soft gradient at the bottom; small chapter label at the top left; real-product scenes stay real photos. "Preview this scene" is not offered for AI scenes (the painted results show instead) but is for the look's other scenes.
+- The planner is told the chosen style's slug (saved on the video as `painted_style_slug`). Before a plan exists the estimate assumes about one picture every 6 seconds; after planning it counts the planned AI pictures.
+- `uses_ai` is set when a studio-made voice take for the video finishes (every voice provider in the studio is synthetic; an uploaded recording is not), when AI music is made, when a picture is painted and when a clip is used. It is never set back by the app.
+- Settings: "AI clips per video" is now 0–5 (it allowed up to 20); a stored value above 5 falls back to the default 1. The new "AI pictures and clips" card on the Budget tab holds the paid attempts and the three RunPod model names.
+- A style's wording must pass the content check and the real-product check; at least one style always stays on. Sample tiles are name cards (A11.6).
+- RunPod Test asks the picture endpoint's `/health` (free; nothing is painted).
+- Render engine versions moved to doodle-2, cards-2 and maps-2, so cached scenes draw once more after this phase.
+- Two Phase 9/10 tests that expected the painted look to be refused now check an unknown look name instead (the painted look is built); the fake Supabase used by Playwright now carries the 11 styles and the RunPod prices.
+- Not connected (owner's account needed): no RunPod key is saved, so every AI button shows "Not connected yet — add your key in Settings". All AI work was tested on the mock adapter and recorded RunPod answers only; no paid call was made. The migration is written and tested on the in-memory Postgres, not applied; the worker is not deployed.
