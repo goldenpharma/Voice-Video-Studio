@@ -4,8 +4,9 @@
  * and stands in for Supabase Storage (signed upload links). Skipped when the worker's Python is not set up
  * (cd worker && python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt).
  */
+import { startLocalWorker } from "./helpers/local-worker";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -89,18 +90,7 @@ describe.skipIf(!HAVE_PYTHON)("web ↔ local worker", () => {
 
     const port = await freePort();
     workerUrl = `http://127.0.0.1:${port}`;
-    worker = spawn(PYTHON, ["local_server.py"], {
-      cwd: WORKER_DIR,
-      env: { ...process.env, WORKER_SHARED_SECRET: SECRET, APP_BASE_URL: appUrl, PORT: String(port) },
-      stdio: "ignore",
-    });
-    const until = Date.now() + 20_000;
-    for (;;) {
-      const ok = await fetch(`${workerUrl}/health`).then((r) => r.ok).catch(() => false);
-      if (ok) break;
-      if (Date.now() > until) throw new Error("local worker did not start");
-      await new Promise((r) => setTimeout(r, 200));
-    }
+    worker = await startLocalWorker({ python: PYTHON, cwd: WORKER_DIR, port, timeoutMs: 20_000, env: { ...process.env, WORKER_SHARED_SECRET: SECRET, APP_BASE_URL: appUrl, PORT: String(port) } });
   }, 30_000);
 
   afterAll(async () => {

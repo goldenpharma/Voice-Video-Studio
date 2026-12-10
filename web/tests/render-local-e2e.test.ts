@@ -5,8 +5,9 @@
  * Loudness and lengths are measured by the worker on the files it made; the app stores them and the retention.
  * Skipped when the worker's Python is not set up (cd worker && python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt).
  */
+import { startLocalWorker } from "./helpers/local-worker";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -162,17 +163,7 @@ describe.skipIf(!HAVE_PYTHON)("render: web ↔ local worker", () => {
     const port = (probe.address() as AddressInfo).port;
     await new Promise<void>((r) => probe.close(() => r()));
     const tmp = mkdtempSync(path.join(os.tmpdir(), "render-e2e-"));
-    worker = spawn(PYTHON, ["local_server.py"], {
-      cwd: WORKER_DIR,
-      env: { ...process.env, WORKER_SHARED_SECRET: SECRET, APP_BASE_URL: appUrl, PORT: String(port), WORKER_RENDER_CACHE: path.join(tmp, "cache"), WORKER_SCRATCH_DIR: path.join(tmp, "scratch") },
-      stdio: "ignore",
-    });
-    const until = Date.now() + 20_000;
-    for (;;) {
-      if (await fetch(`http://127.0.0.1:${port}/health`).then((r) => r.ok).catch(() => false)) break;
-      if (Date.now() > until) throw new Error("local worker did not start");
-      await new Promise((r) => setTimeout(r, 200));
-    }
+    worker = await startLocalWorker({ python: PYTHON, cwd: WORKER_DIR, port, timeoutMs: 20_000, env: { ...process.env, WORKER_SHARED_SECRET: SECRET, APP_BASE_URL: appUrl, PORT: String(port), WORKER_RENDER_CACHE: path.join(tmp, "cache"), WORKER_SCRATCH_DIR: path.join(tmp, "scratch") } });
     saved.worker_url = `http://127.0.0.1:${port}`;
     saved.worker_shared_secret = SECRET;
     db = new FakeDb();

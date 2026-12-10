@@ -62,7 +62,7 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: worker/requirements-dev.txt
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-noto-core fonts-noto-ui-core fonts-inter  # same list as the worker image (modal_app.APT_PACKAGES)
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
 
@@ -77,7 +77,7 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: worker/requirements-dev.txt
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-noto-core fonts-noto-ui-core fonts-inter  # same list as the worker image (modal_app.APT_PACKAGES)
       - name: Worker Python
         working-directory: worker
         run: python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt

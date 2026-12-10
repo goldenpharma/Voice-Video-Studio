@@ -11,8 +11,9 @@
  * Needs the worker's Python (cd worker && python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt)
  * and ffmpeg; fails (never skips) when they are missing, so a broken setup cannot pass quietly.
  */
+import { startLocalWorker } from "../helpers/local-worker";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { execFileSync, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -192,9 +193,7 @@ describe("Self-test: four looks, script to hand-off pack (local worker, mock pro
     const port = (probeServer.address() as AddressInfo).port;
     await new Promise<void>((r) => probeServer.close(() => r()));
     tmp = mkdtempSync(path.join(os.tmpdir(), "selftest-e2e-"));
-    worker = spawn(PYTHON, ["local_server.py"], {
-      cwd: WORKER_DIR,
-      env: {
+    worker = await startLocalWorker({ python: PYTHON, cwd: WORKER_DIR, port, timeoutMs: 30_000, env: {
         ...process.env,
         WORKER_SHARED_SECRET: SECRET,
         APP_BASE_URL: appUrl,
@@ -206,15 +205,7 @@ describe("Self-test: four looks, script to hand-off pack (local worker, mock pro
         AI_MOCK: "1",
         MUSIC_MOCK: "1",
         YOUTUBE_MOCK: "1",
-      },
-      stdio: "ignore",
-    });
-    const until = Date.now() + 30_000;
-    for (;;) {
-      if (await fetch(`http://127.0.0.1:${port}/health`).then((r) => r.ok).catch(() => false)) break;
-      if (Date.now() > until) throw new Error("local worker did not start");
-      await new Promise((r) => setTimeout(r, 200));
-    }
+      } });
     saved.worker_url = `http://127.0.0.1:${port}`;
     saved.worker_shared_secret = SECRET;
     db = new FakeDb();
