@@ -676,3 +676,73 @@ export async function startClaudeKeyTest(me: Member): Promise<Result<{ jobId: st
   });
   return r.ok ? { ok: true, data: { jobId: r.jobId }, message: quote.line } : { ok: false, error: r.message };
 }
+
+// ---------------------------------------------------------------- Phase 16: wrap-up "next topic" (search first)
+
+export type NextTopicResult = { id: string; title: string; channel: string; views: number | null; competitor: boolean; close: boolean };
+export type NextTopicSearch = { runId: string; topic: string; coverage: string; results: NextTopicResult[] };
+
+/**
+ * Step 13's "Search YouTube first": the same free YouTube search as Research, saved as a `search` run on the video
+ * (no session). The wrap-up can only save a next-topic idea that has such a run for the same topic (server rule).
+ */
+export async function searchNextTopic(me: Member, projectId: string, channelId: string, topicIn: string, fetchImpl: typeof fetch = fetch, now = new Date()): Promise<Result<NextTopicSearch>> {
+  const topic = topicIn.trim().slice(0, 300);
+  if (topic.length < 3) return { ok: false, error: "Type a topic of at least 3 letters." };
+  const channel = await getChannelById(channelId);
+  if (!channel) return { ok: false, error: "The channel for this video is gone." };
+  const found = await searchYouTube(topic, fetchImpl, now);
+  if (!found.ok) return { ok: false, error: (found as YtFailure).message };
+  const rules = await competitorRules(channel.id);
+  const competitors = channel.competitors.flatMap((c) => [c.name, c.handle]).filter(Boolean);
+  const rows = pickResults(topic, found.videos, found.channels, { rules, competitors, now });
+  const results: NextTopicResult[] = rows.slice(0, 10).map((r) => ({ id: r.id, title: r.title.slice(0, 200), channel: r.channelTitle.slice(0, 120), views: r.views, competitor: r.competitor, close: r.close }));
+  const coverage = coverageLine(rows);
+  const { data, error } = await studioDb()
+    .from("research_runs")
+    .insert({
+      session_id: null,
+      project_id: projectId,
+      kind: "search",
+      input: { topic, topic_key: topicKey(topic), for: "wrap_up" },
+      output: { count: rows.length, units: found.unitsUsed, coverage, results, worker_results: resultsForWorker(rows) },
+      tokens_in: 0,
+      tokens_out: 0,
+      searches: 0,
+      cost_usd: 0,
+      status: "done",
+      created_by: me.id,
+      created_at: now.toISOString(),
+    })
+    .select("id")
+    .single();
+  if (error || !data) return { ok: false, error: "Could not save the search. Try again." };
+  return { ok: true, data: { runId: (data as { id: string }).id, topic, coverage, results }, message: coverage };
+}
+
+/** The wrap-up search run for this video, if it is for the same topic and less than 24 hours old. */
+export async function wrapUpSearchRun(projectId: string, runId: string, topic: string, now = new Date()): Promise<{ id: string; output: Record<string, unknown> } | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(runId)) return null;
+  const { data } = await studioDb().from("research_runs").select("id, project_id, kind, status, created_at, input, output").eq("id", runId).maybeSingle();
+  const r = data as { id: string; project_id: string | null; kind: string; status: string; created_at: string; input: unknown; output: Record<string, unknown> | null } | null;
+  if (!r || r.project_id !== projectId) return null;
+  return hasRecentSearch([r], topic, now) ? { id: r.id, output: r.output ?? {} } : null;
+}
+
+/** "Suggest next topic with Claude": up to 5 angles from the wrap-up search's results (Claude meter, cost first). */
+export async function startNextTopicIdeas(me: Member, projectId: string, channelId: string, runId: string, topic: string): Promise<Result<{ jobId: string }>> {
+  const run = await wrapUpSearchRun(projectId, runId, topic);
+  if (!run) return { ok: false, error: `${SEARCH_FIRST_MESSAGE}: no YouTube search for this topic in the last 24 hours.` };
+  const channel = await getChannelById(channelId);
+  if (!channel) return { ok: false, error: "The channel for this video is gone." };
+  const results = Array.isArray(run.output.worker_results) ? run.output.worker_results : [];
+  return startClaudeJob(me, {
+    type: "llm.angles",
+    kind: "angles",
+    session: null,
+    projectId,
+    title: `Next topic ideas — ${topic}`.slice(0, 200),
+    input: { channel: profile(channel), topic, searched: true, results, transcripts: [], for: "wrap_up" },
+    maxTokens: CLAUDE_MAX_TOKENS["llm.angles"],
+  });
+}

@@ -32,7 +32,7 @@ export const STEPS: readonly StepInfo[] = [
   { no: 10, name: "Description", stop: null, tab: "upload", button: "Open Upload" },
   { no: 11, name: "Upload and schedule", stop: 3, tab: "upload", button: "Open Upload" },
   { no: 12, name: "After it goes live", stop: null, tab: "upload", button: "Open Upload" },
-  { no: 13, name: "Wrap up", stop: null, tab: "overview", button: "Open Overview" },
+  { no: 13, name: "Wrap up", stop: null, tab: "upload", button: "Open Upload" },
 ];
 export const STEP_COUNT = 13;
 

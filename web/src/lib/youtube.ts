@@ -48,7 +48,8 @@ async function call(path: string, params: Record<string, string>, key: string, f
   return FAILED;
 }
 
-async function countUnits(units: number, now = new Date()): Promise<void> {
+/** Adds YouTube Data API units to today's counter (a guide only; never throws). */
+export async function countUnits(units: number, now = new Date()): Promise<void> {
   try {
     const s = await getSettings();
     await saveSettings({ youtube_quota_today: addUsage(s.youtube_quota_today, units, now) }, null);

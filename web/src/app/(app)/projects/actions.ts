@@ -17,6 +17,7 @@ import { studioDb } from "@/lib/supabase/service";
 import { addVoiceover, onScriptChanged } from "@/lib/voiceovers";
 import { onProjectScriptSaved } from "@/lib/research";
 import { approveScenePlan, askSceneChanges, hasScenePlan, sendScenePlan } from "@/lib/scenes";
+import { askScheduleChanges } from "@/lib/uploads";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -199,6 +200,21 @@ export async function stepAction(projectId: string, stepNo: number, action: Step
       revalidatePath("/");
       return { ok: true, message: r.message };
     }
+
+    // Phase 16: steps 11–13 live in the Upload tab. STOP 3 goes through the schedule (time, 6-hour rule, pack and
+    // file checks, owner only); steps 12 and 13 are ticked by the after-live checklist and the wrap-up form.
+    if (stepNo === 11 && (action === "approve" || action === "send" || action === "done")) {
+      return fail("Pick the time and approve it in the Schedule section of the Upload tab.");
+    }
+    if (stepNo === 11 && action === "changes") {
+      const r = await askScheduleChanges(me, projectId, note);
+      if (!r.ok) return fail(r.error);
+      revalidatePath(`/projects/${projectId}`);
+      revalidatePath("/");
+      return { ok: true, message: "Sent back with your comment." };
+    }
+    if (stepNo === 12 && action === "done") return fail("Tick the checklist in the Upload tab under \u201cAfter it goes live\u201d.");
+    if (stepNo === 13 && action === "done") return fail("Fill in the wrap-up notes in the Upload tab.");
 
     const actor = actorOf(me);
     const info = stepInfo(stepNo);

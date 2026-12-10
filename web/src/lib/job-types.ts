@@ -462,6 +462,27 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Asking Claude for the hook, tags and pinned comment",
   },
+  // Phase 16 — schedule and upload. The hand-off zip (free) and the direct upload (only after "Audit approved";
+  // the app refuses this type when the switch is off, whoever asks — rule 15). The upload's access token is made
+  // fresh at send time and sealed into the request; it is never stored.
+  "upload.pack_zip": {
+    compute: "cpu",
+    keys: [],
+    uploads: { upload_zip: "final" },
+    tool: "upload",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Packing the hand-off zip",
+  },
+  "youtube.upload": {
+    compute: "cpu",
+    keys: [],
+    uploads: {},
+    tool: "upload",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Uploading to YouTube",
+  },
 } as const satisfies Record<string, JobTypeDef>;
 
 export type JobType = keyof typeof JOB_TYPES;

@@ -222,3 +222,17 @@ FAILURE_TEXT_BY_TYPE["thumb.check"] = {
 };
 const BITS_FAILED: FailureText = { what: "Claude could not write the description pieces.", try: "Try this instead: type the hook, tags and pinned comment by hand." };
 FAILURE_TEXT_BY_TYPE["llm.description_bits"] = { ...CLAUDE_TEXT, bad_answer: BITS_FAILED, worker_timeout: BITS_FAILED, bad_input: { what: "There is no script or title to write from.", try: "Try this instead: write a title first, or type the pieces by hand." } };
+// Phase 16 — schedule and upload (texts from the plan's error table).
+FAILURE_TEXT_BY_TYPE["upload.pack_zip"] = {
+  input_missing: { what: "The video was deleted after 24 hours.", try: "Rebuild it (only takes a few minutes) and come back." },
+};
+FAILURE_TEXT_BY_TYPE["youtube.upload"] = {
+  audit_off: { what: "Direct upload is switched off until the YouTube audit is approved.", try: "Use the hand-off pack and upload in YouTube Studio." },
+  yt_quota: { what: "YouTube's daily limit is used up.", try: "Try after 1:30 PM IST, or use the hand-off pack." },
+  yt_auth: { what: "YouTube sign-in has expired.", try: "Ask the owner to reconnect the channel in Channels." },
+  not_connected: { what: "This channel is not connected to YouTube yet.", try: "Connect it in Channels, or use the hand-off pack." },
+  yt_rejected: { what: "YouTube did not accept the upload.", try: "Try this instead: use the hand-off pack and upload in YouTube Studio." },
+  provider_5xx: { what: "YouTube did not accept the upload.", try: "Try this instead: use the hand-off pack and upload in YouTube Studio." },
+  input_missing: { what: "The video was deleted after 24 hours.", try: "Rebuild it (only takes a few minutes) and come back." },
+  file_expired: { what: "The video was deleted after 24 hours.", try: "Rebuild it (only takes a few minutes) and come back." },
+};

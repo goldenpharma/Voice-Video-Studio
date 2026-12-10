@@ -22,6 +22,22 @@ import {
   type ModalPrices,
 } from "@/lib/jobs-core";
 import type { SecretName } from "@/lib/secret-names";
+import { accessTokenFor } from "@/lib/youtube-oauth";
+
+/**
+ * Rule 15: job types that put a video on YouTube through the API. They are refused unless the owner has ticked
+ * "Audit approved" in Settings — checked here at start and again at every send (retries too), whoever asks.
+ */
+export const AUDIT_GATED_TYPES: readonly string[] = ["youtube.upload"];
+export const AUDIT_OFF_MESSAGE = "Direct upload is switched off until the YouTube audit is approved. Use the hand-off pack.";
+
+async function auditApproved(): Promise<boolean> {
+  try {
+    return (await getSettings()).audit_approved === true;
+  } catch {
+    return false;
+  }
+}
 
 export const JOB_COLUMNS =
   "id, project_id, type, title, compute, status, percent, message, input, result, error_code, error_what, error_try, attempt, last_seq, compute_seconds, step_no, ledger_id, created_by, created_at, started_at, last_heard_at, finished_at";
@@ -119,12 +135,20 @@ export async function sendJob(job: JobRow, cfgIn?: WorkerConfig | null): Promise
   if (!cfg) return { ok: false, code: "worker_unreachable" };
   const input = job.input ?? {};
 
+  if (AUDIT_GATED_TYPES.includes(job.type) && !(await auditApproved())) return { ok: false, code: "audit_off" };
+
   const keyNames = (Array.isArray(input._keys) ? (input._keys as SecretName[]) : def.keys) ?? [];
   const keys: Record<string, string> = {};
   for (const name of keyNames) {
     const v = await getSecret(name).catch(() => null);
     if (!v) return { ok: false, code: "missing_key" };
     keys[name] = v;
+  }
+  if (job.type === "youtube.upload") {
+    // A fresh access token per send (a light call on Vercel); sealed into the request, never stored or logged.
+    const tok = await accessTokenFor(String(input.channel_slug ?? ""));
+    if (!tok.ok) return { ok: false, code: tok.code === "failed" ? "network" : tok.code };
+    keys.youtube_access_token = tok.token;
   }
 
   const fileUrls: Record<string, string> = {};
@@ -140,7 +164,7 @@ export async function sendJob(job: JobRow, cfgIn?: WorkerConfig | null): Promise
     type: job.type,
     compute: job.compute,
     input: { ...publicInput(input), ...(Object.keys(fileUrls).length ? { file_urls: fileUrls } : {}) },
-    sealed_keys: keyNames.length ? seal(deriveKeys(cfg.secret).seal, job.id, keys) : null,
+    sealed_keys: Object.keys(keys).length ? seal(deriveKeys(cfg.secret).seal, job.id, keys) : null,
     callback_base: `${appBaseUrl()}/api/worker`,
   };
   const out = await postSigned(cfg, "/jobs", body);
@@ -252,6 +276,7 @@ async function runFailedHandler(job: JobRow, code: string): Promise<void> {
 export async function startJob(req: StartJobInput): Promise<StartJobResult> {
   const def = jobTypeDef(req.type);
   if (!def) return { ok: false, reason: "unknown_type", message: "This kind of job does not exist." };
+  if (AUDIT_GATED_TYPES.includes(req.type) && !(await auditApproved())) return { ok: false, reason: "failed", message: AUDIT_OFF_MESSAGE };
   const cfg = await getWorkerConfig();
   if (!cfg) return { ok: false, reason: "not_connected", message: NOT_CONNECTED_MESSAGE };
 
