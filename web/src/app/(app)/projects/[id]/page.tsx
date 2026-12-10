@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { Hourglass } from "lucide-react";
 import { requireMember } from "@/lib/auth";
@@ -7,7 +8,7 @@ import { getProject, listActivity, listProjectFiles, type ActivityRow, type Proj
 import { getSteps } from "@/lib/steps";
 import { displayStatus, stepInfo, type Step } from "@/lib/steps-core";
 import { formatAgo, formatDateTime } from "@/lib/format";
-import { Card, Tabs } from "@/components/ui";
+import { Card, SectionSkeleton, Tabs } from "@/components/ui";
 import { RetryError } from "@/components/projects/RetryError";
 import type { Channel } from "@/lib/channels-core";
 import type { Project } from "@/lib/projects-core";
@@ -359,22 +360,28 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             minSeconds={channel?.min_length_seconds ?? 0}
             archived={archived}
           />
-          <ScriptPanels projectId={project.id} title={project.title} archived={archived} isOwner={isOwner} />
+          <Suspense fallback={<SectionSkeleton rows={2} label="Loading timings" />}>
+            <ScriptPanels projectId={project.id} title={project.title} archived={archived} isOwner={isOwner} />
+          </Suspense>
         </div>
-      ) : tab === "build" ? (
-        <BuildTab projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} />
-      ) : tab === "scenes" ? (
-        <ScenesTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
-      ) : tab === "photos" ? (
-        <PhotosTabServer projectId={project.id} isOwner={isOwner} archived={archived} scene={typeof sceneParam === "string" ? sceneParam.slice(0, 40) : undefined} />
-      ) : tab === "check" ? (
-        <CheckTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
-      ) : tab === "upload" ? (
-        <UploadTabServer projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} meName={member.display_name || member.email} />
-      ) : tab === "voice" ? (
-        <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
       ) : (
-        <TabComingLater label={tabInfo.label} phase={tabInfo.phase ?? 0} />
+        <Suspense key={tab} fallback={<SectionSkeleton label={`Loading ${tabInfo.label}`} />}>
+          {tab === "build" ? (
+            <BuildTab projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} />
+          ) : tab === "scenes" ? (
+            <ScenesTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
+          ) : tab === "photos" ? (
+            <PhotosTabServer projectId={project.id} isOwner={isOwner} archived={archived} scene={typeof sceneParam === "string" ? sceneParam.slice(0, 40) : undefined} />
+          ) : tab === "check" ? (
+            <CheckTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
+          ) : tab === "upload" ? (
+            <UploadTabServer projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} meName={member.display_name || member.email} />
+          ) : tab === "voice" ? (
+            <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
+          ) : (
+            <TabComingLater label={tabInfo.label} phase={tabInfo.phase ?? 0} />
+          )}
+        </Suspense>
       )}
     </div>
   );

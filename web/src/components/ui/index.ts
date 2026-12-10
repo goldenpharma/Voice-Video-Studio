@@ -10,7 +10,7 @@ export { EmptyState } from "./EmptyState";
 export { ErrorState } from "./ErrorState";
 export { CostTag } from "./CostTag";
 export { NotConnected } from "./NotConnected";
-export { Skeleton } from "./Skeleton";
+export { SectionSkeleton, Skeleton } from "./Skeleton";
 export { TextField, inputClass } from "./Field";
 export { LimitLine } from "./LimitLine";
 export { cn } from "./cn";

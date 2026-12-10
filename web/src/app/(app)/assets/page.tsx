@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { SectionSkeleton } from "@/components/ui";
 import { requireMember } from "@/lib/auth";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { RetryError } from "@/components/projects/RetryError";
@@ -21,6 +23,17 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
     kind: ASSET_KINDS.includes(sp.kind as AssetKind) ? (sp.kind as AssetKind) : null,
     file: sp.file === "here" || sp.file === "deleted" ? sp.file : null,
   };
+  return (
+    <div>
+      <PageHeader title="Photos & media" line="Real photos and recordings collected for your videos, with their credits and quality numbers." />
+      <Suspense key={`${filter.projectId ?? ""}-${filter.kind ?? ""}-${filter.file ?? ""}`} fallback={<SectionSkeleton rows={3} label="Loading photos and media" />}>
+        <Library filter={filter} isOwner={member.role === "owner"} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Library({ filter, isOwner }: { filter: LibraryFilter; isOwner: boolean }) {
   let view: LibraryView;
   let workerOn = false;
   try {
@@ -28,10 +41,5 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
   } catch {
     return <RetryError reason="Could not load your photos and media." fix="Reload the page." />;
   }
-  return (
-    <div>
-      <PageHeader title="Photos & media" line="Real photos and recordings collected for your videos, with their credits and quality numbers." />
-      <MediaLibrary items={view.items} projects={view.projects} filter={filter} isOwner={member.role === "owner"} workerOn={workerOn} />
-    </div>
-  );
+  return <MediaLibrary items={view.items} projects={view.projects} filter={filter} isOwner={isOwner} workerOn={workerOn} />;
 }
