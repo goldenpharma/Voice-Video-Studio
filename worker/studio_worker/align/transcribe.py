@@ -55,8 +55,9 @@ def whisper_words(samples: np.ndarray, language: str, progress: Progress | None 
     return words
 
 
-def mock_words(samples: np.ndarray, language: str, progress: Progress | None = None) -> list[Word]:
-    """Each burst of sound is one word (the mock voice makes one beep per word)."""
+def mock_words(samples: np.ndarray, language: str, progress: Progress | None = None, hint: list[str] | None = None) -> list[Word]:
+    """Each burst of sound is one word (the mock voice makes one beep per word). Bursts are labelled from `hint`
+    (the self-test sends the script's words in pretend mode), else from MOCK_WORDS (tests), else "uh"."""
     db = audio.frame_db(samples, 0.01)
     voiced = db > -35.0
     words: list[Word] = []
@@ -74,17 +75,21 @@ def mock_words(samples: np.ndarray, language: str, progress: Progress | None = N
                 words.append({"s": round(start * 0.01, 3), "e": round(end * 0.01, 3), "p": 0.99})
                 start = None
                 quiet = 0
+    labels = hint if hint else MOCK_WORDS
     for k, w in enumerate(words):
-        w["w"] = MOCK_WORDS[k] if k < len(MOCK_WORDS) else "uh"
+        w["w"] = labels[k] if k < len(labels) else "uh"
     if progress:
         progress(1.0)
     return [{"w": w["w"], "s": w["s"], "e": w["e"], "p": w["p"]} for w in words]
 
 
-def transcribe(samples: np.ndarray, language: str, progress: Progress | None = None, initial_prompt: str | None = None) -> tuple[list[Word], str]:
-    """Returns the words and the model name used. `initial_prompt` steers the model (Phase 13: keep "um"/"uh")."""
+def transcribe(
+    samples: np.ndarray, language: str, progress: Progress | None = None, initial_prompt: str | None = None, hint: list[str] | None = None
+) -> tuple[list[Word], str]:
+    """Returns the words and the model name used. `initial_prompt` steers the model (Phase 13: keep "um"/"uh").
+    `hint` labels the mock's words only (self-test pretend mode); the real model never sees it."""
     if mock_mode():
-        return mock_words(samples, language, progress), "mock"
+        return mock_words(samples, language, progress, hint), "mock"
     try:
         return whisper_words(samples, language, progress, initial_prompt), model_name(language)
     except JobError:

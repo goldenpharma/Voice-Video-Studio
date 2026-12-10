@@ -24,6 +24,7 @@ import {
 import type { SecretName } from "@/lib/secret-names";
 import { accessTokenFor } from "@/lib/youtube-oauth";
 import { signedDownloadUrl } from "@/lib/storage";
+import { testModeOf } from "@/lib/pretend";
 
 /**
  * Rule 15: job types that put a video on YouTube through the API. They are refused unless the owner has ticked
@@ -47,6 +48,7 @@ export const JOB_COLUMNS =
 export const WORKER_LINK_SECONDS = 7200;
 
 export const NOT_CONNECTED_MESSAGE = "Not connected yet — add your key in Settings";
+export const TEST_NEVER_UPLOADED_MESSAGE = "Test videos are never uploaded to YouTube.";
 export const NO_COST_CHECK_MESSAGE = "This paid action had no cost check, so it was stopped. Nothing was spent.";
 
 export type StartJobInput = {
@@ -275,12 +277,17 @@ async function runFailedHandler(job: JobRow, code: string): Promise<void> {
 }
 
 /** Creates a job, reserves money if it is a paid action, marks its step Working and sends it to the worker. */
-export async function startJob(req: StartJobInput): Promise<StartJobResult> {
-  const def = jobTypeDef(req.type);
+export async function startJob(reqIn: StartJobInput): Promise<StartJobResult> {
+  const def = jobTypeDef(reqIn.type);
   if (!def) return { ok: false, reason: "unknown_type", message: "This kind of job does not exist." };
-  if (AUDIT_GATED_TYPES.includes(req.type) && !(await auditApproved())) return { ok: false, reason: "failed", message: AUDIT_OFF_MESSAGE };
+  // Phase 17 self-test: test videos are never uploaded; in pretend mode a test project spends nothing and sends no
+  // keys (the worker answers with its free mocks).
+  const { test, pretend } = await testModeOf(reqIn.projectId);
+  if (test && AUDIT_GATED_TYPES.includes(reqIn.type)) return { ok: false, reason: "failed", message: TEST_NEVER_UPLOADED_MESSAGE };
+  if (AUDIT_GATED_TYPES.includes(reqIn.type) && !(await auditApproved())) return { ok: false, reason: "failed", message: AUDIT_OFF_MESSAGE };
+  const req: StartJobInput = pretend ? { ...reqIn, spend: null, keys: [] } : reqIn;
   // Phase 17 guard: a paid job never starts without its cost reserved on the meter (rule 4, conventions C8).
-  if (needsSpend(req.type, req.input) && !req.spend) return { ok: false, reason: "failed", message: NO_COST_CHECK_MESSAGE };
+  if (needsSpend(req.type, req.input) && !req.spend && !pretend) return { ok: false, reason: "failed", message: NO_COST_CHECK_MESSAGE };
   const cfg = await getWorkerConfig();
   if (!cfg) return { ok: false, reason: "not_connected", message: NOT_CONNECTED_MESSAGE };
 
@@ -296,6 +303,8 @@ export async function startJob(req: StartJobInput): Promise<StartJobResult> {
   if (req.files && Object.keys(req.files).length) input._files = req.files;
   if (req.keys) input._keys = req.keys;
   if (req.spend) input._spend = req.spend;
+  delete input.pretend;
+  if (pretend) input.pretend = true;
 
   const row = {
     project_id: req.projectId ?? null,

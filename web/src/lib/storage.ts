@@ -88,3 +88,14 @@ export async function registerFile(input: RegisterFileInput): Promise<{ id: stri
   const saved = data as { id: string; expires_at: string | null };
   return { id: saved.id, expiresAt: saved.expires_at };
 }
+
+/**
+ * Server-side upload of a small file the app itself holds (Phase 17 self-test: the bundled test recordings and
+ * placeholder thumbnails). Uses a signed upload link like the browser does; never used for large media.
+ */
+export async function putFile(spec: PathSpec, body: Uint8Array, contentType: string): Promise<{ path: string; bytes: number }> {
+  const u = await createUploadUrl(spec);
+  const res = await fetch(u.signedUrl, { method: "PUT", headers: { "content-type": contentType, "x-upsert": "false" }, body: body as unknown as BodyInit });
+  if (!res.ok) throw new Error("Could not store the file");
+  return { path: u.path, bytes: body.byteLength };
+}

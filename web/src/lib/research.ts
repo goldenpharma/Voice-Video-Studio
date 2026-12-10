@@ -1,4 +1,5 @@
 import "server-only";
+import { inPretend } from "@/lib/pretend";
 import { studioDb } from "@/lib/supabase/service";
 import { startJob, loadJob } from "@/lib/jobs";
 import { getSecret } from "@/lib/secrets";
@@ -71,6 +72,7 @@ function actorOf(me: Pick<Member, "id" | "display_name">): Actor {
 }
 
 export async function claudeConnected(): Promise<boolean> {
+  if (inPretend()) return true; // self-test pretend mode: the worker's mock answers, no key is used
   return Boolean(await getSecret("anthropic_api_key").catch(() => null));
 }
 

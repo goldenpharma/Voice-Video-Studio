@@ -41,14 +41,29 @@ def heard(samples: np.ndarray) -> str:
         return _HEARD.get(audio.md5(samples), "")
 
 
+def _gap_after(token: str, last: bool) -> float:
+    """Silence after a word: a breath between sentences (0.4 s) and after a comma (0.15 s), like a real voice, so
+    scene cuts can land on pauses (rule 17). The last word keeps the short gap."""
+    if last:
+        return 0.06
+    if token.endswith((".", "!", "?")):
+        return 0.4
+    if token.endswith((",", ";", ":")):
+        return 0.15
+    return 0.06
+
+
 def beeps(text: str, speed: float = 1.0) -> np.ndarray:
     """One short beep per word; pitch comes from the text so different texts give different audio."""
-    words = max(1, len(text.split()))
+    tokens = text.split() or [""]
     seed = int(hashlib.sha1(text.encode("utf-8")).hexdigest()[:8], 16)  # noqa: S324 - pitch only
     freq = 220 + seed % 660
     word = audio.tone(0.24 / speed, freq)
-    gap = np.zeros(int(audio.RATE * 0.06 / speed), dtype=np.float32)
-    return np.concatenate([np.concatenate([word, gap]) for _ in range(words)])
+    parts = []
+    for k, tok in enumerate(tokens):
+        gap = np.zeros(int(audio.RATE * _gap_after(tok, k == len(tokens) - 1) / speed), dtype=np.float32)
+        parts.append(np.concatenate([word, gap]))
+    return np.concatenate(parts)
 
 
 class MockProvider(VoiceProvider):

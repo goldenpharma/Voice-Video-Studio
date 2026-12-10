@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any, Callable
 
@@ -72,7 +71,9 @@ def generate(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     seconds = int(min(MAX_SECONDS, max(MIN_SECONDS, int(data.get("seconds") or 60))))
     price = float(data.get("price_usd_per_minute") or 0.5)
     ctx.progress(10, "Making the music track", force=True)
-    if os.environ.get("MUSIC_MOCK") == "1":
+    from ..common import pretend
+
+    if pretend.mocked("MUSIC_MOCK"):
         path = _mock_track(seconds, ctx.scratch / "music.wav")
     else:
         http = HTTP_FACTORY() if HTTP_FACTORY is not None else httpx.Client(timeout=httpx.Timeout(240.0, connect=15.0))

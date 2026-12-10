@@ -1,4 +1,5 @@
 import "server-only";
+import { inPretend } from "@/lib/pretend";
 import { studioDb } from "@/lib/supabase/service";
 import { startJob, loadJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
 import { isActive, toView, type JobRow, type JobView } from "@/lib/jobs-core";
@@ -99,6 +100,7 @@ export async function aiPrices(): Promise<{ pictureUsd: number; clipUsdPerSecond
 }
 
 export async function runpodConnected(): Promise<boolean> {
+  if (inPretend()) return true; // self-test pretend mode: the worker's mock paints, no key is used
   try {
     return (await secretStatus()).some((s) => s.name === "runpod_api_key" && s.connected);
   } catch {
@@ -435,7 +437,7 @@ export async function paintAllMissing(me: Member, projectId: string): Promise<Ok
     if (g.ok) ready.push(s);
     else skipped.push(s.idx);
   }
-  const fits = batchFit(ready.length, unit.inr, money.leftInr);
+  const fits = batchFit(ready.length, unit.inr, inPretend() ? null : money.leftInr);
   if (fits <= 0) return no("This month's budget is used up, so no pictures were painted. The owner can raise the limit in Settings.");
   const take = ready.slice(0, Math.min(fits, 300));
   const gens: GenerationRow[] = [];

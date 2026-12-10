@@ -194,7 +194,6 @@ def youtube_upload(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     """Uploads the finished video to YouTube as private with a publish time, then sets thumbnail A. The app only
     sends this job when the owner has ticked "Audit approved" (rule 15). Title A only; B and C stay for Studio's
     A/B test (rule 13). No captions are pushed (rule 14)."""
-    import os
 
     from ..youtube.client import YouTube, metadata
 
@@ -205,7 +204,9 @@ def youtube_upload(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         raise JobError("input_missing", "title or publish time missing")
     token = ctx.key("youtube_access_token")
     http = YT_HTTP
-    if http is None and os.environ.get("YOUTUBE_MOCK") == "1":
+    from ..common import pretend
+
+    if http is None and pretend.mocked("YOUTUBE_MOCK"):
         from ..youtube.mock import FakeYouTube
 
         http = FakeYouTube().client()

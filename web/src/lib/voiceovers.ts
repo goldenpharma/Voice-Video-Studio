@@ -1,4 +1,6 @@
 import "server-only";
+import { testModeOf } from "@/lib/pretend";
+import { spokenWords } from "@/lib/selftest/core";
 import { studioDb } from "@/lib/supabase/service";
 import { startJob, loadJob } from "@/lib/jobs";
 import { getChannelById } from "@/lib/channels";
@@ -142,11 +144,19 @@ async function ctxFor(projectId: string): Promise<Ctx | null> {
 }
 
 export async function startIntake(vo: Pick<VoiceoverRow, "id" | "original_path">, ctx: Ctx, actor: Actor): Promise<Ok<{ jobId: string }> | Fail> {
+  // Phase 17: test videos skip the channel minimum length; in pretend mode the mock listener is told the script's
+  // words so the timing step can match them (the real speech model never gets this list).
+  const mode = ctx.project.is_test ? await testModeOf(ctx.project.id) : { test: false, pretend: false };
   const r = await startJob({
     type: "voice.intake",
     projectId: ctx.project.id,
     title: "Checking the voiceover",
-    input: { voiceover_id: vo.id, language: ctx.channel.language, min_seconds: ctx.channel.min_length_seconds },
+    input: {
+      voiceover_id: vo.id,
+      language: ctx.channel.language,
+      min_seconds: mode.test ? 0 : ctx.channel.min_length_seconds,
+      ...(mode.pretend ? { hint_words: spokenWords(ctx.project.script_text ?? "") } : {}),
+    },
     files: { audio: vo.original_path },
     actor,
   });
@@ -165,7 +175,7 @@ export async function addVoiceover(
   if (!ctx) return { ok: false, error: "That video is not here." };
   const db = studioDb();
   await db.from("voiceovers").update({ is_current: false }).eq("project_id", projectId).eq("is_current", true);
-  const report: IntakeReport = { minSeconds: ctx.channel.min_length_seconds, channelName: ctx.channel.name };
+  const report: IntakeReport = { minSeconds: ctx.project.is_test ? 0 : ctx.channel.min_length_seconds, channelName: ctx.channel.name };
   const { data, error } = await db
     .from("voiceovers")
     .insert({
@@ -206,7 +216,7 @@ export async function checkAgain(member: Member, voiceoverId: string): Promise<O
   if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted after 24 hours. Upload it again to continue." };
   await patchVoiceover(vo.id, {
     intake_status: "checking",
-    intake_report: { minSeconds: ctx.channel.min_length_seconds, channelName: ctx.channel.name, rerecord: vo.intake_report?.rerecord ?? [] },
+    intake_report: { minSeconds: ctx.project.is_test ? 0 : ctx.channel.min_length_seconds, channelName: ctx.channel.name, rerecord: vo.intake_report?.rerecord ?? [] },
     accepted_at: null,
     accepted_by: null,
   });
@@ -224,9 +234,9 @@ export async function onIntakeComplete(job: JobRow, result: Record<string, unkno
   const duration = numOrNull(result.duration);
   const report: IntakeReport = {
     ...(vo.intake_report ?? {}),
-    minSeconds: ctx.channel.min_length_seconds,
+    minSeconds: ctx.project.is_test ? 0 : ctx.channel.min_length_seconds,
     channelName: ctx.channel.name,
-    tooShort: duration !== null && ctx.channel.min_length_seconds > 0 && duration <= ctx.channel.min_length_seconds,
+    tooShort: !ctx.project.is_test && duration !== null && ctx.channel.min_length_seconds > 0 && duration <= ctx.channel.min_length_seconds,
     aligned: false,
     alignFailed: false,
     unmatchedRuns: [],

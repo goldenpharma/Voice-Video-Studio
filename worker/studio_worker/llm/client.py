@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -153,7 +152,9 @@ class ClaudeClient:
             raise JobError("bad_model", "model name looks wrong")
         prices = Prices.from_input(data)
         if sender is None:
-            if os.environ.get("LLM_MOCK") == "1":
+            from ..common import pretend
+
+            if pretend.mocked("LLM_MOCK"):
                 from .mock import mock_sender
 
                 sender = mock_sender()

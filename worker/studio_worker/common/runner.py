@@ -16,6 +16,7 @@ from ..jobs import REGISTRY
 from .client import AppClient
 from .context import JobContext
 from .errors import JobCancelled, JobError
+from . import pretend
 from .log import get_logger
 from .protocol import derive_keys, unseal
 
@@ -85,7 +86,9 @@ def run_job(
     timer.daemon = True
     timer.start()
     try:
-        result = handler(ctx, dict(request.get("input") or {}))
+        job_input = dict(request.get("input") or {})
+        with pretend.scope(job_input.get("pretend") is True):
+            result = handler(ctx, job_input)
         timer.cancel()
         if timed_out.is_set():
             return None

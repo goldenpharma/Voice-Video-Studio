@@ -1,4 +1,5 @@
 import "server-only";
+import { inPretend } from "@/lib/pretend";
 import { getSettings } from "@/lib/settings";
 import { monthSpend, capFor } from "@/lib/meters";
 import type { SpendSpec } from "@/lib/job-types";
@@ -49,7 +50,7 @@ export async function quoteClaude(action: string, e: ClaudeEstimateInput): Promi
   const m = await claudeMeter();
   const usd = estimateClaudeUsd(e, m.prices);
   const inr = estimateClaudeInr(e, m.prices);
-  if (m.level === "stopped" || wouldCross(m.spentInr, m.capInr, inr)) {
+  if (!inPretend() && (m.level === "stopped" || wouldCross(m.spentInr, m.capInr, inr))) {
     return { ok: false, reason: "cap_reached", message: m.level === "stopped" ? "Claude credit limit reached. The owner can raise it in Settings." : "This would go over your Claude credit limit, so it was stopped. The owner can raise the limit in Settings." };
   }
   return { ok: true, usd, inr, line: claudeCostLine(inr, e.searches ?? 0), spend: { meter: "claude", provider: "anthropic", action, amountInr: inr, amountUsd: usd }, prices: m.prices };

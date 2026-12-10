@@ -3,6 +3,7 @@ window) and asset.auto_pick ("Find photos for all"). All run on the CPU pool and
 
 Rule 2: these are real photos (free photo sites, uploads, links) — nothing here makes an AI picture.
 Rule 18: the quality gate is applied to every photo and its numbers are always reported.
+Phase 17: in Self-test pretend mode (test projects only) auto_pick uses studio-made test pictures, never a search.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any
 from ..assets import media
 from ..assets.fetch import PHOTO_MAX_BYTES, fetch
 from ..assets.quality import gate_for, max_draw_width, quality_lines, sharpness
+from ..common import pretend
 from ..common.errors import JobError
 
 RECORDING_MAX_BYTES = 2 * 1024**3
@@ -180,6 +182,50 @@ def _candidates(words: str) -> tuple[list[dict[str, Any]], int]:
     return found, down
 
 
+TEST_PICTURE_SIZE = (2600, 1700)
+
+
+def _test_candidates(n: int) -> list[dict[str, Any]]:
+    """Self-test pretend mode: one studio-made test picture per scene instead of a photo-site search (no network)."""
+    return [
+        {
+            "source": "test",
+            "title": f"Test picture {n}",
+            "file_url": "",
+            "page_url": "",
+            "author": "Made by the studio for the self-test",
+            "licence": "CC0",
+            "licence_url": "",
+            "credit_line": f"Test picture {n} (made by the studio for the self-test)",
+        }
+    ]
+
+
+def _test_picture(dest: Path, n: int) -> Path:
+    """A sharp 2,600 px test card (passes rule 18): fine diagonal lines, a grid and big "TEST PICTURE n" lettering."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    w, h = TEST_PICTURE_SIZE
+    shade = 150 + (n * 37) % 90
+    im = Image.new("RGB", (w, h), (shade, shade - 12, shade - 30))
+    d = ImageDraw.Draw(im)
+    for k in range(0, w + h, 36):
+        d.line([(k, 0), (k - h, h)], fill=(40 + (k * 7 + n * 31) % 160, 70, 110), width=5)
+    for x in range(0, w, 200):
+        d.line([(x, 0), (x, h)], fill=(24, 24, 28), width=3)
+    for y in range(0, h, 200):
+        d.line([(0, y), (w, y)], fill=(24, 24, 28), width=3)
+    try:
+        font = ImageFont.truetype("DejaVuSans-Bold.ttf", 220)
+    except OSError:
+        font = ImageFont.load_default()
+    d.rectangle([(300, 600), (2300, 1100)], fill=(250, 249, 246), outline=(208, 63, 45), width=12)
+    d.text((w // 2, h // 2), f"TEST PICTURE {n}", fill=(24, 24, 28), font=font, anchor="mm")
+    out = dest.with_suffix(".jpg")
+    im.save(out, quality=92)
+    return out
+
+
 def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     """asset.auto_pick ("Find photos for all"): for each scene, search with its words and keep the first result that
     passes licence, width >= 2,400 px and sharpness >= 90 (up to 5 checked). Scenes with none are left "To find"."""
@@ -192,14 +238,17 @@ def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         ctx.progress(int(5 + 90 * (i - 1) / n), f"Finding photos — scene {i} of {n}", force=True)
         words = str(sc.get("words") or "").strip()
         pick: dict[str, Any] = {"scene_id": sc["scene_id"], "slot": sc.get("slot") or "main", "found": False, "tried": 0, "reasons": []}
-        cands, down = _candidates(words) if words else ([], 0)
+        if pretend.on():
+            cands, down = _test_candidates(i), 0
+        else:
+            cands, down = _candidates(words) if words else ([], 0)
         if down:
             pick["reasons"].append("A photo site did not answer.")
         for cand in cands[:AUTO_MAX_CANDIDATES]:
             pick["tried"] += 1
             dest = ctx.scratch / f"cand-{i}-{pick['tried']}.bin"
             try:
-                src = fetch(cand["file_url"], dest, max_bytes=PHOTO_MAX_BYTES)
+                src = _test_picture(dest, i) if cand["source"] == "test" else fetch(cand["file_url"], dest, max_bytes=PHOTO_MAX_BYTES)
                 checked = check_photo(ctx, src, upload=False)
             except JobError as e:
                 pick["reasons"].append(f"{cand['title']}: {e.code}")

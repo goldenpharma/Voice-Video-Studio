@@ -61,7 +61,8 @@ def voice_intake(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         ctx.progress(pct, f"Listening to the voiceover — {int(pct)}%")
 
     ctx.progress(30, "Listening to the voiceover — 30%", force=True)
-    words, model = transcribe(samples, language, heard)
+    hint = [str(w) for w in (data.get("hint_words") or []) if isinstance(w, str)][:20000] or None
+    words, model = transcribe(samples, language, heard, hint=hint)
     if not words:
         raise JobError("no_speech", "no words were heard")
     min_seconds = float(data.get("min_seconds") or 0)

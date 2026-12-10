@@ -36,7 +36,7 @@ def canned(look: str, i: int, text: str) -> tuple[str, str, dict[str, Any]]:
             ("map_region", "The region lights up", {"regions": ["Italy"], "label": short, "view_from": "europe", "view_to": "fit"}),
             ("photo_full", "Ruins photo with a slow pan", {"photo_query": "ancient road ruins", "move": "pan_left"}),
             ("date_card", f"Date card: {short}", {"date": "117 AD", "label": short}),
-            ("map_route", "The road drawn from Rome to Carthage", {"stops": [{"place": "Rome"}, {"place": "Carthage"}], "view_from": "fit", "view_to": "fit"}),
+            ("map_route", "The road drawn from Rome to Tunis", {"stops": [{"place": "Rome"}, {"place": "Tunis"}], "view_from": "fit", "view_to": "fit"}),
         ]
     else:
         rot = [

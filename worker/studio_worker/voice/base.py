@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -94,7 +93,9 @@ class VoiceProvider:
 
 def mock_mode() -> bool:
     """VOICE_MOCK=1 swaps every provider and the speech check for the mock (tests, builder machines)."""
-    return os.environ.get("VOICE_MOCK") == "1"
+    from ..common import pretend
+
+    return pretend.mocked("VOICE_MOCK")
 
 
 def get_provider(name: str, keys: Callable[[str], str] | None = None, sample_path: str | None = None) -> VoiceProvider:

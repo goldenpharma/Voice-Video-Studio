@@ -621,15 +621,18 @@ async function applyAutoPick(job: JobRow, r: Record<string, unknown>): Promise<v
     if (!scene || mediaNeedFor(scene.kind, scene.spec) !== "photo" || !slotsFor(scene.kind).includes(slot)) continue;
     if (slots.some((x) => x.scene_id === scene.id && x.slot === slot)) continue;
     const res = p.result;
-    const source = res.source === "wikimedia" || res.source === "openverse" ? res.source : null;
+    // Phase 17: a self-test job in pretend mode gets studio-made test pictures (stored as uploads, never credited as
+    // real photos). Only a job the app itself marked pretend may bring them.
+    const testPicture = res.source === "test" && job.input?.pretend === true;
+    const source = res.source === "wikimedia" || res.source === "openverse" ? res.source : testPicture ? "upload" : null;
     const lic = licenceOf(String(res.licence ?? ""));
     const width = num(p.width);
     const sharp = num(p.sharpness);
     const path = typeof p.original_path === "string" ? p.original_path : null;
     if (!source || !lic || !path || !width || sharp === null || gateFor(width, sharp) !== "pass") continue;
-    const fileUrl = String(res.file_url ?? "");
-    const pageUrl = String(res.page_url ?? "");
-    if (linkProblem(fileUrl) || (pageUrl && linkProblem(pageUrl))) continue;
+    const fileUrl = testPicture ? "" : String(res.file_url ?? "");
+    const pageUrl = testPicture ? "" : String(res.page_url ?? "");
+    if (!testPicture && (linkProblem(fileUrl) || (pageUrl && linkProblem(pageUrl)))) continue;
     const title = String(res.title ?? "").slice(0, 300) || "Photo";
     const author = String(res.author ?? "").slice(0, 300);
     const asset = await insertAsset({
@@ -637,12 +640,12 @@ async function applyAutoPick(job: JobRow, r: Record<string, unknown>): Promise<v
       kind: "photo",
       source,
       title,
-      source_url: fileUrl.slice(0, 2000),
+      source_url: fileUrl ? fileUrl.slice(0, 2000) : null,
       page_url: pageUrl ? pageUrl.slice(0, 2000) : null,
       author,
       licence: lic.label,
-      licence_url: typeof res.licence_url === "string" ? res.licence_url.slice(0, 500) : null,
-      credit_line: creditLine(title, author, lic.label, pageUrl, SEARCH_SOURCE_NAMES[source]),
+      licence_url: typeof res.licence_url === "string" && res.licence_url ? res.licence_url.slice(0, 500) : null,
+      credit_line: testPicture ? `${title} (made by the studio for the self-test)` : creditLine(title, author, lic.label, pageUrl, SEARCH_SOURCE_NAMES[source as "wikimedia" | "openverse"]),
       width: Math.round(width),
       height: num(p.height) ? Math.round(num(p.height)!) : null,
       sharpness: sharp,

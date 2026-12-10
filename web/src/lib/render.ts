@@ -351,7 +351,7 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
     duration,
     pauses: (align.pauses ?? []).map(([a, b]) => [Number(a), Number(b)]),
     sound: { sfx_enabled: sound.sfxEnabled, sfx_level_db: sound.sfxLevelDb, ...(music ? { music } : {}) },
-    min_seconds: channel.min_length_seconds ?? 0,
+    min_seconds: project.is_test ? 0 : (channel.min_length_seconds ?? 0), // test videos skip the channel minimum (Phase 17)
     ...(captions ? { captions } : {}),
   };
   return { plan, data, files, media: built.media, sound, hashes };

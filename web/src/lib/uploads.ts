@@ -538,6 +538,7 @@ export async function approveSchedule(member: Member, projectId: string, atIso: 
   if (member.role !== "owner") return { ok: false, error: "Only the owner can approve this. Waiting for the owner." };
   const ctx = await context(projectId);
   if (!ctx) return { ok: false, error: "That video is not here, or it is archived." };
+  if (ctx.project.is_test) return { ok: false, error: TEST_NOT_SCHEDULED };
   const { channel } = ctx;
   const at = parseAt(atIso);
   if (!at) return { ok: false, error: "Pick a date and time." };
@@ -694,6 +695,28 @@ export async function retryDirectUpload(member: Member, projectId: string): Prom
 }
 
 // ---------------------------------------------------------------- the hand-off zip (worker, free)
+
+export const TEST_NOT_SCHEDULED = "Test videos are never scheduled or uploaded. The self-test stops at the hand-off pack.";
+
+/**
+ * Self-test only (Phase 17): makes the hand-off pack for a test video without approving a schedule. The upload row
+ * stays a draft (it never holds a channel slot), the publish time is only a placeholder for the settings file, and
+ * nothing can be uploaded (startJob refuses YouTube uploads for test projects).
+ */
+export async function startTestHandoff(member: Member, projectId: string, now = new Date()): Promise<Ok<{ jobId: string }> | Fail> {
+  const ctx = await context(projectId);
+  if (!ctx || !ctx.project.is_test) return { ok: false, error: "Only test videos can do this." };
+  const placeholder = new Date(now.getTime() + 30 * 86_400_000).toISOString();
+  const existing = await readUpload(projectId);
+  if (existing) {
+    if (existing.status !== "draft") return { ok: false, error: TEST_NOT_SCHEDULED };
+    await patchUpload(existing.id, { publish_at: existing.publish_at ?? placeholder });
+  } else {
+    const { error } = await studioDb().from("uploads").insert({ project_id: projectId, channel_id: ctx.channel.id, mode: "handoff", status: "draft", publish_at: placeholder });
+    if (error) return { ok: false, error: "Could not start the hand-off pack. Try again." };
+  }
+  return startPackZip(member, projectId);
+}
 
 export async function startPackZip(member: Member, projectId: string): Promise<Ok<{ jobId: string }> | Fail> {
   const ctx = await context(projectId);

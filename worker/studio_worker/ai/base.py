@@ -14,7 +14,6 @@ refused the prompt), bad_key, provider_quota. Keys are never put into errors or 
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -49,7 +48,9 @@ class Adapter(Protocol):
 
 def adapter_for(provider: str, key: str | None, endpoints: dict[str, str] | None = None) -> Adapter:
     """`AI_MOCK=1` (local work and tests) or provider "mock" gives the mock adapter; otherwise RunPod with the key."""
-    if os.environ.get("AI_MOCK") == "1" or provider == "mock":
+    from ..common import pretend
+
+    if pretend.mocked("AI_MOCK") or provider == "mock":
         from .mock import MockAdapter
 
         return MockAdapter()
