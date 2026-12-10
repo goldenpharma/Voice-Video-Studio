@@ -28,6 +28,7 @@ import {
   readState,
   samePatch,
   scenesFor,
+  voiceoverSentenceFor,
   wordsFromTimings,
   type EditStatus,
   type StatePatch,
@@ -586,6 +587,13 @@ export async function startRevoice(
   if (!text) return { ok: false, error: "Type the sentence to say." };
   if (text.length > 1000) return { ok: false, error: "Re-voice one sentence at a time (up to 1,000 characters)." };
   if (!row.source_path || fileGone(await fileState(row.source_path))) return { ok: false, error: "This recording was deleted after 24 hours. Upload it again first." };
+  if (row.source_kind === "render" && row.project_id) {
+    // A built video's line goes into its voiceover: check before anything is made (or paid for).
+    const align = await getAlignment(row.project_id);
+    if (!align) return { ok: false, error: "Check the voiceover first." };
+    const found = voiceoverSentenceFor(effectiveSentences(align.sentences, align.overrides), row.words, from, to);
+    if (!found.ok) return { ok: false, error: found.error };
+  }
   const voice = await getVoiceRow(input.voiceId);
   if (!voice || !voice.enabled) return { ok: false, error: "Pick a voice." };
   if (voice.language !== row.language) return { ok: false, error: "Pick a voice in the recording's language." };
@@ -660,14 +668,9 @@ export async function putRevoiceIn(member: Member, editId: string, revoiceId: st
     const align = await getAlignment(row.project_id);
     if (!vo || !align || align.voiceover_id !== vo.id) return { ok: false, error: "Check the voiceover first." };
     const eff = effectiveSentences(align.sentences, align.overrides);
-    let k = 0;
-    const hit = eff.findIndex((s) => {
-      const n = (s.words ?? []).length;
-      const inside = r.sentence_from >= k && r.sentence_to <= k + n - 1;
-      k += n;
-      return inside;
-    });
-    if (hit < 0) return { ok: false, error: "Select one whole sentence of the voiceover." };
+    const found = voiceoverSentenceFor(eff, row.words, r.sentence_from, r.sentence_to);
+    if (!found.ok) return { ok: false, error: found.error };
+    const hit = found.index;
     const done = await startSplice(member, vo.id, hit, { linePath: r.audio_path, bytes: 0, contentType: "audio/wav" });
     if (!done.ok) return done;
     await db.from("text_edit_revoices").update({ status: "used" }).eq("id", r.id);

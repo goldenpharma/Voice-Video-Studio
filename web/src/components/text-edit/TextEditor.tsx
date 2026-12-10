@@ -64,7 +64,12 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
   const editable = Boolean(wide) && data.status !== "reading" && words.length > 0;
   const paras = useMemo(() => paragraphs(words, pauses), [words, pauses]);
   const blocks = useMemo(() => blocksOf(paras), [paras]);
-  const sents = useMemo(() => sentences(words, pauses), [words, pauses]);
+  // A built video's sentences are the voiceover's own (a re-voice must replace exactly one of them); an upload's are
+  // split at full stops and long pauses.
+  const sents = useMemo<[number, number][]>(
+    () => (data.project?.sentences.length ? data.project.sentences.map((x) => [x.from, x.to] as [number, number]) : sentences(words, pauses)),
+    [data.project, words, pauses],
+  );
   const mask = useMemo(() => cutMask(state.cut, words.length), [state.cut, words.length]);
   const keep = useMemo(() => keepRanges({ words, pauses, duration, state }), [words, pauses, duration, state]);
   const revoiced = useMemo(() => {
@@ -272,7 +277,7 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
             </div>
           ) : null}
           {words.length ? (
-            <Transcript words={words} pauses={pauses} fixes={state.fixes} short={state.short} blocks={blocks} marks={marks} showBlock={showBlock} onPointer={editable ? onPointer : (i) => player.current?.playFrom(words[i]!.s)} />
+            <Transcript words={words} pauses={pauses} fixes={state.fixes} short={state.short} blocks={blocks} marks={marks} showBlock={showBlock} onPointer={editable ? onPointer : (i) => player.current?.playFrom(words[i]!.s)} tapToPlay={!editable} />
           ) : status === "ready" ? (
             <p className="text-sm text-zinc-500">No words were heard in this recording.</p>
           ) : null}

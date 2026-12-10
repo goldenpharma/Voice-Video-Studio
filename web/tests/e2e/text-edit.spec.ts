@@ -136,6 +136,9 @@ test("phone: read and play only", async ({ page, request }, info) => {
   await expect(page.getByTestId("transcript")).toContainText("works.");
   await expect(page.getByTestId("edit-summary")).toHaveText("Original 0:10 → Now 0:10 · 0 cuts");
   await expect(page.getByRole("toolbar", { name: "Edit tools" })).toHaveCount(0);
+  // Words are 44 px tap targets on phones; a tap plays from the word (scrolling never seeks) and never selects.
+  const box = await page.locator('[data-i="2"]').boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
   await page.locator('[data-i="2"]').click();
   await expect(page.getByTestId("selection-bar")).toHaveCount(0);
   await expectNoSideScroll(page);

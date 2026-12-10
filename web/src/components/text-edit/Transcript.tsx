@@ -73,7 +73,7 @@ const Word = memo(function Word({ i, text, cut, filler, selected, current, revoi
     <span
       data-i={i}
       className={cn(
-        "cursor-pointer rounded px-0.5 py-0.5",
+        "inline-block min-h-11 cursor-pointer rounded px-0.5 py-0.5 leading-[2.25rem] md:inline md:min-h-0 md:leading-8",
         cut && "text-zinc-400 line-through decoration-zinc-400 dark:text-zinc-500",
         !cut && filler && "bg-amber-500/20 text-amber-900 dark:text-amber-200",
         revoiced && !cut && "underline decoration-indigo-500 decoration-2 underline-offset-4",
@@ -105,6 +105,7 @@ export function Transcript({
   marks,
   showBlock,
   onPointer,
+  tapToPlay = false,
   className,
 }: {
   words: TextWord[];
@@ -115,6 +116,8 @@ export function Transcript({
   marks: WordMarks;
   showBlock: number | null;
   onPointer: (i: number, how: "down" | "over" | "shift") => void;
+  /** Phone (read and play): a finished tap plays from the word; a finger that scrolls never seeks. */
+  tapToPlay?: boolean;
   className?: string;
 }) {
   const pauseAfter = useMemo(() => new Map(pauses.filter((p) => p.e - p.s >= CHIP_PAUSE).map((p) => [p.i, p])), [pauses]);
@@ -136,7 +139,13 @@ export function Transcript({
     <div
       className={cn("select-none text-base leading-8", className)}
       data-testid="transcript"
+      onClick={(e) => {
+        if (!tapToPlay) return;
+        const i = indexOf(e.target);
+        if (i !== null) onPointer(i, "down");
+      }}
       onMouseDown={(e) => {
+        if (tapToPlay) return;
         const i = indexOf(e.target);
         if (i === null) return;
         e.preventDefault();
@@ -144,14 +153,11 @@ export function Transcript({
         onPointer(i, e.shiftKey ? "shift" : "down");
       }}
       onMouseOver={(e) => {
-        if (!down.current) return;
+        if (tapToPlay || !down.current) return;
         const i = indexOf(e.target);
         if (i !== null) onPointer(i, "over");
       }}
-      onTouchStart={(e) => {
-        const i = indexOf(e.target);
-        if (i !== null) onPointer(i, "down");
-      }}
+
     >
       {blocks.map((blk, k) => (
         <LazyBlock key={blk.first} index={k} words={blk.last - blk.first + 1} forceShow={showBlock === k}>

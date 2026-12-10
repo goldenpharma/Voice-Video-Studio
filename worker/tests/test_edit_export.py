@@ -8,7 +8,7 @@ import pytest
 
 from studio_worker.common.runner import run_job
 from studio_worker.edit.ranges import keep_ranges
-from studio_worker.jobs.edit import join_with_crossfades, out_size, plan_pieces
+from studio_worker.jobs.edit import audio_span, join_with_crossfades, loudness_ok, out_size, plan_pieces
 from studio_worker.render import audio as raudio
 from studio_worker.render.encode import durations, frame_count
 from tests import audio_fixtures as fx
@@ -165,3 +165,28 @@ def test_burned_captions_change_the_picture(made, tmp_path):
     t = words[2]["s"] + 0.1
     diff = np.abs(frame(plain["video_path"], t) - frame(burnt["video_path"], t))
     assert float(diff.mean()) > 1.0
+
+
+def test_cut_in_a_gap_shorter_than_a_frame_keeps_the_sound_inside_the_gap():
+    """Rule 17: a 20 ms gap between two words (shorter than a 33 ms frame). The sound is cut exactly at the snapped point
+    inside the gap — never moved to the frame grid, which here would land 3 ms into the next word."""
+    words = [{"w": "One", "s": 0.2, "e": 0.51}, {"w": "two", "s": 0.53, "e": 0.8}, {"w": "three.", "s": 1.5, "e": 1.8}]
+    k = keep_ranges(words, [{"i": 1, "s": 0.8, "e": 1.5}], 2.2, {"cut": [[1, 1]]})
+    pieces = plan_pieces(k["segments"], FPS)
+    a, n = audio_span(pieces[0], 48000)
+    end = (a + n) / 48000
+    assert 0.51 <= end <= 0.53, end
+    assert round(round(0.52 * FPS) / FPS, 3) > 0.53  # what rounding to the frame grid would have done
+    b, _ = audio_span(pieces[1], 48000)
+    assert 0.8 <= b / 48000 <= 1.5
+    # Picture follows within half a frame at the join, and the film length is the sum of the pieces within a frame.
+    assert abs(pieces[0]["n"] / FPS - n / 48000) <= 0.5 / FPS
+    assert abs(sum(p["n"] for p in pieces) / FPS - k["total"]) <= 1 / FPS
+
+
+def test_loudness_check_uses_the_rule_16_peak():
+    assert loudness_ok(-14.0, -1.5)
+    assert loudness_ok(-14.2, -1.41)
+    assert not loudness_ok(-14.0, -1.2)  # -1.0 used to pass; rule 16 is -1.5 dBTP
+    assert not loudness_ok(-16.0, -3.0)
+    assert not loudness_ok(None, -3.0)

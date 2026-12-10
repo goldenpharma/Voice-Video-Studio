@@ -124,6 +124,14 @@ def _finish_ingest(ctx: Any, data: dict[str, Any], src: Any, info: dict[str, Any
 
 # ---------------------------------------------------------------- export
 
+
+def loudness_ok(lufs: float | None, true_peak_db: float | None) -> bool:
+    """Rule 16 with the Phase 9 master check's tolerance: −14 LUFS ±1 and a measured true peak ≤ −1.4 dB (−1.5 dBTP
+    target). Used by Edit-by-text exports and Shorts."""
+    from ..render.qc import LUFS_RANGE, PEAK_MAX
+
+    return lufs is not None and true_peak_db is not None and LUFS_RANGE[0] <= lufs <= LUFS_RANGE[1] and true_peak_db <= PEAK_MAX
+
 CHUNK = 100  # ranges per filter graph (Phase 13 plan)
 XFADE = 0.010  # 10 ms audio crossfade at every join
 MAX_W, MAX_H, MAX_FPS = 1920, 1080, 60.0
@@ -177,25 +185,48 @@ def _fit(x: np.ndarray, n: int) -> np.ndarray:
 
 
 def plan_pieces(segments: list[dict[str, Any]], fps: float) -> list[dict[str, Any]]:
-    """Each segment on the frame grid: source frames [i0, i1) and the frames it fills in the film (n)."""
+    """Each segment on the frame grid: source frames [i0, i1) and the frames it fills in the film (n).
+
+    The sound is never rounded: it is cut exactly at the snapped points, which always sit inside a pause (rule 17), so a
+    gap between two words shorter than a frame is not clipped. The picture follows it on the frame grid: each piece's
+    frame count comes from rounding the running total (not each piece on its own), so picture and sound stay within half
+    a frame at every join and the film's length equals the sum of the pieces within one frame.
+    """
     out: list[dict[str, Any]] = []
+    o = 0.0
     for g in segments:
-        i0, i1 = int(round(g["s"] * fps)), int(round(g["e"] * fps))
         if g["kind"] == "src":
-            if i1 - i0 < 1:
-                continue
-            out.append({**g, "i0": i0, "i1": i1, "n": i1 - i0, "mode": "copy"})
+            length = float(g["e"]) - float(g["s"])
         else:
-            n = max(1, int(round(g["d"] * fps)))
-            i1 = max(i1, i0 + 1)
-            out.append({**g, "i0": i0, "i1": i1, "n": n, "mode": retime_plan((i1 - i0) / fps, n / fps)["mode"]})
+            length = float(g["d"])
+        if length <= 0:
+            continue
+        f0, f1 = int(round(o * fps)), int(round((o + length) * fps))
+        o += length
+        n = f1 - f0
+        if n < 1:
+            # Shorter than a frame: its sound is still kept (exact), the picture gets no frame of its own.
+            out.append({**g, "i0": int(round(float(g["s"]) * fps)), "i1": int(round(float(g["s"]) * fps)), "n": 0, "mode": "none", "a_s": float(g["s"]), "a_len": length})
+            continue
+        i0 = int(round(float(g["s"]) * fps))
+        if g["kind"] == "src":
+            out.append({**g, "i0": i0, "i1": i0 + n, "n": n, "mode": "copy", "a_s": float(g["s"]), "a_len": length})
+        else:
+            i1 = max(int(round(float(g["e"]) * fps)), i0 + 1)
+            out.append({**g, "i0": i0, "i1": i1, "n": n, "mode": retime_plan((i1 - i0) / fps, n / fps)["mode"], "a_s": float(g["s"]), "a_len": length})
     return out
+
+
+def audio_span(p: dict[str, Any], rate: int) -> tuple[int, int]:
+    """(first sample, sample count) of a piece's sound — the exact snapped cut, never moved to the frame grid."""
+    return int(round(p["a_s"] * rate)), int(round(p["a_len"] * rate))
 
 
 def _piece_filter(p: dict[str, Any], fps: float, label_in: str, label_out: str) -> str:
     i0, i1, n = p["i0"], p["i1"], p["n"]
     if p["mode"] == "copy":
-        return f"[{label_in}]trim=start_frame={i0}:end_frame={i1},setpts=PTS-STARTPTS[{label_out}]"
+        # The last piece can ask for one frame past the source's end (running-total rounding): the last frame is held.
+        return f"[{label_in}]trim=start_frame={i0}:end_frame={i1},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop={n},trim=end_frame={n},setpts=PTS-STARTPTS[{label_out}]"
     if p["mode"] == "trim":
         return f"[{label_in}]trim=start_frame={i0}:end_frame={i0 + n},setpts=PTS-STARTPTS[{label_out}]"
     stretch = f",setpts=PTS*{n / (i1 - i0):.6f},fps={fps:.6f}" if p["mode"] == "stretch" else ""
@@ -208,6 +239,7 @@ def cut_picture(src: Path, pieces: list[dict[str, Any]], fps: float, size: tuple
     from ..render.encode import concat
 
     w, h = size
+    pieces = [p for p in pieces if p["n"] > 0]
     chunks = [pieces[k : k + CHUNK] for k in range(0, len(pieces), CHUNK)]
     files: list[Path] = []
     for c, chunk in enumerate(chunks):
@@ -292,7 +324,7 @@ def export(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         raise JobError("bad_input", "everything was cut")
     fps = min(MAX_FPS, float(info["fps"] or 30.0)) if info["has_video"] else 30.0
     pieces = plan_pieces(k["segments"], fps)
-    if not pieces:
+    if not any(p["n"] for p in pieces):
         raise JobError("bad_input", "everything was cut")
     frames = sum(p["n"] for p in pieces)
     total = frames / fps
@@ -302,9 +334,8 @@ def export(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     h = max(1, int(round(XFADE * R / 2)))
     parts: list[dict[str, np.ndarray]] = []
     for p in pieces:
-        n = int(round(p["n"] / fps * R))
+        a, n = audio_span(p, R)
         if p["kind"] == "src":
-            a = int(round(p["i0"] / fps * R))
             core = _fit(samples[a : a + n], n)
             pre = samples[max(0, a - h) : a]
             post = samples[a + n : a + n + h]
@@ -349,7 +380,7 @@ def export(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     level = loudness(out)
     checks = [
         {"key": "av_sync", "ok": True, "line": f"Picture {v:.2f} s, sound {a:.2f} s — within 0.05 s"},
-        {"key": "loudness", "ok": level.lufs is not None and abs(level.lufs + 14) <= 1.0 and (level.true_peak_db or -99) <= -1.0,
+        {"key": "loudness", "ok": loudness_ok(level.lufs, level.true_peak_db),
          "line": f"{level.lufs} LUFS, peak {level.true_peak_db} dB"},
     ]
     ctx.progress(93, "Saving the video", force=True)
@@ -373,7 +404,7 @@ def export(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "lufs": level.lufs,
         "true_peak_db": level.true_peak_db,
         "auto_checks": checks,
-        "joins": [round(sum(p["n"] for p in pieces[: j + 1]) / fps, 3) for j in range(len(pieces) - 1)],
+        "joins": [round(sum(audio_span(p, R)[1] for p in pieces[: j + 1]) / R, 3) for j in range(len(pieces) - 1)],
         "summary": f"Exported {int(total // 60)}:{int(total % 60):02d} with {k['cuts']} cuts.",
     }
 

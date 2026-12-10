@@ -347,4 +347,29 @@ describe("a built video", () => {
     expect(splice.input).toMatchObject({ sentence_index: 1, cut: [2.6, 4] });
     expect(te.scenesFor([{ idx: 1, t0: 0, t1: 2 }, { idx: 2, t0: 2, t1: 3 }, { idx: 3, t0: 3, t1: 4.5 }], 2.6, 3.9)).toEqual([2, 3]);
   });
+
+  it("a built video's re-voice must be one whole voiceover sentence, and refuses a stale edit", async () => {
+    seed();
+    const r = await te.openBuiltVideo(OWNER as never, P);
+    const id = r.ok ? r.data!.editId : "";
+    await te.onEditIngestComplete(db.rows("jobs").at(-1) as never, { ...ingestResult(), words: null, pauses: null, keep_words: true, proxy_path: null, poster_path: null, peaks_path: null });
+    const before = started.length;
+    // Part of a sentence (would drop "It") — refused before anything is made.
+    const part = await te.startRevoice(OWNER as never, id, { from: 4, to: 5, text: "sold very badly.", voiceId: FREE_VOICE, confirmed: false });
+    expect(part.ok).toBe(false);
+    expect(!part.ok && part.error).toMatch(/whole sentence/);
+    expect(started.length).toBe(before);
+    // Made for the whole sentence, then the voiceover changed under the edit: "Use it" refuses to splice.
+    const rv = await te.startRevoice(OWNER as never, id, { from: 3, to: 5, text: "It sold very badly.", voiceId: FREE_VOICE, confirmed: false });
+    expect(rv.ok).toBe(true);
+    const LINE = `projects/${P}/revoice_audio/57575757-5757-4757-8757-575757575757.wav`;
+    await te.onEditRevoiceComplete({ ...db.rows("jobs").at(-1), project_id: P } as never, { audio_path: LINE, duration: 1.6, words: [], cost_inr: 0 });
+    db.rows("media_files").push({ id: "l2", path: LINE, expires_at: later(), deleted_at: null });
+    const al = db.rows("alignments")[0]! as { sentences: { words: [string, number, number][] }[] };
+    al.sentences[1]!.words = [["They", 2.6, 2.8], ["sold", 2.9, 3.2], ["badly.", 3.3, 3.9]];
+    const used = await te.putRevoiceIn(OWNER as never, id, rv.ok ? rv.data!.revoiceId : "");
+    expect(used.ok).toBe(false);
+    expect(!used.ok && used.error).toMatch(/voiceover changed/);
+    expect(started.filter((j) => j.type === "voice.splice")).toHaveLength(0);
+  });
 });

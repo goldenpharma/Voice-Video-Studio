@@ -12,6 +12,7 @@ import {
   sentences,
   shortenPauses,
   summaryLine,
+  voiceoverSentenceFor,
   wholeSentence,
   wordsFromTimings,
 } from "@/lib/text-edits-core";
@@ -140,5 +141,28 @@ describe("built videos and playback", () => {
     const k = keepRanges({ words: W, pauses: P, duration: 6, state: { ...EMPTY_STATE, cut: [[1, 1]] } });
     expect(whereIs(k.segments, 0.6)).toEqual({ inside: null, next: k.segments[1] });
     expect(whereIs(k.segments, 0.3).inside).toBe(k.segments[0]);
+  });
+});
+
+describe("voiceoverSentenceFor (built videos re-voice exactly one voiceover sentence)", () => {
+  const S = [
+    { words: [["The", 0, 0.3], ["phone.", 0.4, 0.9]] as [string, number, number][] },
+    { words: [["It", 1.5, 1.7], ["sold", 1.8, 2], ["badly.", 2.1, 2.5]] as [string, number, number][] },
+  ];
+  const W = [{ w: "The" }, { w: "phone." }, { w: "It" }, { w: "sold" }, { w: "badly." }];
+  it("finds the whole sentence", () => {
+    expect(voiceoverSentenceFor(S, W, 2, 4)).toEqual({ ok: true, index: 1 });
+    expect(voiceoverSentenceFor(S, W, 0, 1)).toEqual({ ok: true, index: 0 });
+  });
+  it("refuses part of a sentence or a selection across two", () => {
+    expect(voiceoverSentenceFor(S, W, 3, 4).ok).toBe(false);
+    expect(voiceoverSentenceFor(S, W, 1, 2).ok).toBe(false);
+    expect(voiceoverSentenceFor(S, W, 9, 9).ok).toBe(false);
+  });
+  it("refuses when the voiceover's words no longer match the edit's words", () => {
+    const stale = [{ w: "The" }, { w: "phone." }, { w: "They" }, { w: "sold" }, { w: "badly." }];
+    const r = voiceoverSentenceFor(S, stale, 2, 4);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toMatch(/changed/);
   });
 });

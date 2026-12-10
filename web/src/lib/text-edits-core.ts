@@ -278,6 +278,35 @@ export function wordsFromTimings(
   return { words, pauses };
 }
 
+const wordKey = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, "");
+
+/**
+ * Which voiceover sentence a re-voice of a built video replaces. The selection must be exactly one whole sentence
+ * (its first to its last word), and that sentence's words must still be the edit's saved words — so a stale edit
+ * (the voiceover changed since it was opened) can never splice the wrong line. Returns the sentence's position, or
+ * a plain reason.
+ */
+export function voiceoverSentenceFor(
+  sentences: { words?: [string, number, number][] | null }[],
+  editWords: Pick<TextWord, "w">[],
+  from: number,
+  to: number,
+): { ok: true; index: number } | { ok: false; error: string } {
+  let k = 0;
+  for (let n = 0; n < sentences.length; n++) {
+    const sw = sentences[n]!.words ?? [];
+    const first = k;
+    const last = k + sw.length - 1;
+    k += sw.length;
+    if (from > last || to < first) continue;
+    if (from !== first || to !== last || sw.length === 0) return { ok: false, error: "Select one whole sentence of the voiceover (from its first word to its last)." };
+    const same = sw.every(([w], j) => editWords[first + j] !== undefined && wordKey(String(w)) === wordKey(editWords[first + j]!.w));
+    if (!same) return { ok: false, error: "The voiceover changed since this video was opened here. Open it again from the Build tab." };
+    return { ok: true, index: n };
+  }
+  return { ok: false, error: "Select one whole sentence of the voiceover." };
+}
+
 /** Scenes a re-voiced sentence of a built video falls in (the re-time message names them). */
 export function scenesFor(scenes: { idx: number; t0: number; t1: number }[], s: number, e: number): number[] {
   return scenes.filter((x) => x.t1 > s && x.t0 < e).map((x) => x.idx);
