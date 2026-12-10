@@ -30,7 +30,7 @@ Integration branch: build/dhamaka-studio
 | 14 | Shorts cutter | Finds the best 30–60 second moments and makes tall Shorts with big captions. | 5, 9, 13 | Built with notes | All 9 tasks built (plus five Phase 13 fixes); Shorts come out 1080×1920 with burned captions, cuts on pauses, and −14 LUFS / −1.5 dBTP / 50 ms sync measured in tests. Migration 20261209001400 written, not applied; worker not deployed and no Claude key yet, so Find, Make and Ask Claude say "Not connected yet". Plan: phase-14-shorts-cutter.md |
 | 15 | Upload pack | 3 thumbnails (checked at 1280×720), 3 titles, description with real chapter times, tags, pinned comment, credits. | 5, 6, 8, 9 | Built with notes | All 8 tasks built: thumbnails refused unless exactly 1280×720 (browser, file header and worker check), title checks, description with real chapter times and credits, 8–12 tags, transcript in 3 parts, owner-only Tamil altered switch. Migration 20261209001500 written, not applied; worker not redeployed and no Claude key yet, so suggestions say "Not connected yet". Plan: phase-15-upload-pack.md |
 | 16 | Schedule and upload (STOP 3) | Pick the time (12:00 AM IST, 6-hour gap rule), approve, hand-off pack or direct upload, after-live checks and channel notes. | 15 | Built with notes | All 11 tasks built: owner-only STOP 3 with the 6-hour rule claimed in the database, hand-off pack by default, direct upload only after "Audit approved" (refused on the server by every road), Google sign-in per channel, after-live checks, wrap-up with search-first, Schedule board. Migration 20261209001600 written, not applied; worker not redeployed; no Google sign-in client yet, so YouTube cards say "Not connected yet". Plan: phase-16-schedule-upload.md |
-| 17 | Usage and full test | A page showing every rupee and credit used, and one test video in each of the four looks from script to upload pack. | 1–16 | Planned | phase-17-usage-and-full-test.md |
+| 17 | Usage and full test | A page showing every rupee and credit used, and one test video in each of the four looks from script to upload pack. | 1–16 | Building | phase-17-usage-and-full-test.md |
 
 Shared decisions used by every phase (folders, libraries, database access, file rules, money rules, look and feel, content rules, how builders check work) are in docs/plans/conventions.md.
 
@@ -242,6 +242,10 @@ Keys, data, or decisions needed. Updated during the build. Nothing here blocks b
 | 15 | YouTube API compliance audit — apply with Google; tick "Audit approved" only after approval | Direct upload (hand-off mode works meanwhile) | 16 |
 | 16 | Decision: keep working files 24 hours (default) or 3 / 7 days | Videos that wait overnight for your approval | 1 |
 | 17 | Main session tasks at go-live (not the owner): apply the 17 migration files, expose the `studio` area, raise the upload limit, set server settings, deploy the worker, run Self-test | Going live | 1, 3, 17 |
+
+## Later (owner, 10/12/2026)
+- "Upload my own AI clip" (e.g. made in Google Flow): upload an MP4 as an AI clip, marked as AI for the altered-content flag, ₹0, not counted against the RunPod clip limit, usable in every look. Owner said "we will add later" — not part of Phase 17; needs a short plan before building.
+- Second owner login: add zicrsupport@gmail.com as Owner in Settings → Team after the first owner login (no code change needed).
 
 ## Approval notes (09/12/2026)
 - Owner replied "approved". Working-file retention: owner gave no choice, so the default stays 24 hours with the owner-only 24 h / 3 days / 7 days setting.
