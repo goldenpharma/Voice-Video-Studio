@@ -24,7 +24,7 @@ describe("editor store", () => {
     const send: Send = vi.fn(async (cmd) => {
       await new Promise<void>((r) => (release = r));
       const after = { ...state, scenes: state.scenes.map((s) => (s.id === "a" ? { ...s, spec: { text: [{ text: "Server", role: "big" }] } } : s)) };
-      return { ok: true, data: { state: after, history: { ...history, canUndo: true, undoLabel: cmd.op }, reopened: false }, message: "Changed scene 1." };
+      return { ok: true as const, data: { state: after, history: { ...history, canUndo: true, undoLabel: cmd.op }, reopened: false }, message: "Changed scene 1." };
     });
     const store = makeEditorStore({ state, history, pxPerSec: 10 }, ctx, send);
     const done = store.getState().run({ op: "scene", sceneId: "a", kind: "text_card", description: "", spec: { text: [{ text: "Local", role: "big" }] } });
