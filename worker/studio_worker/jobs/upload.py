@@ -183,3 +183,46 @@ def pack_zip(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
                 z.writestr(name, value.replace("\r\n", "\n"))
     path = ctx.upload(out, "upload_zip", "application/zip")
     return {"upload_id": data.get("upload_id"), "zip_path": path, "thumbnails": len(slots), "summary": f"Hand-off zip ready: video, {len(slots)} thumbnail(s) and {len([n for n in PACK_TEXTS if isinstance(texts.get(n), str)])} text files."}
+
+
+# ---------------------------------------------------------------- Phase 16: direct upload (youtube.upload, CPU)
+
+YT_HTTP: Any = None  # tests put a recorded YouTube here
+
+
+def youtube_upload(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Uploads the finished video to YouTube as private with a publish time, then sets thumbnail A. The app only
+    sends this job when the owner has ticked "Audit approved" (rule 15). Title A only; B and C stay for Studio's
+    A/B test (rule 13). No captions are pushed (rule 14)."""
+    import os
+
+    from ..youtube.client import YouTube, metadata
+
+    urls = data.get("file_urls") or {}
+    if not urls.get("video"):
+        raise JobError("input_missing", "the video was deleted")
+    if not str(data.get("title") or "").strip() or not str(data.get("publish_at") or "").strip():
+        raise JobError("input_missing", "title or publish time missing")
+    token = ctx.key("youtube_access_token")
+    http = YT_HTTP
+    if http is None and os.environ.get("YOUTUBE_MOCK") == "1":
+        from ..youtube.mock import FakeYouTube
+
+        http = FakeYouTube().client()
+    yt = YouTube(token, http)
+
+    ctx.progress(2, "Fetching the video", force=True)
+    video = ctx.download(str(urls["video"]), "video.mp4")
+    session = yt.start_session(metadata(data), video.stat().st_size)
+    body = yt.upload(session, video, lambda pct: ctx.progress(5 + 0.85 * pct, f"Uploading to YouTube — {int(pct)}%"))
+    video_id = str(body.get("id") or "")
+    if not video_id:
+        raise JobError("yt_rejected", "no video id")
+
+    thumb_ok = False
+    if urls.get("thumb"):
+        ctx.progress(93, "Setting thumbnail A", force=True)
+        ext = "png" if data.get("thumb_ext") == "png" else "jpg"
+        thumb_ok = yt.set_thumbnail(video_id, ctx.download(str(urls["thumb"]), f"thumb.{ext}"), ext)
+    summary = "Scheduled on YouTube." + ("" if thumb_ok else " Set thumbnail A in YouTube Studio (YouTube did not take it).")
+    return {"upload_id": data.get("upload_id"), "video_id": video_id, "thumbnail_set": thumb_ok, "summary": summary}
