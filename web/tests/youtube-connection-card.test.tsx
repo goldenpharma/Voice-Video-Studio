@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 
 // Tidy-up item 12: Disconnect asks first; nothing is disconnected until the owner confirms.
 
-const disconnect = vi.fn(async () => ({ ok: true as const, data: undefined }));
+const disconnect = vi.fn(async (slug: string) => ({ ok: true as const, data: undefined, slug }));
 vi.mock("@/app/(app)/channels/actions", () => ({ disconnectYouTubeAction: (slug: string) => disconnect(slug) }));
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
