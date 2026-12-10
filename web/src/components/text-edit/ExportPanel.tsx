@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Download, Scissors } from "lucide-react";
 import { Button, Card, Dialog, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { UploadDrop } from "@/components/voiceover/UploadDrop";
 import { captionsAction, exportAction, prepareRecordingAction, reattachAction } from "@/app/(app)/edit-by-text/actions";
+import { openShortsSourceAction } from "@/app/(app)/shorts/actions";
 import { deleteCountdown } from "@/lib/render-core";
 import type { EditorData } from "@/lib/text-edits";
 import { EDIT_ACCEPT, EXPIRED_TEXT, PRIVATE_TICK_TEXT, checkEditFile } from "@/lib/text-edits-core";
@@ -100,9 +102,7 @@ export function ExportResult({ data, onDone }: { data: EditorData; onDone: () =>
                 <Download className="h-4 w-4" aria-hidden /> Download SRT
               </a>
             ) : null}
-            <Button variant="secondary" disabled title="Shorts arrive in a later update">
-              <Scissors className="h-4 w-4" aria-hidden /> Send to Shorts
-            </Button>
+            <SendToShorts exportId={x.id} />
           </div>
           {countdown ? <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">{countdown} — download it before then.</p> : null}
         </>
@@ -161,5 +161,28 @@ export function Reattach({ data, onDone }: { data: EditorData; onDone: () => voi
         </div>
       ) : null}
     </Card>
+  );
+}
+
+/** Phase 14: this export becomes a Shorts source (its own words and pauses), then the moments page opens. */
+function SendToShorts({ exportId }: { exportId: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="secondary"
+      loading={pending}
+      data-testid="send-to-shorts"
+      onClick={() =>
+        start(async () => {
+          const r = await openShortsSourceAction("export", exportId);
+          if (!r.ok || !r.data) return toast(r.ok ? "Could not open Shorts." : r.error, "error");
+          router.push(`/shorts/${r.data.sourceId}`);
+        })
+      }
+    >
+      <Scissors className="h-4 w-4" aria-hidden /> Send to Shorts
+    </Button>
   );
 }

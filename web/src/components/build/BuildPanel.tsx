@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Download, FileText, Film, Lock, Send, ThumbsUp, XCircle } from "lucide-react";
+import { CheckCircle2, Download, FileText, Film, Lock, Scissors, Send, ThumbsUp, XCircle } from "lucide-react";
 import { openBuiltVideoAction } from "@/app/(app)/edit-by-text/actions";
+import { openShortsSourceAction } from "@/app/(app)/shorts/actions";
 import { Button, Card, CardHint, CardTitle, CostTag, Dialog, NotConnected, Pill, inputClass, useToast } from "@/components/ui";
 import { paintAllAction } from "@/app/(app)/projects/[id]/ai-actions";
 import { paintedLine } from "@/lib/ai-core";
@@ -369,6 +370,29 @@ function EditByTextButton({ projectId }: { projectId: string }) {
   );
 }
 
+/** Phase 14: the full video's best 30–60 s moments as tall Shorts. */
+function CutShortsButton({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="secondary"
+      loading={pending}
+      data-testid="cut-shorts"
+      onClick={() =>
+        start(async () => {
+          const r = await openShortsSourceAction("project", projectId);
+          if (!r.ok || !r.data) return toast(r.ok ? "Could not open Shorts." : r.error, "error");
+          router.push(`/shorts/${r.data.sourceId}`);
+        })
+      }
+    >
+      <Scissors className="h-4 w-4" aria-hidden /> Cut Shorts
+    </Button>
+  );
+}
+
 function FullCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
   const router = useRouter();
   const toast = useToast();
@@ -450,6 +474,7 @@ function FullCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
               </a>
             ) : null}
             {readOnly ? null : <EditByTextButton projectId={projectId} />}
+            {readOnly ? null : <CutShortsButton projectId={projectId} />}
           </div>
           {countdown ? (
             <p className="mt-2 text-sm text-amber-600 dark:text-amber-400" data-testid="full-countdown">
