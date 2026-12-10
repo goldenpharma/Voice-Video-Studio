@@ -65,6 +65,25 @@ describe("worker scene list", () => {
     expect(rejected.media.ready).toBe(0);
   });
 
+  it("AI scenes take only a painted picture / used clip of their own kind; unpainted ones block the full video (Phase 11)", () => {
+    const ai = [
+      { id: "p1", idx: 1, chapter_no: 1, t0: 0, t1: 4, kind: "ai_picture", spec: { prompt: "a harbour" }, spec_hash: "x1", description: "Harbour" },
+      { id: "c1", idx: 2, chapter_no: 1, t0: 4, t1: 8, kind: "ai_clip", spec: { prompt: "waves" }, spec_hash: "x2", description: "Waves" },
+      { id: "f1", idx: 3, chapter_no: 1, t0: 8, t1: 12, kind: "photo_full", spec: { photo_query: "Nokia" }, spec_hash: "x3", description: "Photo" },
+    ];
+    const pic = asset(A1, { kind: "ai_picture", path: `projects/p/ai_picture/${A1}.png` });
+    const out = workerScenes(ai, [{ scene_id: "p1", slot: "main", asset_id: A1 }, { scene_id: "f1", slot: "main", asset_id: A1 }], [pic]);
+    expect(out.scenes[0]!.slots!.main).toMatchObject({ asset_id: A1, made: "", gate: "pass" });
+    expect(out.files[out.scenes[0]!.slots!.main!.file]).toBe(`projects/p/ai_picture/${A1}.png`);
+    expect(out.scenes[2]!.slots).toBeUndefined(); // rule 2: an AI picture never fills a real-photo scene
+    expect(out.media.missing.map((m) => [m.idx, m.need])).toEqual([
+      [2, "ai_clip"],
+      [3, "photo"],
+    ]);
+    expect(blocksFull(out.media)).toBe(true);
+    expect(blocksFull({ needed: 1, ready: 0, missing: [{ idx: 1, description: "", need: "ai_picture" }] })).toBe(true);
+  });
+
   it("films over 20 minutes split into two halves at a scene boundary near the middle (A9.7)", () => {
     expect(splitParts([{ t0: 0 }, { t0: 600 }], 1200)).toBeNull();
     const many = Array.from({ length: 10 }, (_, k) => ({ t0: k * 150 }));

@@ -154,3 +154,20 @@ const MUSIC_TEXT: Record<string, FailureText> = {
   input_missing: { what: "The uploaded track was deleted after 24 hours.", try: "Upload it again." },
 };
 for (const t of ["music.generate", "music.ingest"]) FAILURE_TEXT_BY_TYPE[t] = MUSIC_TEXT;
+// Phase 11 — AI pictures and clips (RunPod).
+const AI_UNREACHABLE: FailureText = { what: "The picture service did not answer.", try: "Try this instead: use a real photo or a drawn scene here, or try again later." };
+const AI_TEXT: Record<string, FailureText> = {
+  provider_unreachable: AI_UNREACHABLE,
+  provider_5xx: AI_UNREACHABLE,
+  network: AI_UNREACHABLE,
+  worker_timeout: AI_UNREACHABLE,
+  provider_refused: { what: "The picture service refused this prompt.", try: "Try this instead: describe the scene more simply." },
+  product_named: { what: "Real products must be real photos, not AI.", try: "Switch this scene to a photo." },
+  content_blocked: { what: "The prompt hit a content rule.", try: "Describe the scene differently." },
+  cap_reached: { what: "This would go over your monthly limit, so it was stopped.", try: "The owner can raise the limit in Settings." },
+  bad_key: { what: "RunPod refused the key.", try: "Ask the owner to check the RunPod key in Settings and press Test." },
+  provider_quota: { what: "The RunPod account has run out of credit.", try: "Top up the RunPod account, or use a real photo or a drawn scene here." },
+  missing_key: { what: "The RunPod key is not saved.", try: "Ask the owner to add the RunPod key in Settings." },
+  bad_input: { what: "The picture service could not use this request.", try: "Check the endpoint names in Settings → Budget, then try again." },
+};
+for (const t of ["ai.picture", "ai.clip", "ai.key_test"]) FAILURE_TEXT_BY_TYPE[t] = AI_TEXT;

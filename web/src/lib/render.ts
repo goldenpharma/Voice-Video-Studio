@@ -159,8 +159,8 @@ async function soundOf(projectId: string): Promise<ProjectSound> {
   };
 }
 
-/** Looks the worker can draw (Phase 9: doodle; Phase 10: cards and maps). */
-const BUILT_LOOKS: string[] = ["doodle", "cards", "maps"];
+/** Looks the worker can draw (Phase 9: doodle; Phase 10: cards and maps; Phase 11: AI-painted). */
+const BUILT_LOOKS: string[] = ["doodle", "cards", "maps", "painted"];
 
 async function goneSet(paths: string[], now = Date.now()): Promise<Set<string>> {
   const want = [...new Set(paths.filter(Boolean))];
@@ -261,7 +261,9 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
   const chapters = planChapters(await getChapters(projectId), sentences, duration, project.title).map((c) => ({ no: c.no, title: c.title, t0: c.t0 }));
   const built = await mediaFor(projectId, scenes);
   if (kind === "full" && blocksFull(built.media)) {
-    const first = built.media.missing.find((m) => m.need === "photo")!;
+    const first = built.media.missing.find((m) => m.need === "photo" || m.need === "ai_picture" || m.need === "ai_clip")!;
+    if (first.need === "ai_picture") return no(`Scene ${first.idx} still needs its AI picture. Paint it on the Scenes tab (or press “Paint all missing” here) — the full video cannot use a placeholder.`);
+    if (first.need === "ai_clip") return no(`Scene ${first.idx} still needs its AI clip. Make it and press Use on the Scenes tab — the full video cannot use a placeholder.`);
     return no(`Scene ${first.idx} still needs a photo. Add it on the Photos tab — the full video cannot use a “Photo missing” placeholder.`);
   }
   const sound = await soundOf(projectId);

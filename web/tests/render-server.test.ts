@@ -345,7 +345,7 @@ describe("cards and maps looks (Phase 10)", () => {
     expect(view!.readiness.problem).toBeNull();
   });
 
-  it("maps plans build; the painted look still waits for Phase 11", async () => {
+  it("maps plans build; the painted look builds too (Phase 11)", async () => {
     seed();
     db.rows("scene_plans")[0]!.look = "maps";
     Object.assign(db.rows("scenes")[0]!, { kind: "map_region", spec: { regions: ["Italy"], label: "Rome", view_to: "fit" } });
@@ -353,7 +353,8 @@ describe("cards and maps looks (Phase 10)", () => {
     expect(started[0]!.input.look).toBe("maps");
     db.rows("scene_plans")[0]!.look = "painted";
     db.rows("renders").length = 0;
-    expect(await actions.buildSampleAction(P)).toEqual({ ok: false, error: expect.stringContaining("later phase") });
+    expect((await actions.buildSampleAction(P)).ok).toBe(true);
+    expect(started[1]!.input.look).toBe("painted");
   });
 
   it("previews the draft of one scene as three stills, after checking it against the schema", async () => {

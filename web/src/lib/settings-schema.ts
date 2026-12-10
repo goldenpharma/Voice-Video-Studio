@@ -6,7 +6,7 @@ export const settingsSchema = z.object({
   budget_warn_percent: z.number().int().min(1).max(100),
   usd_inr_rate: z.number().min(1).max(1000),
   claude_cap_usd: z.number().min(0).max(100_000),
-  ai_clips_per_video: z.number().int().min(0).max(20),
+  ai_clips_per_video: z.number().int().min(0).max(5),
   working_files_keep_hours: z.union([z.literal(24), z.literal(72), z.literal(168)]),
   audit_approved: z.boolean(),
   confirm_cost_over_inr: z.number().min(0).max(1_00_000),
@@ -16,6 +16,11 @@ export const settingsSchema = z.object({
   claude_price_out_usd_per_mtok: z.number().min(0).max(1000),
   claude_search_usd_per_1000: z.number().min(0).max(1000),
   youtube_quota_today: z.object({ day: z.string().max(10), used: z.number().int().min(0) }),
+  // Phase 11 — AI pictures and clips on RunPod (A11.2, A11.3): paid clip attempts per video and the endpoint names.
+  ai_clip_attempts_per_video: z.number().int().min(0).max(10),
+  runpod_image_endpoint: z.string().trim().min(2).max(80).regex(/^[a-z0-9][a-z0-9._\-]*$/),
+  runpod_t2v_endpoint: z.string().trim().min(2).max(80).regex(/^[a-z0-9][a-z0-9._\-]*$/),
+  runpod_i2v_endpoint: z.string().trim().min(2).max(80).regex(/^[a-z0-9][a-z0-9._\-]*$/),
 });
 
 export type StudioSettings = z.infer<typeof settingsSchema>;
@@ -35,6 +40,10 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   claude_price_out_usd_per_mtok: 15,
   claude_search_usd_per_1000: 10,
   youtube_quota_today: { day: "", used: 0 },
+  ai_clip_attempts_per_video: 3,
+  runpod_image_endpoint: "black-forest-labs-flux-1-schnell",
+  runpod_t2v_endpoint: "wan-2-2-t2v-720",
+  runpod_i2v_endpoint: "wan-2-2-i2v-720",
 };
 
 /** Merges stored rows over the defaults, ignoring unknown keys and bad values. */

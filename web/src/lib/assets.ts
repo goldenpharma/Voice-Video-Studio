@@ -347,9 +347,11 @@ export async function projectCredits(projectId: string, scenesIn?: SceneRow[], s
   }
   const music = await musicCreditRow(projectId);
   if (!first.size) return music ? [music] : [];
-  const { data, error } = await studioDb().from("assets").select("id, title, credit_line, licence, page_url").in("id", [...first.keys()]);
+  const { data, error } = await studioDb().from("assets").select("id, title, credit_line, licence, page_url, kind").in("id", [...first.keys()]);
   if (error) throw new Error("Could not read the credits");
-  const rows = ((data ?? []) as { id: string; title: string; credit_line: string; licence: string; page_url: string | null }[])
+  // AI pictures and clips are made for this video (no one to credit); the upload declares the video as AI (rule 3).
+  const rows = ((data ?? []) as { id: string; title: string; credit_line: string; licence: string; page_url: string | null; kind?: string }[])
+    .filter((a) => a.kind !== "ai_picture" && a.kind !== "ai_clip")
     .map((a) => ({ assetId: a.id, firstScene: first.get(a.id)!, title: a.title, creditLine: a.credit_line ?? "", licence: a.licence ?? "", pageUrl: a.page_url }))
     .sort((x, y) => x.firstScene - y.firstScene || x.title.localeCompare(y.title));
   return music ? [...rows, music] : rows;

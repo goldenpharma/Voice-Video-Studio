@@ -141,7 +141,7 @@ export type WorkerScene = {
   slots?: Record<string, { asset_id: string; file: string; made: string; crop: Record<string, number> | null; gate: string; max_draw_width?: number | null }>;
 };
 
-export type MediaReadiness = { needed: number; ready: number; missing: { idx: number; description: string; need: "photo" | "recording" }[] };
+export type MediaReadiness = { needed: number; ready: number; missing: { idx: number; description: string; need: "photo" | "recording" | "ai_picture" | "ai_clip" }[] };
 
 /**
  * Scenes as the worker's render engine reads them, plus the storage paths of every photo it needs.
@@ -160,7 +160,20 @@ export function workerScenes(
   for (const s of [...scenes].sort((a, b) => a.t0 - b.t0)) {
     const need = mediaNeedFor(s.kind, s.spec ?? {});
     const ws: WorkerScene = { id: s.id, idx: s.idx, chapter_no: s.chapter_no || 1, t0: s.t0, t1: s.t1, kind: s.kind, spec: s.spec ?? {}, spec_hash: s.spec_hash };
-    if (need) {
+    if (s.kind === "ai_picture" || s.kind === "ai_clip") {
+      // Phase 11: the painted picture or the clip in use (only an asset of the same kind; never a real photo's slot).
+      media.needed += 1;
+      const row = slots.find((r) => r.scene_id === s.id && r.slot === "main");
+      const a = row?.asset_id ? byId.get(row.asset_id) : undefined;
+      if (!a || a.kind !== s.kind || a.fetch_state !== "ready" || !a.path || fileGone(a.path)) {
+        media.missing.push({ idx: s.idx, description: s.description, need: s.kind });
+      } else {
+        media.ready += 1;
+        const key = `a_${a.id.replace(/-/g, "").slice(0, 12)}_ai`;
+        files[key] = a.path;
+        ws.slots = { main: { asset_id: a.id, file: key, made: "", crop: null, gate: "pass" } };
+      }
+    } else if (need) {
       const filled: WorkerScene["slots"] = {};
       let missing = false;
       for (const slot of slotsFor(s.kind)) {
@@ -169,7 +182,7 @@ export function workerScenes(
         const a = row?.asset_id ? byId.get(row.asset_id) : undefined;
         const made = a?.treatment === "cutout" && a.cutout_path ? "cutout" : a?.treatment === "photo_card" && a.card_path ? "photo_card" : "";
         const path = made === "cutout" ? a?.cutout_path : made === "photo_card" ? a?.card_path : a?.path;
-        if (!a || a.fetch_state !== "ready" || a.gate === "reject" || !path || fileGone(path)) {
+        if (!a || a.kind === "ai_picture" || a.kind === "ai_clip" || a.fetch_state !== "ready" || a.gate === "reject" || !path || fileGone(path)) {
           missing = true;
           continue;
         }
@@ -186,9 +199,9 @@ export function workerScenes(
   return { scenes: out, files, media };
 }
 
-/** Photo scenes still missing a usable photo block the full video (recordings render as a placeholder until Phase 10). */
+/** Photo scenes still missing a usable photo, and AI scenes not painted yet (Phase 11), block the full video. */
 export function blocksFull(media: MediaReadiness): boolean {
-  return media.missing.some((m) => m.need === "photo");
+  return media.missing.some((m) => m.need === "photo" || m.need === "ai_picture" || m.need === "ai_clip");
 }
 
 /** Films longer than 20 minutes build as two halves split at a scene boundary near the middle, then joined (A9.7). */
