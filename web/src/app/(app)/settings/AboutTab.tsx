@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { Card, CardHint, CardTitle, Pill } from "@/components/ui";
+import { Card, CardHint, CardTitle } from "@/components/ui";
 import { APP_NAME } from "@/components/brand/Wordmark";
 import pkg from "../../../../package.json";
+import type { AuditSwitchView } from "@/lib/audit-switch";
+import { AuditSwitch } from "./AuditSwitch";
 
 const PLAN_SUMMARY = [
   "Turns a script into a finished, captioned 1080p video for your faceless channels.",
@@ -11,7 +13,7 @@ const PLAN_SUMMARY = [
   "Uploads go through a YouTube Studio hand-off until the YouTube audit is approved.",
 ];
 
-export function AboutTab({ auditApproved }: { auditApproved: boolean }) {
+export function AboutTab({ audit }: { audit: AuditSwitchView }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
@@ -33,11 +35,7 @@ export function AboutTab({ auditApproved }: { auditApproved: boolean }) {
       </Card>
       <Card>
         <CardTitle>YouTube</CardTitle>
-        <div className="mt-3 flex items-center gap-2 text-sm">
-          <span>YouTube audit approved:</span>
-          <Pill tone={auditApproved ? "green" : "grey"}>{auditApproved ? "Yes" : "No"}</Pill>
-        </div>
-        <CardHint>This switch becomes active in a later phase. Until then, uploads use the Studio hand-off.</CardHint>
+        <AuditSwitch data={audit} />
       </Card>
     </div>
   );

@@ -14,6 +14,7 @@ import { BudgetTab } from "./BudgetTab";
 import { TeamTab } from "./TeamTab";
 import { FilesTab } from "./FilesTab";
 import { AboutTab } from "./AboutTab";
+import { auditSwitchView } from "@/lib/audit-switch";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
@@ -58,7 +59,7 @@ async function TabBody({ tab, myMemberId }: { tab: TabId; myMemberId: string }) 
       return <FilesTab keepHours={settings.working_files_keep_hours} stats={stats} nextRun={nextHourlyRun().toISOString()} />;
     }
     case "about":
-      return <AboutTab auditApproved={(await getSettings()).audit_approved} />;
+      return <AboutTab audit={await auditSwitchView()} />;
   }
 }
 
