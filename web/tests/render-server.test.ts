@@ -142,6 +142,29 @@ describe("STOP 2 — the 2-minute sample", () => {
     expect(renders()[0]!.status).toBe("building");
   });
 
+  it("captions are not burned unless the project has them on", async () => {
+    seed();
+    await actions.buildSampleAction(P);
+    expect(started[0]!.input.captions).toBeUndefined();
+  });
+
+  it("burned-in captions carry the Phase 12 caption fixes (a fixed word, a forced new caption)", async () => {
+    seed();
+    Object.assign(db.rows("projects")[0]!, { burn_captions: true, caption_style_id: "cs1", caption_options: { size: "L" } });
+    db.rows("caption_styles").push({ id: "cs1", slug: "clean-bar", name: "Clean bar", config: { mode: "line", sizes: { M: 50, L: 64 } }, builtin: true, created_at: "1" });
+    db.rows("caption_overrides").push({ project_id: P, word_index: 1, word: "Nextel", text: "NEXTEL", new_cue: true });
+    db.rows("caption_overrides").push({ project_id: P, word_index: 0, word: "Stale", text: "ignored", new_cue: false });
+    await actions.buildSampleAction(P);
+    const cap = started[0]!.input.captions as { burn: boolean; style: unknown; options: { size: string }; words: unknown[] };
+    expect(cap.burn).toBe(true);
+    expect(cap.style).toEqual({ mode: "line", sizes: { M: 50, L: 64 } });
+    expect(cap.options.size).toBe("L");
+    expect(cap.words).toEqual([
+      { w: "The", s: 0, e: 0.3 },
+      { w: "NEXTEL", s: 0.3, e: 0.9, new_cue: true },
+    ]);
+  });
+
   it("a sample may build with a photo missing; the full video may not", async () => {
     seed(undefined, false);
     const s = await actions.buildSampleAction(P);

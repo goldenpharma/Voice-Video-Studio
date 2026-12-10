@@ -124,13 +124,20 @@ def _wrap(draw: ImageDraw.ImageDraw, words: list[str], f: Any, max_w: float, max
 
 def draw(img: Image.Image, cue: Cue, t: float, style: CaptionStyle) -> Image.Image:
     """Draws one cue on the frame (RGB) for time t (same clock as the cue). Returns the frame."""
-    W, H = img.size
+    base = img.convert("RGBA")
+    base.alpha_composite(layer(img.size, cue, t, style))
+    return base.convert("RGB")
+
+
+def layer(size: tuple[int, int], cue: Cue, t: float, style: CaptionStyle) -> Image.Image:
+    """The caption alone on a transparent picture (RGBA) of `size`, for time t."""
+    W, H = size
     scale = W / BASE_W
     words = [str(w["w"]).upper() if style.uppercase else str(w["w"]) for w in cue.words]
+    out = Image.new("RGBA", size, (0, 0, 0, 0))
     if not words:
-        return img
-    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
+        return out
+    d = ImageDraw.Draw(out)
     size = int(style.size * scale)
     max_w = W * 0.84
     lines = None
@@ -203,9 +210,7 @@ def draw(img: Image.Image, cue: Cue, t: float, style: CaptionStyle) -> Image.Ima
                     stroke_fill=(*style.outline[0], 255) if style.outline else None,
                 )
             x += d.textlength(words[i], font=f) + space
-    base = img.convert("RGBA")
-    base.alpha_composite(layer)
-    return base.convert("RGB")
+    return out
 
 
 def active_cue(cues: list[Cue], t: float) -> Cue | None:
@@ -266,4 +271,84 @@ def render_preview(
     err = proc.stderr.read().decode("utf-8", "replace") if proc.stderr else ""
     if proc.wait() != 0:
         raise JobError("render_failed", err[-200:])
+    return Path(out_path)
+
+
+# ---------------------------------------------------------------- burned-in captions over a finished picture
+
+
+def caption_states(cues: list[Cue], style: CaptionStyle, duration: float) -> list[tuple[float, float, Cue | None, float]]:
+    """(start, end, cue or None, draw time) intervals covering 0..duration. A line caption is one picture; Bold pop and
+    Typewriter change at every word (Typewriter also half-way through each word)."""
+    marks: list[tuple[float, Cue | None, float]] = []
+    pos = 0.0
+    for c in cues:
+        a, b = max(pos, c.start), min(duration, c.end)
+        if b <= a:
+            continue
+        if a > pos:
+            marks.append((pos, None, pos))
+        times = [a]
+        if style.mode != "line":
+            for w in c.words:
+                s, e = float(w["s"]), float(w["e"])
+                if a < s < b:
+                    times.append(s)
+                if style.mode == "typewriter" and a < (s + e) / 2 < b:
+                    times.append((s + e) / 2)
+        for t in sorted(set(times)):
+            marks.append((t, c, t + 0.001))
+        pos = b
+    if pos < duration:
+        marks.append((pos, None, pos))
+    out: list[tuple[float, float, Cue | None, float]] = []
+    for k, (t, c, at) in enumerate(marks):
+        end = marks[k + 1][0] if k + 1 < len(marks) else duration
+        if end > t:
+            out.append((t, end, c, at))
+    return out
+
+
+def burn(video: str | Path, words: list[dict[str, Any]], style: CaptionStyle, out_path: str | Path, fps: float, duration: float, work: str | Path) -> Path:
+    """Draws the captions over a finished picture (video only) in one pass: each caption state is one transparent PNG,
+    played as a timed image list and overlaid. Words are {w, s, e, i?, new_cue?} on the picture's clock."""
+    from ..render.encode import durations
+
+    work = Path(work)
+    work.mkdir(parents=True, exist_ok=True)
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(video)], capture_output=True, check=False)
+    try:
+        w, h = (int(x) for x in probe.stdout.decode().strip().split(",")[:2])
+    except ValueError as exc:
+        raise JobError("render_failed", "could not read the picture size") from exc
+    cues = make_cues(words, max_words=style.words_per_cue, duration=duration)
+    states = caption_states(cues, style, duration)
+    blank = work / "cap_blank.png"
+    Image.new("RGBA", (w, h), (0, 0, 0, 0)).save(blank)
+    lines = ["ffconcat version 1.0"]
+    last: Path = blank
+    for k, (a, b, cue, at) in enumerate(states):
+        if cue is None:
+            last = blank
+        else:
+            last = work / f"cap_{k:05d}.png"
+            layer((w, h), cue, at, style).save(last, optimize=False, compress_level=1)
+        lines.append(f"file '{last.name}'")
+        lines.append(f"duration {b - a:.4f}")
+    lines.append(f"file '{last.name}'")
+    listing = work / "captions.ffconcat"
+    listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    vd, _ = durations(Path(video))
+    r = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(video), "-f", "concat", "-safe", "0", "-i", str(listing),
+            "-filter_complex", f"[1:v]fps={fps:.6f},format=rgba[c];[0:v][c]overlay=0:0:eof_action=pass:repeatlast=0,format=yuv420p[v]",
+            "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-r", f"{fps:.6f}",
+            *(["-t", f"{vd:.3f}"] if vd else []), str(out_path),
+        ],
+        capture_output=True,
+        check=False,
+    )
+    if r.returncode != 0 or not Path(out_path).exists():
+        raise JobError("render_failed", "could not draw the captions")
     return Path(out_path)

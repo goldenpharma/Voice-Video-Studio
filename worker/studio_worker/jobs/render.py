@@ -102,8 +102,25 @@ def _sound(ctx: Any, data: dict[str, Any], seconds: float, scenes: list[dict[str
     return audio.build(Path(voice), seconds, ctx.scratch, sfx=placed, sfx_level_db=float(sound.get("sfx_level_db", -20)), music=Path(music_file) if music_file else None, music_opts=music or {})
 
 
+def _burn_captions(ctx: Any, data: dict[str, Any], picture: Path, seconds: float) -> Path:
+    """Burned-in captions when the project has them on (Captions card), drawn from the words the app sends — the
+    accepted timings with the Phase 12 hand fixes already applied (a fixed word, a forced new caption)."""
+    cap = data.get("captions") if isinstance(data.get("captions"), dict) else None
+    if not cap or not cap.get("burn"):
+        return picture
+    words = [w for w in (cap.get("words") or []) if isinstance(w, dict) and "s" in w and "e" in w and str(w.get("w") or "").strip()]
+    if not words:
+        return picture
+    from ..render.captions import CaptionStyle, burn
+
+    ctx.progress(81, "Drawing the captions", force=True)
+    style = CaptionStyle.from_config(cap.get("style") or {}, cap.get("options") or {})
+    return burn(picture, words, style, ctx.scratch / "picture_captions.mp4", tl.FPS, seconds, ctx.scratch / "captions")
+
+
 def _finish(ctx: Any, data: dict[str, Any], kind: str, picture: Path, frames: int, scenes: list[dict[str, Any]], spans: list[tl.Span], t_end: float, drawn: int, reused: int) -> dict[str, Any]:
     seconds = frames / tl.FPS
+    picture = _burn_captions(ctx, data, picture, seconds)
     ctx.progress(82, "Joining and evening out the sound", force=True)
     sound = _sound(ctx, data, seconds, scenes, spans)
     out = encode.mux(picture, sound, ctx.scratch / ("sample.mp4" if kind == "sample" else "video.mp4"))

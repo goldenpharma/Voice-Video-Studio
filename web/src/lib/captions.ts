@@ -1,5 +1,5 @@
 import "server-only";
-import { fixedWords, srtFromWords } from "@/lib/editor-core";
+import { fixedWords, srtFromWords, type CaptionFix } from "@/lib/editor-core";
 import { studioDb } from "@/lib/supabase/service";
 import { startJob } from "@/lib/jobs";
 import { updateProject } from "@/lib/projects";
@@ -89,15 +89,43 @@ export async function saveCaptionChoice(member: Member, projectId: string, choic
   return { ok: true, message: "Caption choice saved." };
 }
 
+export type BurnCaptions = { burn: true; style: Record<string, unknown>; style_slug: string; options: Record<string, unknown>; words: { w: string; s: number; e: number; new_cue?: true }[] };
+
+/** The caption hand fixes (Phase 12, studio.caption_overrides) keyed by word number. */
+export async function captionFixesOf(projectId: string): Promise<Record<string, CaptionFix>> {
+  const { data } = await studioDb().from("caption_overrides").select("word_index, word, text, new_cue").eq("project_id", projectId);
+  const out: Record<string, CaptionFix> = {};
+  for (const r of (data ?? []) as { word_index: number; word: string; text: string; new_cue: boolean }[]) out[String(r.word_index)] = { word: r.word, text: r.text, new_cue: Boolean(r.new_cue) };
+  return out;
+}
+
+/**
+ * What the worker needs to burn captions into a built video (Phase 13 wires the Phase 12 caption fixes in here):
+ * null when burned-in captions are off. Words come from the accepted timings with the hand fixes applied, so the
+ * burned captions read the same as the SRT download.
+ */
+export async function burnCaptionsFor(projectId: string, words: { w: string; s: number; e: number }[]): Promise<BurnCaptions | null> {
+  const project = await choiceOf(projectId);
+  if (!project?.burn_captions || !words.length) return null;
+  const [styles, fixes] = await Promise.all([listCaptionStyles(), captionFixesOf(projectId)]);
+  const style = styles.find((s) => s.id === project.caption_style_id) ?? styles[0];
+  if (!style) return null;
+  return {
+    burn: true,
+    style: style.config,
+    style_slug: style.slug,
+    options: toStored(readOptions(project.caption_options, style.config)),
+    words: fixedWords(words, fixes).map((w) => ({ w: w.w, s: w.s, e: w.e, ...(w.newCue ? { new_cue: true as const } : {}) })),
+  };
+}
+
 /** The subtitle file made with the timings (rule 14: a download only; never pushed to YouTube). */
 export async function srtFor(projectId: string): Promise<string | null> {
   const r = await readyFor(projectId);
   if (!r) return null;
   // Phase 12: caption words fixed by hand in the editor — the file is made again from the timed words.
-  const { data } = await studioDb().from("caption_overrides").select("word_index, word, text, new_cue").eq("project_id", projectId);
-  const rows = (data ?? []) as { word_index: number; word: string; text: string; new_cue: boolean }[];
-  if (rows.length) {
-    const fixes = Object.fromEntries(rows.map((x) => [String(x.word_index), { word: x.word, text: x.text, new_cue: Boolean(x.new_cue) }]));
+  const fixes = await captionFixesOf(projectId);
+  if (Object.keys(fixes).length) {
     const words = effectiveSentences(r.align.sentences, r.align.overrides).flatMap((x) => (x.words ?? []).map(([w, a, b]) => ({ w: String(w), s: Number(a) || 0, e: Number(b) || 0 })));
     const out = srtFromWords(fixedWords(words, fixes));
     if (out) return out;

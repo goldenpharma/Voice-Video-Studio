@@ -385,6 +385,15 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Reading the recording",
   },
+  "edit.export": {
+    compute: "cpu",
+    keys: [],
+    uploads: { edit_video: "final", edit_srt: "final" },
+    tool: "edit",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Exporting the edited video",
+  },
 } as const satisfies Record<string, JobTypeDef>;
 
 export type JobType = keyof typeof JOB_TYPES;

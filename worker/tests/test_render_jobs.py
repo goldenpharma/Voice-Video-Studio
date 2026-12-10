@@ -202,3 +202,38 @@ def test_remix_refuses_when_the_scene_timing_changed(env):
     before.write_bytes(saved(app, first, "render_full"))
     body, _ = request(tmp_path, {**files, "video": str(before)}, voice, job_type="render.remix", extra={"kind": "full", "duration": 25.0})
     assert (body["status"], body["error_code"]) == ("failed", "bad_input")
+
+
+def _gray_frame(path, at: float):
+    import subprocess
+
+    import numpy as np
+
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{at}", "-i", str(path), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, dtype=np.uint8).astype(np.int16)
+
+
+def test_burned_captions_use_the_caption_fixes_and_keep_sync(env):
+    """Phase 13 wires the Phase 12 caption fixes into burned-in captions: the app sends the fixed words, the worker
+    draws them over the finished picture; frame count, sync and loudness are unchanged."""
+    tmp_path, files, voice = env
+    words = [{"w": w, "s": 1.0 + k * 0.4, "e": 1.3 + k * 0.4} for k, w in enumerate("the phone that broke itself".split())]
+    style = {"mode": "line", "font": "Inter-SemiBold", "size": 60, "color": "#FFFFFF", "outline": {"color": "#000000", "width": 4}, "position": "bottom", "words_per_cue": 8}
+    fixed = [dict(w) for w in words]
+    fixed[1]["w"] = "HANDSET"
+    plain, app1 = request(tmp_path, files, voice, extra={"captions": {"burn": True, "style": style, "options": {}, "words": words}})
+    fix, app2 = request(tmp_path, files, voice, extra={"captions": {"burn": True, "style": style, "options": {}, "words": fixed}})
+    off, app3 = request(tmp_path, files, voice)
+    for body in (plain, fix, off):
+        assert body["status"] == "done", body
+    paths = {}
+    for name, body, app in (("plain", plain, app1), ("fix", fix, app2), ("off", off, app3)):
+        p = tmp_path / f"{name}.mp4"
+        p.write_bytes(saved(app, body, "render_full"))
+        paths[name] = p
+        v, a = encode.durations(p)
+        assert abs(v - a) <= 0.05 and encode.frame_count(p) == 600
+    at = 1.9
+    assert float(abs(_gray_frame(paths["plain"], at) - _gray_frame(paths["off"], at)).mean()) > 0.5  # captions drawn
+    assert float(abs(_gray_frame(paths["plain"], at) - _gray_frame(paths["fix"], at)).max()) > 60  # the fixed word shows
+    assert float(abs(_gray_frame(paths["off"], 0.5) - _gray_frame(paths["plain"], 0.5)).mean()) < 0.5  # nothing before the words

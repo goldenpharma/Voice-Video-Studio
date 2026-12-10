@@ -19,7 +19,7 @@ import numpy as np
 from ..common.errors import JobError
 from ..edit import media
 from ..edit.fillers_data import fillers_for
-from ..edit.ranges import mark_fillers
+from ..edit.ranges import keep_ranges, mark_fillers, retime_plan
 
 # Steers the speech model to write down "um" and "uh" instead of dropping them (Phase 13 plan).
 FILLER_PROMPT = "Umm, let me think, like, hmm... Okay, uh, here's what I, you know, mean."
@@ -103,5 +103,257 @@ def ingest(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _np(x: Any) -> np.ndarray:
-    return np.asarray(x, dtype=np.float32)
+# ---------------------------------------------------------------- export
+
+CHUNK = 100  # ranges per filter graph (Phase 13 plan)
+XFADE = 0.010  # 10 ms audio crossfade at every join
+MAX_W, MAX_H, MAX_FPS = 1920, 1080, 60.0
+SYNC_LIMIT = 0.05  # rule 16: picture and sound within 50 ms
+
+
+def quiet_snap(samples: np.ndarray, rate: int):
+    """Moves a cut point to the quietest 5 ms inside [lo, hi] (closest to t on a tie)."""
+    step = max(1, int(rate * 0.005))
+
+    def snap(t: float, lo: float, hi: float) -> float:
+        a, b = int(lo * rate), int(hi * rate)
+        if b - a < step * 2:
+            return t
+        seg = samples[a:b]
+        n = len(seg) // step
+        if n < 1:
+            return t
+        rms = np.sqrt(np.mean(np.square(seg[: n * step].reshape(n, step), dtype=np.float64), axis=1))
+        centres = (a + (np.arange(n) + 0.5) * step) / rate
+        low = float(rms.min())
+        cand = centres[rms <= low + 1e-6]
+        return float(cand[np.argmin(np.abs(cand - t))])
+
+    return snap
+
+
+def join_with_crossfades(parts: list[dict[str, np.ndarray]], rate: int, seconds: float = XFADE) -> np.ndarray:
+    """Joins parts {core, pre, post} with a crossfade centred on each join that keeps the total length exactly the sum
+    of the cores (so picture and sound never drift apart): the end of one part fades out into the sound that followed
+    it in the source while the next fades in from the sound that came before it."""
+    h = max(1, int(round(seconds * rate / 2)))
+    out = np.concatenate([p["core"] for p in parts]).astype(np.float32) if parts else np.zeros(0, dtype=np.float32)
+    pos = 0
+    ramp = np.linspace(0.0, 1.0, 2 * h, dtype=np.float32)
+    for k in range(len(parts) - 1):
+        a, b = parts[k], parts[k + 1]
+        pos += len(a["core"])
+        if len(a["core"]) < 2 * h or len(b["core"]) < 2 * h:
+            continue
+        out_tail = np.concatenate([a["core"][-h:], a["post"][:h]])
+        in_head = np.concatenate([b["pre"][-h:], b["core"][:h]])
+        out_tail = np.pad(out_tail, (0, 2 * h - len(out_tail)))
+        in_head = np.pad(in_head, (2 * h - len(in_head), 0))
+        out[pos - h : pos + h] = out_tail * (1.0 - ramp) + in_head * ramp
+    return out
+
+
+def _fit(x: np.ndarray, n: int) -> np.ndarray:
+    return x[:n] if len(x) >= n else np.concatenate([x, np.zeros(n - len(x), dtype=np.float32)])
+
+
+def plan_pieces(segments: list[dict[str, Any]], fps: float) -> list[dict[str, Any]]:
+    """Each segment on the frame grid: source frames [i0, i1) and the frames it fills in the film (n)."""
+    out: list[dict[str, Any]] = []
+    for g in segments:
+        i0, i1 = int(round(g["s"] * fps)), int(round(g["e"] * fps))
+        if g["kind"] == "src":
+            if i1 - i0 < 1:
+                continue
+            out.append({**g, "i0": i0, "i1": i1, "n": i1 - i0, "mode": "copy"})
+        else:
+            n = max(1, int(round(g["d"] * fps)))
+            i1 = max(i1, i0 + 1)
+            out.append({**g, "i0": i0, "i1": i1, "n": n, "mode": retime_plan((i1 - i0) / fps, n / fps)["mode"]})
+    return out
+
+
+def _piece_filter(p: dict[str, Any], fps: float, label_in: str, label_out: str) -> str:
+    i0, i1, n = p["i0"], p["i1"], p["n"]
+    if p["mode"] == "copy":
+        return f"[{label_in}]trim=start_frame={i0}:end_frame={i1},setpts=PTS-STARTPTS[{label_out}]"
+    if p["mode"] == "trim":
+        return f"[{label_in}]trim=start_frame={i0}:end_frame={i0 + n},setpts=PTS-STARTPTS[{label_out}]"
+    stretch = f",setpts=PTS*{n / (i1 - i0):.6f},fps={fps:.6f}" if p["mode"] == "stretch" else ""
+    return (f"[{label_in}]trim=start_frame={i0}:end_frame={i1},setpts=PTS-STARTPTS{stretch},"
+            f"tpad=stop_mode=clone:stop={n},trim=end_frame={n},setpts=PTS-STARTPTS[{label_out}]")
+
+
+def cut_picture(src: Path, pieces: list[dict[str, Any]], fps: float, size: tuple[int, int], work: Path, progress: Any = None) -> Path:
+    """Frame-accurate cut of the original picture, re-encoded (libx264 crf 20) in chunks of 100 ranges, then joined."""
+    from ..render.encode import concat
+
+    w, h = size
+    chunks = [pieces[k : k + CHUNK] for k in range(0, len(pieces), CHUNK)]
+    files: list[Path] = []
+    for c, chunk in enumerate(chunks):
+        last = max(p["i1"] for p in chunk)
+        labels = [f"v{k}" for k in range(len(chunk))]
+        graph = [f"[0:v]setpts=PTS-STARTPTS,fps={fps:.6f},split={len(chunk)}" + "".join(f"[{x}]" for x in labels)] if len(chunk) > 1 else [f"[0:v]setpts=PTS-STARTPTS,fps={fps:.6f}[v0]"]
+        for k, p in enumerate(chunk):
+            graph.append(_piece_filter(p, fps, labels[k], f"o{k}"))
+        graph.append("".join(f"[o{k}]" for k in range(len(chunk))) + f"concat=n={len(chunk)}:v=1:a=0,scale={w}:{h},setsar=1,format=yuv420p[v]")
+        script = work / f"chunk{c:03d}.txt"
+        script.write_text(";\n".join(graph), encoding="utf-8")
+        out = work / f"chunk{c:03d}.mp4"
+        r = media._run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-to", f"{(last + 2) / fps:.4f}", "-i", str(src),
+            "-filter_complex_script", str(script), "-map", "[v]", "-an",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", f"{fps:.6f}", str(out),
+        ])
+        if r.returncode != 0 or not out.exists():
+            raise JobError("render_failed", "could not cut the picture")
+        files.append(out)
+        if progress:
+            progress(c + 1, len(chunks))
+    return files[0] if len(files) == 1 else concat(files, work / "picture.mp4")
+
+
+def out_size(width: int, height: int) -> tuple[int, int]:
+    """Source size, scaled down to fit 1920×1080 when bigger (A13.5), even numbers for H.264."""
+    if width <= 0 or height <= 0:
+        return 1280, 720
+    k = min(1.0, MAX_W / width, MAX_H / height)
+    return max(2, int(width * k) // 2 * 2), max(2, int(height * k) // 2 * 2)
+
+
+def mapped_words(words: list[dict[str, Any]], segments: list[dict[str, Any]], revoice_words: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Caption words on the edited film's clock: kept words moved by their segment, re-voiced lines' own words."""
+    out: list[dict[str, Any]] = []
+    for g in segments:
+        if g["kind"] == "src":
+            for w in words:
+                s, e = float(w["s"]), float(w["e"])
+                if s >= g["s"] - 0.001 and e <= g["e"] + 0.001:
+                    out.append({**w, "s": round(g["o"] + s - g["s"], 3), "e": round(g["o"] + e - g["s"], 3)})
+        else:
+            for w in revoice_words.get(g["id"], []):
+                out.append({"w": w["w"], "s": round(g["o"] + float(w["s"]), 3), "e": round(g["o"] + min(float(w["e"]), g["d"]), 3), "new_cue": w is revoice_words[g["id"]][0]})
+    out.sort(key=lambda w: w["s"])
+    return out
+
+
+def export(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    from ..align.measure import loudness
+    from ..align.srt import make_cues, to_srt
+    from ..render import audio as raudio
+    from ..render import encode
+    from ..render.captions import CaptionStyle, burn
+
+    urls = data.get("file_urls") or {}
+    if not urls.get("source"):
+        raise JobError("input_missing", "no recording")
+    words = [w for w in (data.get("words") or []) if isinstance(w, dict) and "s" in w and "e" in w]
+    pauses = [p for p in (data.get("pauses") or []) if isinstance(p, dict)]
+    state = data.get("state") if isinstance(data.get("state"), dict) else {}
+    ctx.progress(2, "Getting the recording", force=True)
+    src = Path(ctx.download(str(urls["source"]), "source" + _ext_of(str(urls["source"]))))
+    info = media.probe(src)
+    R = raudio.RATE
+    samples = raudio.load(src)
+    duration = float(data.get("duration") or info["duration"] or len(samples) / R)
+
+    revoice_audio: dict[str, np.ndarray] = {}
+    revoice_words: dict[str, list[dict[str, Any]]] = {}
+    for rv in state.get("revoices") or []:
+        rid = str(rv.get("id") or "")
+        url = urls.get(f"rv_{rid}")
+        if not url:
+            raise JobError("input_missing", "a re-voiced line is gone")
+        revoice_audio[rid] = raudio.load(Path(ctx.download(str(url), f"rv_{rid}" + _ext_of(str(url), ".wav"))))
+        revoice_words[rid] = [w for w in (rv.get("words") or []) if isinstance(w, dict)]
+
+    k = keep_ranges(words, pauses, duration, state, snap=quiet_snap(samples, R))
+    if not k["segments"]:
+        raise JobError("bad_input", "everything was cut")
+    fps = min(MAX_FPS, float(info["fps"] or 30.0)) if info["has_video"] else 30.0
+    pieces = plan_pieces(k["segments"], fps)
+    if not pieces:
+        raise JobError("bad_input", "everything was cut")
+    frames = sum(p["n"] for p in pieces)
+    total = frames / fps
+    n_samples = int(round(total * R))
+
+    ctx.progress(8, "Cutting and joining — 8%", force=True)
+    h = max(1, int(round(XFADE * R / 2)))
+    parts: list[dict[str, np.ndarray]] = []
+    for p in pieces:
+        n = int(round(p["n"] / fps * R))
+        if p["kind"] == "src":
+            a = int(round(p["i0"] / fps * R))
+            core = _fit(samples[a : a + n], n)
+            pre = samples[max(0, a - h) : a]
+            post = samples[a + n : a + n + h]
+        else:
+            core = _fit(revoice_audio[p["id"]], n)
+            pre = post = np.zeros(h, dtype=np.float32)
+        parts.append({"core": core, "pre": pre, "post": post})
+    sound = _fit(join_with_crossfades(parts, R), n_samples)
+    del samples
+
+    burn_on = bool((data.get("captions") or {}).get("burn")) and bool(info["has_video"])
+    out_words = mapped_words(words, k["segments"], revoice_words)
+    size = out_size(int(info["width"]), int(info["height"]))
+    if info["has_video"]:
+
+        def chunk_done(done: int, of: int) -> None:
+            pct = 10 + int(55 * done / max(1, of))
+            ctx.progress(pct, f"Cutting and joining — {pct}%")
+
+        picture = cut_picture(src, pieces, fps, size, ctx.scratch, chunk_done)
+    else:
+        # A sound-only recording becomes a plain paper-coloured video of the same length (rule 17 paper).
+        picture = ctx.scratch / "picture.mp4"
+        r = media._run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", f"color=c=0xFAF9F6:s=1280x720:r=30:d={total:.4f}",
+                        "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(picture)])
+        if r.returncode != 0:
+            raise JobError("render_failed", "could not make the picture")
+    if burn_on and out_words:
+        ctx.progress(68, "Drawing the captions", force=True)
+        cap = data.get("captions") or {}
+        style = CaptionStyle.from_config(cap.get("style") or {}, cap.get("options") or {})
+        picture = burn(picture, out_words, style, ctx.scratch / "picture_captions.mp4", fps, total, ctx.scratch / "captions")
+
+    ctx.progress(76, "Evening out the loudness", force=True)
+    mix = raudio.write_float_wav(ctx.scratch / "edit_mix.wav", sound)
+    mastered = raudio.master(mix, ctx.scratch / "edit_master.wav", n_samples)
+    out = encode.mux(picture, mastered, ctx.scratch / "edited.mp4")
+    ctx.progress(88, "Checking the video", force=True)
+    v, a = encode.durations(out)
+    if v is None or a is None or abs(v - a) > SYNC_LIMIT:
+        raise JobError("duration_mismatch", f"picture {v} vs sound {a}")
+    level = loudness(out)
+    checks = [
+        {"key": "av_sync", "ok": True, "line": f"Picture {v:.2f} s, sound {a:.2f} s — within 0.05 s"},
+        {"key": "loudness", "ok": level.lufs is not None and abs(level.lufs + 14) <= 1.0 and (level.true_peak_db or -99) <= -1.0,
+         "line": f"{level.lufs} LUFS, peak {level.true_peak_db} dB"},
+    ]
+    ctx.progress(93, "Saving the video", force=True)
+    video_path = ctx.upload(out, "edit_video", "video/mp4")
+    srt_path = None
+    if data.get("srt", True) and out_words:
+        srt = ctx.scratch / "edited.srt"
+        srt.write_text(to_srt(make_cues(out_words, duration=total)), encoding="utf-8")
+        srt_path = ctx.upload(srt, "edit_srt", "application/x-subrip")
+    return {
+        "edit_id": data.get("edit_id"),
+        "export_id": data.get("export_id"),
+        "video_path": video_path,
+        "srt_path": srt_path,
+        "duration_video": v,
+        "duration_audio": a,
+        "frames": frames,
+        "fps": fps,
+        "total": round(total, 3),
+        "cuts": k["cuts"],
+        "lufs": level.lufs,
+        "true_peak_db": level.true_peak_db,
+        "auto_checks": checks,
+        "joins": [round(sum(p["n"] for p in pieces[: j + 1]) / fps, 3) for j in range(len(pieces) - 1)],
+        "summary": f"Exported {int(total // 60)}:{int(total % 60):02d} with {k['cuts']} cuts.",
+    }

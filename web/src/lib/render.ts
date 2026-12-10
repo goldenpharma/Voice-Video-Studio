@@ -1,6 +1,7 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
 import { startJob, loadJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
+import { burnCaptionsFor } from "@/lib/captions";
 import { isActive, toView, type JobRow, type JobView } from "@/lib/jobs-core";
 import { getProject } from "@/lib/projects";
 import { getChannelById } from "@/lib/channels";
@@ -337,6 +338,8 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
     : [];
   const hashes = hashesFor(plan, built.scenes, sound);
   for (const ws of built.scenes) ws.edit_hash = hashes[ws.id];
+  // Burned-in captions (project choice on the Captions card), with the Phase 12 hand fixes applied.
+  const captions = await burnCaptionsFor(projectId, eff.flatMap((x) => (x.words ?? []).map(([w, a, b]) => ({ w: String(w), s: Number(a) || 0, e: Number(b) || 0 }))));
   const data: Record<string, unknown> = {
     look: plan.look,
     ...(sides ? { sides } : {}),
@@ -349,6 +352,7 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
     pauses: (align.pauses ?? []).map(([a, b]) => [Number(a), Number(b)]),
     sound: { sfx_enabled: sound.sfxEnabled, sfx_level_db: sound.sfxLevelDb, ...(music ? { music } : {}) },
     min_seconds: channel.min_length_seconds ?? 0,
+    ...(captions ? { captions } : {}),
   };
   return { plan, data, files, media: built.media, sound, hashes };
 }

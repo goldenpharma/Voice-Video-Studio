@@ -1,4 +1,5 @@
 import "server-only";
+import { captionFixesOf } from "@/lib/captions";
 import { randomUUID } from "node:crypto";
 import { studioDb } from "@/lib/supabase/service";
 import { editorBase, planIssues, saveSceneList, scenesView, textsOfScene, type EditorBase, type ScenesView } from "@/lib/scenes";
@@ -60,10 +61,7 @@ export function captionWords(align: EditorBase["ctx"]["align"]): { w: string; s:
 }
 
 export async function captionFixes(projectId: string): Promise<Record<string, CaptionFix>> {
-  const { data } = await studioDb().from("caption_overrides").select("word_index, word, text, new_cue").eq("project_id", projectId);
-  const out: Record<string, CaptionFix> = {};
-  for (const r of (data ?? []) as { word_index: number; word: string; text: string; new_cue: boolean }[]) out[String(r.word_index)] = { word: r.word, text: r.text, new_cue: Boolean(r.new_cue) };
-  return out;
+  return captionFixesOf(projectId);
 }
 
 export async function stateOf(e: EditorBase): Promise<EditState> {

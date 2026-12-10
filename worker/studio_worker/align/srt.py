@@ -58,7 +58,7 @@ def make_cues(
     max_words: int | None = None,
     duration: float | None = None,
 ) -> list[Cue]:
-    """Words [{w, s, e, i}] → cues, in order."""
+    """Words [{w, s, e, i, new_cue}] → cues, in order."""
     groups: list[list[dict[str, Any]]] = []
     cur: list[dict[str, Any]] = []
     for w in words:
@@ -66,7 +66,9 @@ def make_cues(
             continue
         new_sentence = bool(cur) and w.get("i") is not None and w.get("i") != cur[-1].get("i")
         too_many = max_words is not None and len(cur) >= max_words
-        if cur and (new_sentence or too_many or not _fits([str(x["w"]) for x in cur + [w]], max_chars, max_line)):
+        # Phase 12: a caption word fixed by hand can start a new caption ("new_cue").
+        forced = bool(cur) and bool(w.get("new_cue"))
+        if cur and (new_sentence or forced or too_many or not _fits([str(x["w"]) for x in cur + [w]], max_chars, max_line)):
             groups.append(cur)
             cur = []
         cur.append(w)
