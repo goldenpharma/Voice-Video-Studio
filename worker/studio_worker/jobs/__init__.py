@@ -51,6 +51,8 @@ REGISTRY: dict[str, Handler] = {
     "edit.export": edit.export,
     "edit.revoice": edit.revoice,
     "shorts.find": shorts.find,
+    "shorts.render": shorts.render,
+    "shorts.zip": shorts.zip_all,
 }
 
 # Which pool each job runs on (matches web/src/lib/job-types.ts). Voice jobs for paid providers are sent to
@@ -98,4 +100,6 @@ COMPUTE: dict[str, str] = {
     "edit.export": "cpu",
     "edit.revoice": "gpu",
     "shorts.find": "cpu",
+    "shorts.render": "cpu",
+    "shorts.zip": "cpu",
 }

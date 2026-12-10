@@ -200,3 +200,15 @@ const AI_TEXT: Record<string, FailureText> = {
   bad_input: { what: "The picture service could not use this request.", try: "Check the endpoint names in Settings → Budget, then try again." },
 };
 for (const t of ["ai.picture", "ai.clip", "ai.key_test"]) FAILURE_TEXT_BY_TYPE[t] = AI_TEXT;
+// Phase 14 — Shorts cutter.
+const SHORT_FAILED: FailureText = { what: "This Short could not be made.", try: "Try this instead: move its start or end to a different pause and try again." };
+const SHORTS_TEXT: Record<string, FailureText> = {
+  render_failed: SHORT_FAILED,
+  duration_mismatch: SHORT_FAILED,
+  loudness_off: SHORT_FAILED,
+  not_on_pause: { what: "A Short's start or end is not on a pause.", try: "Try this instead: press Adjust and move the edge — it stops only at pauses." },
+  bad_input: { what: "A Short must be 15 to 60 seconds long.", try: "Try this instead: press Adjust and make it 15–60 seconds." },
+  input_missing: { what: "This video was deleted after 24 hours.", try: "Rebuild it to cut Shorts." },
+  no_speech: { what: "This video has no timed words to pick moments from.", try: "Try this instead: add your own moment with 'Add my own'." },
+};
+for (const t of ["shorts.find", "shorts.render", "shorts.zip"]) FAILURE_TEXT_BY_TYPE[t] = SHORTS_TEXT;

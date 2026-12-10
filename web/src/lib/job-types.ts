@@ -414,6 +414,24 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Looking for good moments",
   },
+  "shorts.render": {
+    compute: "cpu",
+    keys: [],
+    uploads: { short_video: "final" },
+    tool: "shorts",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Making Shorts",
+  },
+  "shorts.zip": {
+    compute: "cpu",
+    keys: [],
+    uploads: { shorts_zip: "final" },
+    tool: "shorts",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Packing the Shorts into one zip",
+  },
 } as const satisfies Record<string, JobTypeDef>;
 
 export type JobType = keyof typeof JOB_TYPES;

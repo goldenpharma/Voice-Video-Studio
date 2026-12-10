@@ -75,6 +75,10 @@ class CaptionStyle:
     words_per_cue: int = 8
     max_lines: int = 2
     uppercase: bool = False
+    # Sizes are given for a frame this wide (1920 for the long videos; Shorts draw at 1080 wide so captions are big).
+    ref_width: int = BASE_W
+    # The block's vertical centre as a share of the height (Shorts: lower third, y = 1,300 of 1,920); None = position.
+    center_y: float | None = None
 
     @classmethod
     def from_config(cls, config: dict[str, Any] | None, options: dict[str, Any] | None = None) -> "CaptionStyle":
@@ -132,7 +136,7 @@ def draw(img: Image.Image, cue: Cue, t: float, style: CaptionStyle) -> Image.Ima
 def layer(size: tuple[int, int], cue: Cue, t: float, style: CaptionStyle) -> Image.Image:
     """The caption alone on a transparent picture (RGBA) of `size`, for time t."""
     W, H = size
-    scale = W / BASE_W
+    scale = W / max(1, style.ref_width)
     words = [str(w["w"]).upper() if style.uppercase else str(w["w"]) for w in cue.words]
     out = Image.new("RGBA", size, (0, 0, 0, 0))
     if not words:
@@ -154,7 +158,9 @@ def layer(size: tuple[int, int], cue: Cue, t: float, style: CaptionStyle) -> Ima
     asc, desc = f.getmetrics() if hasattr(f, "getmetrics") else (size, size // 4)
     line_h = int((asc + desc) * 1.12)
     block_h = line_h * len(lines)
-    if style.position == "top":
+    if style.center_y is not None:
+        top = int(H * style.center_y - block_h / 2)
+    elif style.position == "top":
         top = int(H * 0.08)
     elif style.position == "middle":
         top = int(H / 2 - block_h / 2)

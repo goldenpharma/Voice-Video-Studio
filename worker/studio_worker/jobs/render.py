@@ -261,6 +261,11 @@ def scene_stills(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     from ..render import pipeline
     from ..render.engines import make, scene_frames
 
+    if data.get("variant") == "shorts.still":
+        # Phase 14: the Look panel's 9:16 still of a Shorts moment (framed from the finished video, not redrawn).
+        from .shorts import still
+
+        return still(ctx, data)
     sc = data.get("scene")
     if not isinstance(sc, dict):
         raise JobError("bad_input", "no scene")
