@@ -429,3 +429,80 @@ describe("Phase 12 — what a build records for the editor", () => {
     expect(renders().find((x) => x.id === first.id)!.video_path).toBeNull();
   });
 });
+
+describe("Phase 12 — Rebuild changes from the editor", () => {
+  const VIDEO = RESULT.video_path;
+  /** A finished sample whose hashes are the app's own (so nothing has changed yet) and whose video is still kept. */
+  async function built(opts: { many?: boolean; approve?: boolean } = {}) {
+    seed();
+    if (opts.many) {
+      // Twelve short doodle scenes, so one changed scene is under 1 in 10.
+      const keep = db.rows("scenes").splice(0);
+      for (let k = 0; k < 12; k++) {
+        db.rows("scenes").push({ ...keep[0]!, id: `5555${String(k).padStart(4, "0")}-0000-4000-8000-000000000000`, idx: k + 1, kind: "doodle", spec: { layout: "single", items: [{ type: "text", text: `Part ${k}` }] }, t0: k, t1: k + 1 });
+      }
+    }
+    const id = jobOf(await actions.buildSampleAction(P));
+    await finish(id, { ...RESULT, t_end: 12, scene_hashes: {} });
+    db.rows("media_files").push({ id: "fv", path: VIDEO, expires_at: later(), deleted_at: null });
+    if (opts.approve) await actions.approveSampleAction(P);
+    started.length = 0;
+    return renders()[0]!;
+  }
+  const S = (k: number) => `5555${String(k).padStart(4, "0")}-0000-4000-8000-000000000000`;
+
+  it("refuses when nothing changed, or while a build is running", async () => {
+    await built();
+    expect(await render.startEditorRebuild(OWNER as never, P)).toEqual({ ok: false, error: "Nothing changed since the last build." });
+    renders().unshift({ ...renders()[0]!, id: "99999999-0000-4000-8000-00000000000b", status: "building", video_path: null, job_id: null });
+    const r = await render.startEditorRebuild(OWNER as never, P);
+    expect(r.ok).toBe(false);
+    expect(started).toHaveLength(0);
+  });
+
+  it("only the sound changed: mixes again on the same picture (no drawing), keeping the approval", async () => {
+    const base = await built({ approve: true });
+    db.rows("projects")[0]!.sfx_enabled = false;
+    const r = await render.startEditorRebuild(OWNER as never, P);
+    expect(r).toMatchObject({ ok: true, data: { mode: "remix" } });
+    expect(started[0]!.type).toBe("render.remix");
+    expect(started[0]!.files?.video).toBe(VIDEO);
+    expect(started[0]!.input.from_render_id).toBe(base.id);
+    const row = renders().find((x) => x.status === "building")!;
+    expect(row.sound).toMatchObject({ replaces: base.id, remix: true, carry_approval: { by: "m1" } });
+    expect(renders().find((x) => x.id === base.id)!.status).toBe("superseded");
+  });
+
+  it("one scene of twelve changed on an approved sample: redraws it and carries the approval (no new STOP 2)", async () => {
+    const base = await built({ many: true, approve: true });
+    const sc = db.rows("scenes").find((s) => s.id === S(3))!;
+    sc.spec = { layout: "single", items: [{ type: "text", text: "Changed" }] };
+    const r = await render.startEditorRebuild(OWNER as never, P);
+    expect(r).toMatchObject({ ok: true, data: { mode: "redraw" } });
+    expect(started[0]!.type).toBe("render.sample");
+    expect(started[0]!.stepNo ?? null).toBeNull();
+    const row = renders().find((x) => x.status === "building")!;
+    expect(row.sound).toMatchObject({ replaces: base.id, carry_approval: { by: "m1" } });
+    expect(r.ok && r.message).toMatch(/1 changed scene drawn again/);
+  });
+
+  it("more than 1 in 10 scenes changed on an approved sample: a new sample the owner must approve again", async () => {
+    await built({ many: true, approve: true });
+    for (const k of [1, 2]) db.rows("scenes").find((s) => s.id === S(k))!.spec = { layout: "single", items: [{ type: "text", text: `New ${k}` }] };
+    const r = await render.startEditorRebuild(OWNER as never, P);
+    expect(r).toMatchObject({ ok: true, data: { mode: "redraw" } });
+    expect(r.ok && r.message).toMatch(/more than 1 in 10/);
+    const row = renders().find((x) => x.status === "building")!;
+    expect((row.sound as Record<string, unknown>).carry_approval).toBeUndefined();
+    expect(started[0]!.stepNo).not.toBeNull();
+  });
+
+  it("the editor knows which scenes changed since the build", async () => {
+    await built({ many: true });
+    db.rows("scenes").find((s) => s.id === S(5))!.spec = { layout: "single", items: [{ type: "text", text: "Other" }] };
+    const info = await render.editorRenderInfo(P);
+    expect(info?.changed).toEqual([S(5)]);
+    expect(info?.soundChanged).toBe(false);
+    expect(info?.base?.kind).toBe("sample");
+  });
+});
