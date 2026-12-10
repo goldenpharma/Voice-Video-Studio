@@ -86,6 +86,14 @@ export function lengthState(seconds: number): LengthState {
   return seconds < TARGET_MIN - 0.01 ? "amber" : "ok";
 }
 
+/** The words on a moment's length pill: what is wrong, in plain words (null when the length is fine). */
+export function lengthPill(seconds: number): string | null {
+  const st = lengthState(seconds);
+  if (st === "ok") return null;
+  if (st === "amber") return "Under 30 s";
+  return seconds > HARD_MAX ? `Over ${HARD_MAX} s` : `Under ${HARD_MIN} s`;
+}
+
 /** "3:12–3:54 · 42 s" */
 export function rangeLine(t0: number, t1: number): string {
   return `${formatDuration(t0)}–${formatDuration(t1)} · ${Math.round(t1 - t0)} s`;

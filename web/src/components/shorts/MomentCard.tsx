@@ -6,7 +6,7 @@ import { Button, Card, Pill, Slider, cn, inputClass, useToast } from "@/componen
 import { deleteMomentAction, updateMomentAction } from "@/app/(app)/shorts/actions";
 import { checkContent } from "@/lib/content-check";
 import { clock } from "@/lib/render-core";
-import { lengthState, rangeLine, snapTo, stepPoint, type Pause as PauseSpan } from "@/lib/shorts-core";
+import { lengthPill, lengthState, rangeLine, snapTo, stepPoint, type Pause as PauseSpan } from "@/lib/shorts-core";
 import type { ShortCardData } from "@/lib/shorts";
 
 const LENGTH_TONE = { ok: "green", amber: "amber", bad: "red" } as const;
@@ -235,7 +235,7 @@ export function MomentCard({
             <span className="text-sm tabular-nums text-zinc-600 dark:text-zinc-300" data-testid="moment-range">
               {rangeLine(moment.t0, moment.t1)}
             </span>
-            {st !== "ok" ? <Pill tone={LENGTH_TONE[st]}>{st === "amber" ? "Under 30 s" : "Too long or short"}</Pill> : null}
+            {st !== "ok" ? <Pill tone={LENGTH_TONE[st]}>{lengthPill(moment.t1 - moment.t0)}</Pill> : null}
             {moment.pickedBy === "claude" ? <Pill tone="indigo">Claude</Pill> : moment.pickedBy === "manual" ? <Pill>By hand</Pill> : null}
             {moment.status === "ready" ? (
               <Pill tone="green">Made</Pill>

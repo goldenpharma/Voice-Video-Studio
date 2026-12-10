@@ -5,6 +5,7 @@ import {
   LEAD,
   TAIL,
   endPoints,
+  lengthPill,
   lengthState,
   linesFor,
   parseTime,
@@ -49,6 +50,13 @@ describe("moment rules", () => {
     expect(lengthState(15)).toBe("amber");
     expect(lengthState(14)).toBe("bad");
     expect(lengthState(61)).toBe("bad");
+  });
+
+  it("the length pill says which way it is wrong", () => {
+    expect(lengthPill(42)).toBeNull();
+    expect(lengthPill(20)).toBe("Under 30 s");
+    expect(lengthPill(61)).toBe("Over 60 s");
+    expect(lengthPill(14)).toBe("Under 15 s");
   });
 
   it("range line", () => {

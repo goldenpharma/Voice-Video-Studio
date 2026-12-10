@@ -190,7 +190,7 @@ export function LookPanel({
           ) : null}
         </div>
         <div
-          className="mx-auto flex aspect-[9/16] w-full max-w-[240px] items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800"
+          className="mx-auto flex aspect-[9/16] w-full items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100 sm:max-w-[240px] dark:border-zinc-700 dark:bg-zinc-800"
           data-testid="shorts-preview"
         >
           {preview.state === "ready" ? (

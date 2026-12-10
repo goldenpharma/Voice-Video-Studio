@@ -165,6 +165,9 @@ test("moments: cards, Adjust stops only on pauses, title check, Add my own, Look
     await expect(sheet.getByText("Framing")).toBeVisible();
     await expect(sheet.getByRole("radio", { name: /Fill/ })).toBeChecked();
     await expect(sheet.getByText("The preview needs the worker and the video.")).toBeVisible();
+    // The tall preview uses the full width on a phone (capped at 240 px only from tablets up).
+    const box = await sheet.getByTestId("shorts-preview").boundingBox();
+    expect(box!.width).toBeGreaterThan(300);
     await sheet.getByRole("button", { name: "Close" }).click();
   } else {
     const panel = page.getByTestId("look-panel");

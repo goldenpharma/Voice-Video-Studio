@@ -166,7 +166,7 @@ function LibraryCard({ item, isOwner, workerOn, onUse, onChanged }: { item: Libr
           {item.usedIn.map((u, i) => (
             <span key={`${u.projectId}-${u.sceneIdx}`}>
               {i ? ", " : ""}
-              <Link href={`/projects/${u.projectId}?tab=photos`} className="text-indigo-600 underline underline-offset-2 dark:text-indigo-400">
+              <Link href={`/projects/${u.projectId}?tab=photos`} className="inline-flex min-h-11 items-center text-indigo-600 underline underline-offset-2 dark:text-indigo-400">
                 {u.projectTitle}, scene {u.sceneIdx}
               </Link>
             </span>
