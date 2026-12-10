@@ -88,6 +88,7 @@ YT_INPUT = {
     "made_for_kids": False,
     "contains_synthetic_media": True,
     "thumb_ext": "png",
+    "audit_approved": True,
 }
 
 
@@ -169,6 +170,15 @@ def test_without_the_sealed_token_nothing_is_sent(tmp_path):
     fake = FakeYouTube()
     _, body = yt_run(tmp_path, fake, token=None)
     assert body["status"] == "failed" and body["error_code"] == "missing_key"
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("flag", [None, False, "true", 1])
+def test_without_the_apps_audit_approved_flag_nothing_is_sent(tmp_path, flag):
+    fake = FakeYouTube()
+    data = {"audit_approved": flag}
+    _, body = yt_run(tmp_path, fake, data=data)
+    assert body["status"] == "failed" and body["error_code"] == "audit_off"
     assert fake.requests == []
 
 

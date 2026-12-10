@@ -130,6 +130,13 @@ export async function recordModalUsage(job: JobRow, seconds: number): Promise<vo
   }
 }
 
+/** A stored input never carries the audit flag itself; sendJob adds it only after checking the setting. */
+function withoutAuditFlag(input: Record<string, unknown>): Record<string, unknown> {
+  const { audit_approved: _drop, ...rest } = input;
+  void _drop;
+  return rest;
+}
+
 /** Builds and sends the request for a stored job. Keys and signed links are added here and never stored. */
 export async function sendJob(job: JobRow, cfgIn?: WorkerConfig | null): Promise<{ ok: true } | { ok: false; code: string }> {
   const def = jobTypeDef(job.type);
@@ -167,7 +174,12 @@ export async function sendJob(job: JobRow, cfgIn?: WorkerConfig | null): Promise
     job_id: job.id,
     type: job.type,
     compute: job.compute,
-    input: { ...publicInput(input), ...(Object.keys(fileUrls).length ? { file_urls: fileUrls } : {}) },
+    input: {
+      ...withoutAuditFlag(publicInput(input)),
+      ...(Object.keys(fileUrls).length ? { file_urls: fileUrls } : {}),
+      // Defence in depth (rule 15): only set here, after the "Audit approved" check above, inside the signed body.
+      ...(AUDIT_GATED_TYPES.includes(job.type) ? { audit_approved: true } : {}),
+    },
     sealed_keys: Object.keys(keys).length ? seal(deriveKeys(cfg.secret).seal, job.id, keys) : null,
     callback_base: `${appBaseUrl()}/api/worker`,
   };

@@ -61,6 +61,10 @@ describe("youtube.upload is gated on Audit approved", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     // The token travels sealed, never in the stored job.
     expect(JSON.stringify(db.rows("jobs"))).not.toContain("ya29");
+    // Defence in depth: the signed request says "audit approved"; the stored job does not.
+    const sentBody = JSON.parse(String((fetchSpy.mock.calls[0] as unknown as [string, { body: string }])[1].body));
+    expect(sentBody.input.audit_approved).toBe(true);
+    expect(JSON.stringify(db.rows("jobs"))).not.toContain("audit_approved");
     audit = false;
     fetchSpy.mockClear();
     tokenCalls.length = 0;
@@ -68,6 +72,18 @@ describe("youtube.upload is gated on Audit approved", () => {
     expect(sent).toEqual({ ok: false, code: "audit_off" });
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(tokenCalls).toHaveLength(0);
+  });
+
+  it("a flag in the stored input is never passed on: sendJob sets it only after its own check", async () => {
+    audit = true;
+    const r = await jobs.startJob({ ...REQ, input: { ...REQ.input, audit_approved: false } });
+    expect(r.ok).toBe(true);
+    const sentBody = JSON.parse(String((fetchSpy.mock.calls[0] as unknown as [string, { body: string }])[1].body));
+    expect(sentBody.input.audit_approved).toBe(true); // set by sendJob after its own check, not copied from input
+    audit = false;
+    fetchSpy.mockClear();
+    expect(await jobs.sendJob(db.rows("jobs")[0] as never)).toEqual({ ok: false, code: "audit_off" });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("the jobs route will not start it for anyone, even the owner with the switch on", async () => {

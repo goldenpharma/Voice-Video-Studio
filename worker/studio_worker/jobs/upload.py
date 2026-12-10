@@ -202,6 +202,10 @@ def youtube_upload(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
 
     if pretend.on() or data.get("is_test") is True:  # Self-test videos are never uploaded (Phase 17)
         raise JobError("bad_input", "test videos are never uploaded")
+    # Defence in depth (rule 15): the app puts this in the signed request only after checking "Audit approved".
+    # Without it nothing is sent to YouTube (an unaudited API upload is locked private for good).
+    if data.get("audit_approved") is not True:
+        raise JobError("audit_off", "direct upload is switched off until the YouTube audit is approved")
     urls = data.get("file_urls") or {}
     if not urls.get("video"):
         raise JobError("input_missing", "the video was deleted")
