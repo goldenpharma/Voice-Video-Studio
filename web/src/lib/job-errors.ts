@@ -84,6 +84,28 @@ export const FAILURE_TEXT_BY_TYPE: Record<string, Record<string, FailureText>> =
     input_missing: VOICEOVER_GONE,
     bad_input: { what: "This line could not be replaced.", try: "Press Check again on the voiceover, then try once more." },
   },
+  // Phase 13 — Edit by text.
+  "edit.ingest": {
+    no_speech: { what: "No speech found. Is this the right file?", try: "Check you uploaded the recording with the voice in it, then upload it again." },
+    not_media: { what: "This file is not a video or a recording the worker can read.", try: "Export it again as MP4 (or MP3 for sound only) and upload." },
+    audio_unreadable: { what: "Could not read the sound in this file.", try: "Export it again as MP4 (or MP3 for sound only) and upload." },
+    input_missing: { what: "This recording was deleted after 24 hours.", try: "Upload it again — your cuts are saved and will be re-applied if the file is the same." },
+    model_missing: { what: "The worker could not load the speech model.", try: "Try again in a few minutes. If it happens again, the worker needs an update." },
+  },
+  "edit.export": {
+    render_failed: { what: "The video could not be exported.", try: "Try this instead: restore the last few cuts and export again, or upload the recording as MP4." },
+    duration_mismatch: { what: "The video could not be exported.", try: "Try this instead: restore the last few cuts and export again, or upload the recording as MP4." },
+    worker_timeout: { what: "The video could not be exported.", try: "Try this instead: restore the last few cuts and export again, or upload the recording as MP4." },
+    bad_input: { what: "Everything is cut, so there is nothing to export.", try: "Restore some words, then export again." },
+    input_missing: { what: "The recording or a re-voiced line was deleted after 24 hours.", try: "Upload the recording again — your cuts are saved — or make the re-voiced line again." },
+    audio_unreadable: { what: "Could not read the sound in this recording.", try: "Upload the recording as MP4 and try again." },
+  },
+  "edit.revoice": {
+    provider_5xx: VOICE_SERVICE_DOWN,
+    network: VOICE_SERVICE_DOWN,
+    no_speech: { what: "The new line came out silent.", try: "Try again, or pick another voice." },
+    input_missing: { what: "This recording was deleted after 24 hours.", try: "Upload it again first." },
+  },
   "captions.preview": {
     render_failed: { what: "Could not draw the caption preview.", try: "Try again, or pick another style." },
     input_missing: VOICEOVER_GONE,

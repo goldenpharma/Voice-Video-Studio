@@ -11,6 +11,7 @@ import { onScenePlanComplete, onSceneRedoComplete } from "@/lib/scenes";
 import { onAssetJobComplete } from "@/lib/assets";
 import { onMusicComplete, onPeaksComplete, onRenderComplete, onRenderProgress } from "@/lib/render";
 import { onAiComplete } from "@/lib/ai";
+import { onEditExportComplete, onEditIngestComplete, onEditRevoiceComplete } from "@/lib/text-edits";
 
 /**
  * "On complete" handlers, one per job type that needs extra work when it finishes well
@@ -50,6 +51,9 @@ export const JOB_COMPLETE_HANDLERS: Record<string, (job: JobRow, result: Record<
   "music.ingest": onMusicComplete,
   "ai.picture": onAiComplete,
   "ai.clip": onAiComplete,
+  "edit.ingest": onEditIngestComplete,
+  "edit.export": onEditExportComplete,
+  "edit.revoice": onEditRevoiceComplete,
 };
 
 /** "On progress" handlers for progress that carries `detail` (Phase 4: one paragraph's state while a voice is made). */

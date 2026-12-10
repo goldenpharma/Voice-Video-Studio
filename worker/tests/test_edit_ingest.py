@@ -76,3 +76,19 @@ def test_silent_file_says_no_speech(tmp_path):
     body = run_job(req({"file_urls": {"source": "https://app.test/files/tools/edit/s.wav"}}), SECRET, http=app.client(), min_interval=0, scratch=tmp_path)
     assert body["status"] == "failed"
     assert body["error_code"] == "no_speech"
+
+
+def test_keep_words_makes_only_the_preview_copy(tmp_path, monkeypatch):
+    """A built video or the same file uploaded again: no listening, the words and cuts already saved are kept."""
+    samples, _, _ = fx.speech(["One two three."], pause=1.0)
+    rec = recording(tmp_path, samples)
+    app = FakeApp(SECRET)
+    app.files["tools/edit/rec.mp4"] = rec.read_bytes()
+    called = []
+    monkeypatch.setattr(tr, "transcribe", lambda *a, **k: called.append(1) or ([], "x"))
+    body = run_job(req({"edit_id": "e1", "keep_words": True, "file_urls": {"source": "https://app.test/files/tools/edit/rec.mp4"}}), SECRET, http=app.client(), min_interval=0, scratch=tmp_path / "w")
+    assert body["status"] == "done", body
+    r = body["result"]
+    assert called == [] and r["words"] is None and r["pauses"] is None and r["keep_words"] is True
+    assert r["fingerprint"].startswith(f"{rec.stat().st_size}:")
+    assert sorted(f["kind"] for f in body["files"]) == ["edit_peaks", "edit_poster", "edit_proxy"]

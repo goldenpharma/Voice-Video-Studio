@@ -35,9 +35,7 @@ def _minutes(seconds: float) -> int:
 
 
 def ingest(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
-    from ..align.transcribe import transcribe
     from ..render import audio as raudio
-    from ..voice import audio as vaudio
     from .peaks import write_peaks
 
     urls = data.get("file_urls") or {}
@@ -57,6 +55,24 @@ def ingest(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     duration = info["duration"] or round(len(samples) / raudio.RATE, 3)
     total_min = _minutes(duration)
 
+    words: list[dict[str, Any]] | None = None
+    pauses: list[dict[str, Any]] | None = None
+    model = None
+    if data.get("keep_words"):
+        # A built video (its words come from the voiceover's timings) or the same file uploaded again after the
+        # 24-hour delete (the words and cuts are kept): only the preview copy, the poster and the peaks are made.
+        peaks_path = write_peaks(ctx, samples, "edit-peaks", "edit_peaks")
+        del samples
+    else:
+        words, pauses, model, peaks_path = _hear(ctx, samples, language, duration, total_min)
+    return _finish_ingest(ctx, data, src, info, fp, duration, words, pauses, model, peaks_path, language)
+
+
+def _hear(ctx: Any, samples: np.ndarray, language: str, duration: float, total_min: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str, str]:
+    from ..align.transcribe import transcribe
+    from ..voice import audio as vaudio
+    from .peaks import write_peaks
+
     def heard(frac: float) -> None:
         done = min(total_min, int(frac * duration / 60))
         ctx.progress(8 + 70 * frac, f"Listening — {done} of {total_min} minute{'s' if total_min != 1 else ''}")
@@ -73,8 +89,10 @@ def ingest(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     pauses = media.word_pauses(words, media.silence_map(wav, duration), duration)
     wav.unlink(missing_ok=True)
     peaks_path = write_peaks(ctx, samples, "edit-peaks", "edit_peaks")
-    del samples
+    return words, pauses, model, peaks_path
 
+
+def _finish_ingest(ctx: Any, data: dict[str, Any], src: Any, info: dict[str, Any], fp: str, duration: float, words: Any, pauses: Any, model: Any, peaks_path: str, language: str) -> dict[str, Any]:
     ctx.progress(84, "Making a preview copy for the browser", force=True)
     proxy = media.make_proxy(Path(src), bool(info["has_video"]), ctx.scratch)
     proxy_path = ctx.upload(proxy, "edit_proxy", "video/mp4" if proxy.suffix == ".mp4" else "audio/mp4")
@@ -99,7 +117,8 @@ def ingest(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "peaks_path": peaks_path,
         "language": language,
         "model": model,
-        "summary": f"{len(words)} words heard in {int(duration // 60)}:{int(duration % 60):02d}.",
+        "keep_words": words is None,
+        "summary": (f"{len(words)} words heard" if words is not None else "Preview copy made") + f" in {int(duration // 60)}:{int(duration % 60):02d}.",
     }
 
 

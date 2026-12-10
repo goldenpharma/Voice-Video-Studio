@@ -538,8 +538,10 @@ export async function startSplice(
   let compute: "cpu" | "gpu" = "cpu";
   if ("linePath" in how) {
     const shape = new RegExp(`^projects/${vo.project_id}/voiceover_line/[0-9a-f-]{36}\\.(mp3|wav|m4a|webm|ogg)$`);
-    if (!shape.test(how.linePath)) return { ok: false, error: "Upload the line again." };
-    await registerFile({ path: how.linePath, kind: "voiceover_line", retention: "working", projectId: vo.project_id, bytes: how.bytes, contentType: how.contentType, userId: member.id });
+    // Phase 13: a sentence re-voiced in Edit by text (already recorded as a working file by its job).
+    const revoiced = new RegExp(`^projects/${vo.project_id}/revoice_audio/[0-9a-f-]{36}\\.wav$`).test(how.linePath);
+    if (!shape.test(how.linePath) && !revoiced) return { ok: false, error: "Upload the line again." };
+    if (!revoiced) await registerFile({ path: how.linePath, kind: "voiceover_line", retention: "working", projectId: vo.project_id, bytes: how.bytes, contentType: how.contentType, userId: member.id });
     files.line = how.linePath;
   } else {
     if (ctx.channel.language !== "en-US") return { ok: false, error: "Making a line with a voice works for English videos only. Upload a recording of the line instead." };
