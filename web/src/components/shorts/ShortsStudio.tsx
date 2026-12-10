@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Palette, Search, Sparkles } from "lucide-react";
-import { Button, Card, CostTag, Dialog, EmptyState, NotConnected, Pill, Tabs, useToast } from "@/components/ui";
+import { ArrowLeft, Clapperboard, Palette, Search, Sparkles } from "lucide-react";
+import { Button, Card, CostTag, Dialog, EmptyState, NotConnected, Tabs, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
-import { askClaudeAction, findMomentsAction } from "@/app/(app)/shorts/actions";
+import { askClaudeAction, findMomentsAction, makeShortsAction } from "@/app/(app)/shorts/actions";
 import { clock } from "@/lib/render-core";
-import { DEFAULT_COUNT, MAX_COUNT } from "@/lib/shorts-core";
+import { DEFAULT_COUNT, MAX_COUNT, MAX_PICKED, lengthState } from "@/lib/shorts-core";
 import { formatINR } from "@/lib/format";
 import type { ShortsPageData } from "@/lib/shorts";
 import { MomentCard } from "./MomentCard";
 import { AddMoment } from "./AddMoment";
 import { LookCard, LookPanel } from "./LookPanel";
+import { MadeTab } from "./MadeTab";
 
 /** Two columns (moments | Look) from 1024 px; below that the Look opens as a bottom sheet. */
 function useTwoColumns(): boolean | null {
@@ -51,6 +52,18 @@ export function ShortsStudio({ data, workerOn, isOwner, initialTab }: { data: Sh
   const finding = data.findJob && (data.findJob.status === "queued" || data.findJob.status === "running");
   const picking = data.pickJob && (data.pickJob.status === "queued" || data.pickJob.status === "running");
   const made = data.shorts.filter((s) => s.status === "ready");
+  const picked = data.shorts.filter((s) => s.selected && s.status !== "making");
+  const makingJob = data.shorts.find((s) => s.status === "making" && s.job)?.job ?? null;
+  const [making, setMaking] = useState(false);
+  const pickedBad = picked.some((s) => lengthState(s.t1 - s.t0) === "bad");
+  const make = async () => {
+    setMaking(true);
+    const r = await makeShortsAction(source.id);
+    setMaking(false);
+    if (!r.ok) toast(r.error, "error");
+    else toast(`Making ${r.data?.count ?? picked.length} Short${(r.data?.count ?? picked.length) === 1 ? "" : "s"}.`);
+    refresh();
+  };
   const styleName = data.styles.find((x) => x.id === data.look.styleId)?.name ?? "Bold pop";
   const lookProps = {
     sourceId: source.id,
@@ -201,6 +214,25 @@ export function ShortsStudio({ data, workerOn, isOwner, initialTab }: { data: Sh
               </ul>
             )}
             <AddMoment sourceId={source.id} pauses={data.pauses} duration={source.duration} disabled={source.expired} onAdded={refresh} />
+            {makingJob ? (
+              <JobProgress
+                jobId={makingJob.id}
+                initial={makingJob}
+                onFinished={(j) => {
+                  if (j.status === "done") setTab("made");
+                  refresh();
+                }}
+              />
+            ) : null}
+            <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-white/95 p-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
+              <Button disabled={locked || picked.length === 0 || picked.length > MAX_PICKED || pickedBad} loading={making} onClick={make}>
+                <Clapperboard className="h-4 w-4" aria-hidden /> Make Shorts ({picked.length})
+              </Button>
+              <CostTag inr={0} free />
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                {picked.length === 0 ? "Tick the moments you like." : pickedBad ? "Each Short must be 15–60 s." : "1080×1920 with big captions. Deleted 24 hours after they are made."}
+              </span>
+            </div>
           </div>
           {twoCols ? (
             <aside className="lg:sticky lg:top-4">
@@ -209,9 +241,7 @@ export function ShortsStudio({ data, workerOn, isOwner, initialTab }: { data: Sh
           ) : null}
         </div>
       ) : (
-        <Card>
-          <Pill>Made Shorts appear here.</Pill>
-        </Card>
+        <MadeTab data={data} locked={locked} onChanged={refresh} />
       )}
 
       <Dialog open={lookOpen && twoCols === false} onClose={() => setLookOpen(false)} title="Look">

@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Button, Card, Pill, Slider, cn, inputClass, useToast } from "@/components/ui";
-import { JobProgress } from "@/components/jobs/JobProgress";
 import { deleteMomentAction, updateMomentAction } from "@/app/(app)/shorts/actions";
 import { checkContent } from "@/lib/content-check";
 import { clock } from "@/lib/render-core";
@@ -308,7 +307,7 @@ export function MomentCard({
         </div>
       ) : null}
 
-      {making && moment.job ? <JobProgress jobId={moment.job.id} initial={moment.job} onFinished={onChanged} /> : null}
+      {making ? <p className="text-sm text-indigo-700 dark:text-indigo-300">{moment.job?.message ?? "Making this Short…"}</p> : null}
       {moment.status === "failed" ? (
         <div className="rounded-lg bg-accent/10 p-3 text-sm" role="status">
           <p className="font-medium text-accent">This Short could not be made.</p>
