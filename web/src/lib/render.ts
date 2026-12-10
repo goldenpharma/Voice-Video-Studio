@@ -180,6 +180,11 @@ async function soundOf(projectId: string): Promise<ProjectSound> {
   };
 }
 
+/** Phase 12: the project's sound settings (the editor's undo/redo works on them). */
+export async function projectSound(projectId: string): Promise<ProjectSound> {
+  return soundOf(projectId);
+}
+
 /** Looks the worker can draw (Phase 9: doodle; Phase 10: cards and maps; Phase 11: AI-painted). */
 const BUILT_LOOKS: string[] = ["doodle", "cards", "maps", "painted"];
 

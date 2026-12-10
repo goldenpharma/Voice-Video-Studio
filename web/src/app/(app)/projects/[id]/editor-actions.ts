@@ -1,0 +1,56 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireMember } from "@/lib/auth";
+import { fail, type ActionResult } from "@/lib/action-result";
+import { applyEdit, type EditAnswer, type EditCommand } from "@/lib/editor";
+
+/** Project → Editor (Phase 12). Every member may edit; approvals stay on the Build tab (owner only). */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const id = z.string().regex(UUID);
+const time = z.number().finite().min(0).max(36_000);
+
+const Command = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("undo") }),
+  z.object({ op: z.literal("redo") }),
+  z.object({ op: z.literal("scene"), sceneId: id, kind: z.string().regex(/^[a-z_]{2,30}$/), description: z.string().max(500), spec: z.record(z.string(), z.unknown()) }),
+  z.object({ op: z.literal("visual"), sceneId: id, choice: z.enum(["photo", "drawn", "text", "ai_picture", "ai_clip"]) }),
+  z.object({ op: z.literal("split"), sceneId: id, at: time }),
+  z.object({ op: z.literal("merge"), sceneId: id }),
+  z.object({ op: z.literal("move_cut"), sceneId: id, to: time }),
+  z.object({ op: z.literal("reset"), sceneId: id }),
+  z.object({ op: z.literal("caption"), wordIndex: z.number().int().min(0).max(200_000), text: z.string().max(80).nullable(), newCue: z.boolean() }),
+  z.object({ op: z.literal("sfx_add"), sceneId: id, name: z.string().max(30), at: z.number().finite().min(0).max(600) }),
+  z.object({ op: z.literal("sfx_remove"), sceneId: id, index: z.number().int().min(0).max(20) }),
+  z.object({
+    op: z.literal("sound"),
+    sound: z
+      .object({
+        sfxEnabled: z.boolean(),
+        sfxLevelDb: z.number(),
+        musicEnabled: z.boolean(),
+        musicUnderDb: z.number(),
+        fadeIn: z.number(),
+        fadeOut: z.number(),
+        loop: z.boolean(),
+      })
+      .partial(),
+  }),
+]);
+
+/** One change, undo or redo from the editor (saved through `applyEdit`, kept in the project's history). */
+export async function applyEditAction(projectId: string, command: unknown): Promise<ActionResult<EditAnswer>> {
+  if (!UUID.test(projectId)) return fail("That video is not here.");
+  const parsed = Command.safeParse(command);
+  if (!parsed.success) return fail("That change could not be read. Reload the page and try again.");
+  const me = await requireMember();
+  try {
+    const r = await applyEdit(me, projectId, parsed.data as EditCommand);
+    revalidatePath(`/projects/${projectId}`);
+    return r.ok ? { ok: true, data: r.data, message: r.message } : fail(r.error);
+  } catch {
+    return fail("Could not save that change. Check your internet.");
+  }
+}

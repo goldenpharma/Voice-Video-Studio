@@ -493,6 +493,8 @@ function toRow(projectId: string, planId: string, s: EditScene, memberId: string
     asset_ids: s.asset_ids ?? [],
     prompt: s.prompt,
     style_slug: s.style_slug ?? null,
+    // Phase 12: the timeline's small frame stays with the scene through edits (it shows the last build).
+    ...("thumb_path" in s ? { thumb_path: (s as { thumb_path?: string | null }).thumb_path ?? null } : {}),
     spec_hash: specHash(s),
     updated_by: memberId,
     updated_at: new Date().toISOString(),
@@ -595,6 +597,43 @@ async function finishEdit(e: { ctx: Ctx; plan: PlanRow; scenes: SceneRow[] }, r:
   if (e.plan.status === "planning") await studioDb().from("scene_plans").update({ status: "draft" }).eq("id", e.plan.id);
   const ref = await refreshPlan(e.ctx, e.plan, actorOf(me));
   return { ok: true, data: { reopened: ref.reopened }, message: ref.reopened ? REAPPROVAL_MESSAGE : r.message };
+}
+
+// ---------------------------------------------------------------- Phase 12: the timeline editor's way in
+
+export type SceneCtx = Ctx;
+export type EditorBase = { ctx: Ctx; plan: PlanRow; scenes: SceneRow[] };
+
+/** The scene plan, its scenes and everything the checks need (refuses while Claude is planning). */
+export async function editorBase(projectId: string): Promise<EditorBase | Fail> {
+  return editable(projectId);
+}
+
+/** The Phase 7 plan checks (pause snapping, 12-second rule, clip cap, content, rule-2 product, schema). */
+export function planIssues(ctx: Ctx, look: Look, scenes: EditScene[]): Issue[] {
+  return checkPlan(ctx, look, scenes).issues;
+}
+
+/** On-screen texts and prompts of one scene, for the content check. */
+export function textsOfScene(s: EditScene): { where: string; text: string }[] {
+  return sceneTexts(asSceneLike(s)).map((f) => ({ where: f.where, text: f.text }));
+}
+
+/**
+ * Saves an edited scene list. A change in which scenes exist or where they start rewrites the list (ids kept);
+ * a change of fields only updates those rows. Then the plan summary again and the 10% re-approval rule (A7.4).
+ */
+export async function saveSceneList(e: EditorBase, next: EditScene[], me: Member, structural: boolean, changedIds: string[]): Promise<{ reopened: boolean; why: string | null }> {
+  if (structural) await writeScenes(e.ctx.project.id, e.plan.id, next, me.id, e.scenes);
+  else {
+    const db = studioDb();
+    for (const s of next.filter((x) => x.id && changedIds.includes(x.id))) {
+      const { error } = await db.from("scenes").update(toRow(e.ctx.project.id, e.plan.id, s, me.id)).eq("id", s.id!).eq("plan_id", e.plan.id);
+      if (error) throw new Error("Could not save the scene");
+    }
+  }
+  if (e.plan.status === "planning") await studioDb().from("scene_plans").update({ status: "draft" }).eq("id", e.plan.id);
+  return refreshPlan(e.ctx, e.plan, actorOf(me));
 }
 
 export type ScenePatch = { kind: string; description: string; spec: Record<string, unknown> };
@@ -790,7 +829,19 @@ export async function approveScenePlan(me: Member, projectId: string): Promise<O
   if (ins.error) throw new Error("approval not saved");
   await db
     .from("scene_plans")
-    .update({ status: "approved", summary_lines: d.lines, counts: d.counts, approved_counts: d.counts, approved_look: d.plan.look, approved_by: me.id, approved_at: now, changes_comment: null, updated_at: now })
+    .update({
+      status: "approved",
+      summary_lines: d.lines,
+      counts: d.counts,
+      approved_counts: d.counts,
+      approved_look: d.plan.look,
+      // Phase 12: what each scene looked like when approved, for the editor's "Reset this scene".
+      approved_scenes: (await listScenes(d.plan.id)).map((x) => ({ id: x.id, kind: x.kind, spec: x.spec, description: x.description, prompt: x.prompt })),
+      approved_by: me.id,
+      approved_at: now,
+      changes_comment: null,
+      updated_at: now,
+    })
     .eq("id", d.plan.id);
   const actor = actorOf(me);
   await setStep(projectId, 4, "done", `Approved by ${actor.name}.\n${d.lines.join("\n")}`, { actor, activity: activityText(actor.name, 4, "approve") });
