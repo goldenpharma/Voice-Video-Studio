@@ -272,3 +272,16 @@ to the job scratch folders).
 - `llm.titles` with `for: "upload_pack"`: three titles for the A/B test from the script and Research's competitor
   titles, with the video's must-include words (no web search first).
 - Tests: `pytest tests/test_upload_jobs.py tests/test_llm_jobs.py`.
+
+## Schedule and upload (Phase 16)
+
+- `upload.pack_zip` (cpu, free): "Download everything (zip)" for the YouTube Studio hand-off — the video, thumbnails
+  A/B/C and description, tags, titles, transcript, pinned comment, settings and credits as text files (stored, not
+  compressed). No subtitle file: Studio's Auto-sync is used (rule 14).
+- `youtube.upload` (cpu): only sent by the app when the owner has ticked "YouTube audit approved" (rule 15). The app
+  makes a fresh access token from the channel's sealed sign-in and sends it sealed with the job. Resumable
+  `videos.insert` (`part=snippet,status`) in 8 MB pieces, one retry after a 5xx (asking YouTube how much it has first),
+  `privacyStatus=private` with `publishAt`, `selfDeclaredMadeForKids`, `containsSyntheticMedia`, default language
+  `en-US` or `ta`; then `thumbnails.set` with thumbnail A. No captions and no A/B test (the API cannot set those).
+  `YOUTUBE_MOCK=1` answers from a stand-in YouTube (no network).
+- Tests (recorded YouTube answers, no real calls): `pytest tests/test_youtube_jobs.py`.

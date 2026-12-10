@@ -134,3 +134,17 @@ Migration: `supabase/migrations/20261209001600_studio_uploads.sql` (not applied 
 - A16.9 (Assumed) The altered-content answer is sent through YouTube's "contains synthetic media" field in direct mode.
 
 ## Decided during build
+- The 6-hour rule is claimed in the database: `studio.claim_publish_slot` takes a per-channel advisory lock, checks the channel's other held slots (and the YouTube times the app passes in) and saves the uploads row in one step, so two approvals at once cannot both win. The screen's clash box is only a preview; the server checks again.
+- Hand-off approval puts step 11 in "Working" ("Approved for … — upload it in YouTube Studio") and packs the zip; step 11 is done only when someone presses "Mark as scheduled in Studio" with the YouTube link (status Scheduled). The owner can take an unscheduled hand-off approval back to change the time.
+- Editors can propose a time ("Send to owner" saves it as Waiting for owner); only the owner's approval holds a slot.
+- Direct upload: the job is linked to step 11; a fresh access token is made at every send and sealed with the job (never stored). The "Audit approved" gate is in `startJob` and `sendJob` (so retries and re-sends are refused too), and the job cannot be started from the browser at all. The thumbnail sent is the preferred slot, treated as A.
+- A refused thumbnail does not undo a direct upload: the result says "Set thumbnail A in YouTube Studio".
+- After a failed direct upload the owner can try again (up to 2 failures) or switch that video to the hand-off pack.
+- Sign-in tokens live in `studio.secrets` as `yt_refresh_<channel slug>` (the name check was widened); they are not listed on Settings → Keys. The callback puts only a short result code in the address bar; the channel page shows fixed words for it.
+- The wrap-up search is saved as a Research search run on the project; a next-topic idea saves only with a search for that exact topic in the last 24 hours. "Suggest next topic with Claude" reuses the Research angles job (Claude meter, cost tag shown); picking an idea needs a new search before saving.
+- The after-live reminder on Home shows to the whole team (anyone can do step 12); approvals in "Needs you" stay owner-only.
+- Steps 11–13 on the Overview point to the Upload tab (the generic step buttons refuse approve/done there); step 13's tab is now Upload.
+- A generic "job failed" hook was added for jobs (used by `thumb.check` and `youtube.upload`).
+- The default suggested time uses the channel's saved schedule time (00:00 = 12:00 AM IST by default).
+- Phase 15 review fixes were made first (commit "Phase 15 fix: …"): thumbnail size read on the server only, real byte size and the 2 MB limit, 44 px tag remove buttons, owner-only unticking of "AI voice", a failed check clears OK, hashtags refresh after save.
+- Outside steps (not done by the builder): apply migration 20261209001600, redeploy the worker, create the Google OAuth client with redirect `<APP_BASE_URL>/api/youtube/callback`. Until then the YouTube card says "Not connected yet — add your key in Settings" and uploads use the hand-off pack.
