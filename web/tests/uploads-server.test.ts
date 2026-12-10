@@ -362,6 +362,21 @@ describe("rule 11 when a failed upload is switched back on (tidy-up)", () => {
   });
 });
 
+describe("a failed, owner-approved upload (tidy-up item 13)", () => {
+  it("an editor cannot send it back to waiting-for-owner with a new time; the owner can", async () => {
+    audit = true;
+    connected = true;
+    await up.approveSchedule(OWNER, P, ist(12, 0).toISOString(), fetch, NOW);
+    const u = db.rows("uploads")[0]!;
+    await up.onYoutubeUploadFailed({ id: u.job_id, input: { upload_id: u.id } } as never, "yt_quota");
+    expect(await up.proposeTime(EDITOR, P, ist(13, 0).toISOString(), NOW)).toMatchObject({ ok: false, error: expect.stringContaining("Only the owner") });
+    expect(await up.sendScheduleToOwner(EDITOR, P, ist(13, 0).toISOString(), NOW)).toMatchObject({ ok: false });
+    expect(u).toMatchObject({ status: "failed", publish_at: ist(12, 0).toISOString() });
+    expect(await up.proposeTime(OWNER, P, ist(13, 0).toISOString(), NOW)).toMatchObject({ ok: true });
+    expect(u).toMatchObject({ status: "awaiting_owner", publish_at: ist(13, 0).toISOString() });
+  });
+});
+
 describe("Home reminder (A16.5)", () => {
   it("shows from 30 minutes after the publish time until step 12 is done", async () => {
     await up.approveSchedule(OWNER, P, ist(12, 0).toISOString(), fetch, NOW);

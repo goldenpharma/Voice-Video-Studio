@@ -512,6 +512,8 @@ export async function proposeTime(member: Member, projectId: string, atIso: stri
   if (problem) return { ok: false, error: problem };
   const u = await readUpload(projectId);
   if (u && !["draft", "awaiting_owner", "cancelled", "failed"].includes(u.status)) return { ok: false, error: "This video is already approved." };
+  // A failed upload was approved by the owner: only the owner may take it back to "waiting for the owner".
+  if (u?.status === "failed" && member.role !== "owner") return { ok: false, error: "The owner approved this upload. Only the owner can change its time." };
   const row = { project_id: projectId, channel_id: ctx.channel.id, mode: "handoff", publish_at: at.toISOString(), status: "awaiting_owner", updated_at: new Date().toISOString() };
   const { error } = await studioDb().from("uploads").upsert(row, { onConflict: "project_id" });
   if (error) throw new Error("Could not save the time");
