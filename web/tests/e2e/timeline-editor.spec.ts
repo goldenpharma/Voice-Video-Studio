@@ -16,7 +16,7 @@ const SENTENCES = ["The Nextel phone used iDEN.", "It sold badly in its first ye
 const STARTS = [0, 4, 9, 15];
 
 /** A project with an approved plan of three scenes and a 20-second sample built from exactly these scenes. */
-async function seedEdit(request: APIRequestContext, title: string): Promise<string> {
+async function seedEdit(request: APIRequestContext, title: string, seconds = 20): Promise<string> {
   const id = await seedProject(request, {
     title,
     channel: "handset-graveyard",
@@ -36,7 +36,7 @@ async function seedEdit(request: APIRequestContext, title: string): Promise<stri
   const post = (table: string, rows: unknown[]) => request.post(`${FAKE_SUPABASE}/__seed`, { data: { table, rows } });
   const vo = crypto.randomUUID();
   const voicePath = `projects/${id}/voiceover/${vo}.wav`;
-  await post("voiceovers", [{ id: vo, project_id: id, source: "upload", name: "voice.wav", original_path: voicePath, wav_path: voicePath, duration_seconds: 20, accepted_at: now, is_current: true, peaks_path: null, created_at: now }]);
+  await post("voiceovers", [{ id: vo, project_id: id, source: "upload", name: "voice.wav", original_path: voicePath, wav_path: voicePath, duration_seconds: seconds, accepted_at: now, is_current: true, peaks_path: null, created_at: now }]);
   await post("media_files", [{ id: crypto.randomUUID(), path: voicePath, kind: "voiceover", retention: "working", project_id: id, expires_at: later, deleted_at: null, created_at: now }]);
   await post("alignments", [
     {
@@ -50,7 +50,7 @@ async function seedEdit(request: APIRequestContext, title: string): Promise<stri
         chapter_no: null,
         text,
         t0: STARTS[k],
-        t1: (STARTS[k + 1] ?? 20) - 0.2,
+        t1: (STARTS[k + 1] ?? seconds) - 0.2,
         matched: true,
         words: text.split(" ").map((w, j) => [w, STARTS[k]! + j * 0.5, STARTS[k]! + j * 0.5 + 0.4]),
       })),
@@ -60,7 +60,7 @@ async function seedEdit(request: APIRequestContext, title: string): Promise<stri
         [8.7, 9.1],
         [14.8, 15.1],
       ],
-      duration_seconds: 20,
+      duration_seconds: seconds,
       created_at: now,
     },
   ]);
@@ -70,7 +70,7 @@ async function seedEdit(request: APIRequestContext, title: string): Promise<stri
   const scenes = [
     { kind: "doodle", description: "Phone with iDEN label", spec: { layout: "single", items: [{ type: "text", text: "iDEN" }] }, t0: 0, t1: 4 },
     { kind: "text_card", description: "Sales", spec: { text: [{ text: "Sold badly", role: "big" }] }, t0: 4, t1: 8.9 },
-    { kind: "text_card", description: "The end", spec: { text: [{ text: "The end", role: "big" }] }, t0: 8.9, t1: 20 },
+    { kind: "text_card", description: "The end", spec: { text: [{ text: "The end", role: "big" }] }, t0: 8.9, t1: seconds },
   ].map((s, k) => ({ id: crypto.randomUUID(), project_id: id, plan_id: plan, idx: k + 1, chapter_no: 1, sentence_from: k, sentence_to: k === 2 ? 3 : k, needs: [], asset_ids: [], prompt: null, style_slug: null, spec_hash: `h${k}`, thumb_path: null, updated_at: now, ...s }));
   await post("scenes", scenes);
   // The build's hashes, worked out the same way the app does, so nothing shows as changed at the start.
@@ -123,7 +123,8 @@ test("desktop: change a scene's text, undo, redo (kept after a reload) and rebui
 
 test("phone: watch, tap a scene and leave a note — no editing tools", async ({ page, request }, info) => {
   test.skip(info.project.name !== "phone-380", "phone view");
-  const id = await seedEdit(request, `Timeline ${info.project.name}`);
+  // Longer than 5 minutes, so a fit-to-screen zoom would squeeze a 4-second scene to a few pixels.
+  const id = await seedEdit(request, `Timeline ${info.project.name}`, 360);
   await open(page, `/projects/${id}/editor`);
   await expect(page.getByText("Editing works on a wider screen. Tap a scene to see it and leave a note.")).toBeVisible();
   await expect(page.getByTestId("play")).toBeVisible();
@@ -133,6 +134,11 @@ test("phone: watch, tap a scene and leave a note — no editing tools", async ({
   await expect(page.getByTestId("rebuild-changes")).toHaveCount(0);
   await expect(page.getByTestId("zoom")).toHaveCount(0);
   await expectNoSideScroll(page);
+  // Every scene tile stays a real tap target (≥ 44 px wide); the strip scrolls inside its own box.
+  const tile = page.getByTestId("scene-tile").first();
+  await expect(tile).toBeVisible();
+  expect((await tile.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  for (const name of ["play", "notes-button"]) expect((await page.getByTestId(name).boundingBox())!.width).toBeGreaterThanOrEqual(44);
 
   await page.getByRole("button", { name: /^Scene 2,/ }).click();
   const sheet = page.getByTestId("scene-sheet");

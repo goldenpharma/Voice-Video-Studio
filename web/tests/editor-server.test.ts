@@ -165,6 +165,20 @@ describe("applyEdit — the history", () => {
     expect(Math.min(...seqs)).toBe(4); // seq 203 is the newest
   });
 
+  it("undo and redo go through the same rule checks as a fresh edit", async () => {
+    await ok({ op: "scene", sceneId: S(3), kind: "text_card", description: "End", spec: { text: [{ text: "Gone", role: "big" }] } });
+    // A stored step that would bring back an overlap (scene 4 starting inside scene 3) is refused, not written.
+    const rev = db.rows("scene_revisions")[0]!;
+    const inv = rev.inverse as { scenes: { set: { t0: number }[] } };
+    inv.scenes.set[0]!.t0 = 10;
+    const before = snapshot();
+    const r = await editor.applyEdit(ME, P, { op: "undo" });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toMatch(/^Cannot undo “Changed scene 4”: it would break a rule: /);
+    expect(snapshot()).toBe(before);
+    expect(db.rows("scene_revisions")[0]!.undone).toBe(false);
+  });
+
   it("undo does not overwrite a later change made by someone else", async () => {
     await ok({ op: "scene", sceneId: S(3), kind: "text_card", description: "End", spec: { text: [{ text: "Gone", role: "big" }] } });
     db.rows("scenes").find((s) => s.id === S(3))!.spec = { text: [{ text: "Someone else", role: "big" }] };

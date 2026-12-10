@@ -37,6 +37,9 @@ function useIsWide(): boolean | null {
   return wide;
 }
 
+/** Phone timeline zoom: 4 s scenes stay ≥ 48 px wide. */
+const PHONE_PX_PER_SECOND = 12;
+
 export function EditorScreen({ view }: { view: EditorView }) {
   const wide = useIsWide();
   const store = useMemo(
@@ -92,11 +95,12 @@ function EditorBody({ wide }: { wide: boolean }) {
     setTimelineWidth(el.clientWidth);
     return () => ro.disconnect();
   }, []);
-  // Start zoomed so a scene of a few seconds is easy to click.
+  // Start zoomed so a scene of a few seconds is easy to click. On a phone a fixed 12 px a second keeps a 4-second
+  // scene at least 48 px wide (tap targets ≥ 44 px); the strip then scrolls sideways inside its own box.
   useEffect(() => {
-    api.getState().setZoom(Math.max(fit, Math.min(24, fit * 6)));
+    api.getState().setZoom(wide ? Math.max(fit, Math.min(24, fit * 6)) : Math.max(fit, PHONE_PX_PER_SECOND));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fit > 0 && timelineWidth > 0]);
+  }, [fit > 0 && timelineWidth > 0, wide]);
 
   const cmp = useMemo(
     () => compareWithBuild(r.base ? { hashes: r.base.hashes, tEnd: r.base.tEnd } : null, state.scenes, r.slots, view.look, view.characterStyle, state.sound, r.trackId),
@@ -300,15 +304,15 @@ function EditorBody({ wide }: { wide: boolean }) {
           <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Editor tools">
             {wide ? (
               <>
-                <Button variant="ghost" size="sm" aria-label={history.undoLabel ? `Undo: ${history.undoLabel}` : "Undo"} title={history.undoLabel ? `Undo: ${history.undoLabel}` : "Nothing to undo"} disabled={!editable || !history.canUndo} onClick={() => void runCmd({ op: "undo" })} data-testid="undo">
+                <Button variant="ghost" size="sm" aria-label={history.undoLabel ? `Undo: ${history.undoLabel}` : "Undo"} title={history.undoLabel ? `Undo: ${history.undoLabel}` : "Nothing to undo"} disabled={!editable || !history.canUndo} onClick={() => void runCmd({ op: "undo" })} data-testid="undo" className="min-w-11">
                   <Undo2 className="h-4 w-4" aria-hidden />
                 </Button>
-                <Button variant="ghost" size="sm" aria-label={history.redoLabel ? `Redo: ${history.redoLabel}` : "Redo"} title={history.redoLabel ? `Redo: ${history.redoLabel}` : "Nothing to redo"} disabled={!editable || !history.canRedo} onClick={() => void runCmd({ op: "redo" })} data-testid="redo">
+                <Button variant="ghost" size="sm" aria-label={history.redoLabel ? `Redo: ${history.redoLabel}` : "Redo"} title={history.redoLabel ? `Redo: ${history.redoLabel}` : "Nothing to redo"} disabled={!editable || !history.canRedo} onClick={() => void runCmd({ op: "redo" })} data-testid="redo" className="min-w-11">
                   <Redo2 className="h-4 w-4" aria-hidden />
                 </Button>
               </>
             ) : null}
-            <Button variant="ghost" size="sm" onClick={togglePlay} aria-label={playing ? "Pause" : "Play"} data-testid="play">
+            <Button variant="ghost" size="sm" onClick={togglePlay} aria-label={playing ? "Pause" : "Play"} data-testid="play" className="min-w-11">
               {playing ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
             </Button>
             <span className="px-1 text-sm tabular-nums" data-testid="editor-time">

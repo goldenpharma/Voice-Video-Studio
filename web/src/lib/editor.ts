@@ -198,6 +198,9 @@ export async function applyEdit(me: Member, projectId: string, cmd: EditCommand)
     const shown = cmd.op === "undo" ? rev.patch : rev.inverse;
     const apply = cmd.op === "undo" ? rev.inverse : rev.patch;
     if (!showsPatch(before, shown)) return no(`“${rev.label}” was changed again later, so it cannot be ${cmd.op === "undo" ? "undone" : "redone"} any more.`);
+    // The same rule checks as a fresh edit: an undo or redo may not bring back a rule break (overlaps, gaps, 12 s...).
+    const ok = await check(e, me, before, apply);
+    if (!ok.ok) return { ok: false, error: `Cannot ${cmd.op} “${rev.label}”: ${ok.error.replace(/^That change would break a rule: /, "it would break a rule: ")}` };
     const w = await write(e, me, before, apply);
     await studioDb().from("scene_revisions").update({ undone: cmd.op === "undo" }).eq("id", rev.id);
     return { ok: true, data: { state: w.after, history: await historyOf(projectId), reopened: w.reopened }, message: `${cmd.op === "undo" ? "Undone" : "Redone"}: ${rev.label}.` };
