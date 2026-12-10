@@ -13,3 +13,4 @@ export { NotConnected } from "./NotConnected";
 export { Skeleton } from "./Skeleton";
 export { TextField, inputClass } from "./Field";
 export { cn } from "./cn";
+export { LimitNote } from "./LimitNote";

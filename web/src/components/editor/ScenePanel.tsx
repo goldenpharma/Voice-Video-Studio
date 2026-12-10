@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { LimitNote } from "@/components/ui/LimitNote";
 import { useRouter } from "next/navigation";
 import { Merge, Pencil, RotateCcw, Scissors, Sparkles, X } from "lucide-react";
-import { Button, Card, CostTag, Dialog, NotConnected, cn, inputClass, useToast } from "@/components/ui";
+import { Button, Card, CostTag, Dialog, NotConnected, inputClass, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { ContentCheckLine } from "@/components/content/ContentCheckLine";
 import { SceneEditPanel, ScenePreview } from "@/components/scenes/SceneEditPanel";
@@ -174,7 +175,7 @@ function RedoWithClaude({ scene }: { scene: SceneData }) {
       <Button variant="secondary" disabled={claude.stopped || Boolean(jobId)} onClick={() => (setHint(""), setOpen(true))} data-testid="redo-claude">
         <Sparkles className="h-4 w-4" aria-hidden /> Ask Claude to redo this scene
       </Button>
-      {claude.line ? <p className={cn("w-full text-xs", claude.line.tone === "red" ? "text-accent" : "text-amber-700 dark:text-amber-300")}>{claude.line.text}</p> : null}
+      <LimitNote line={claude.line} className="w-full" />
       {jobId ? (
         <div className="w-full">
           <JobProgress

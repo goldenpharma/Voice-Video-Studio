@@ -136,7 +136,7 @@ describe("generate a take", () => {
     expect((again as { error: string }).error).toContain("limit is reached");
     spentInr = 10;
     const blocked = await takes.generateTake(EDITOR, { script: "வணக்கம்.", voiceId: SARVAM, language: "ta", settings: {}, projectId: null, confirmed: false });
-    expect(blocked).toMatchObject({ ok: false, reason: "cap_reached", error: "This month's ₹10 limit is reached. Use a free voice or ask the owner to raise the limit." });
+    expect(blocked).toMatchObject({ ok: false, reason: "cap_reached", error: expect.stringContaining("This month's ₹10 limit is reached. Paid voices") });
     const free = await takes.generateTake(EDITOR, { script: "Hello.", voiceId: KOKORO, language: "en-US", settings: {}, projectId: null, confirmed: false });
     expect(free.ok).toBe(true);
   });

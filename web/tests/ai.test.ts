@@ -77,8 +77,8 @@ describe("costs shown before running (rule 4)", () => {
   });
 
   it("warns at 80% and stops at 100%", () => {
-    expect(budgetNote("warn", 82).line).toBe("82% of this month's budget is used.");
-    expect(budgetNote("stopped", 100).line).toMatch(/used up, so AI pictures and clips are stopped/);
+    expect(budgetNote("warn", 82).line).toBe("You have used 82% of this month's ₹1,000 for paid services.");
+    expect(budgetNote("stopped", 100).line).toMatch(/limit is reached\. Paid voices, AI pictures, AI clips and AI music are stopped\. Free tools still work/);
     expect(budgetNote("ok", 10).line).toBeNull();
   });
 });
@@ -257,7 +257,7 @@ describe("Paint all missing", () => {
   it("shows the 80% note on the quote, and two presses at once never paint a scene twice (Phase 11 fix)", async () => {
     seed([0, 1, 2].map((k) => ({ kind: "ai_picture", spec: { prompt: `a painted scene number ${k}` } })));
     spentInr = 850;
-    expect((await ai.paintAllQuote(P)).budget).toEqual({ level: "warn", line: "85% of this month's budget is used." });
+    expect((await ai.paintAllQuote(P)).budget).toEqual({ level: "warn", line: expect.stringContaining("You have used 85% of this month's") });
     // The other press wrote its request for scene 2 just before this one wrote its own.
     const from = db.from.bind(db);
     let raced = false;

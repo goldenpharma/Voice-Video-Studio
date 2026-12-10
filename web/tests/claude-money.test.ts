@@ -41,8 +41,8 @@ describe("Claude estimate and lines", () => {
 
   it("turns amber at 80% and red at 100% of a $0.10 limit", () => {
     expect(claudeState(5, CAP_INR, 80).line).toBeNull();
-    expect(claudeState(8, CAP_INR, 80)).toMatchObject({ level: "warn", line: { tone: "amber", text: "You have used 84% of your Claude credit this month." } });
-    expect(claudeState(9.5, CAP_INR, 80)).toMatchObject({ level: "stopped", line: { tone: "red", text: CLAUDE_LIMIT_REACHED } });
+    expect(claudeState(8, CAP_INR, 80)).toMatchObject({ level: "warn", line: { tone: "amber", text: expect.stringMatching(/^You have used 84% of this month's \$[\d.]+ Claude credit\.$/) } });
+    expect(claudeState(9.5, CAP_INR, 80)).toMatchObject({ level: "stopped", line: { tone: "red", text: expect.stringContaining("Claude credit is used up. Claude buttons are stopped. Everything else still works.") } });
     expect(CLAUDE_LIMIT_REACHED).toBe("Claude credit limit reached. The owner can raise it in Settings.");
   });
 
@@ -94,7 +94,7 @@ describe("quoteClaude with a $0.10 credit limit", () => {
 
   it("says the limit is reached at 100%", async () => {
     spent = 9.5;
-    expect((await claudeMeter()).line?.text).toBe(CLAUDE_LIMIT_REACHED);
+    expect((await claudeMeter()).line?.text).toContain("Claude buttons are stopped");
     expect(await quoteClaude("llm.titles", { promptChars: 10, maxTokens: 5 })).toMatchObject({ ok: false, message: CLAUDE_LIMIT_REACHED });
   });
 });

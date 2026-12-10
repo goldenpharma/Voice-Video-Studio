@@ -25,7 +25,7 @@ export async function claudeMeter(): Promise<ClaudeMeter> {
   const spentInr = await monthSpend("claude");
   const capInr = capFor("claude", s) ?? 0;
   return {
-    ...claudeState(spentInr, capInr, s.budget_warn_percent),
+    ...claudeState(spentInr, capInr, s.budget_warn_percent, s.usd_inr_rate),
     spentInr,
     capInr,
     pill: creditPill(spentInr, capInr, s.usd_inr_rate),

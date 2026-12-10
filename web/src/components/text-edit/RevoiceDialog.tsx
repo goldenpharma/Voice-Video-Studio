@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { LimitNote } from "@/components/ui/LimitNote";
 import { Button, CostTag, Dialog, NotConnected, inputClass, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { revoiceAction, putRevoiceInAction } from "@/app/(app)/edit-by-text/actions";
@@ -157,7 +158,7 @@ export function RevoiceDialog({
             {plan ? <CostTag inr={plan.estimateInr} free={!plan.paid} /> : null}
           </div>
         )}
-        {plan?.paid && data.money.line ? <p className={data.money.line.tone === "red" ? "text-accent" : "text-amber-600 dark:text-amber-400"}>{data.money.line.text}</p> : null}
+        {plan?.paid && data.money.line ? <LimitNote line={data.money.line} /> : null}
         {confirm !== null ? (
           <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
             <p>This line costs about {formatINR(confirm)}. Make it?</p>

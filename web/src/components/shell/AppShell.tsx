@@ -14,6 +14,7 @@ import { BudgetMeter, meterTone } from "./BudgetMeter";
 import { CREATE_ITEMS, HOME, MANAGE_ITEMS, NEW_VIDEO, SEARCH_ICON, isActive, titleForPath, type NavItem } from "./nav";
 import { SearchDialog } from "./SearchDialog";
 import { JobsBadge } from "@/components/jobs/JobsBadge";
+import { LimitBanners } from "./LimitBanner";
 
 export type ShellMember = { name: string; email: string; role: "owner" | "editor" };
 export type ShellMeters = { paid: MeterReading; claude: MeterReading } | null;
@@ -258,6 +259,7 @@ export function AppShell({ member, meters, children }: { member: ShellMember; me
             </Pill>
           ) : null}
         </header>
+        {meters ? <LimitBanners paid={meters.paid} claude={meters.claude} pathname={pathname} /> : null}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">{children}</main>
       </div>
 

@@ -3,6 +3,7 @@
  * Providers mirror worker/studio_worker/voice/*.py (capabilities table in the Phase 4 plan).
  */
 import { formatINR } from "@/lib/format";
+import { paidLimitLine, type LimitLine } from "@/lib/limit-messages";
 import type { BudgetLevel } from "@/lib/budget-status";
 import type { SecretName } from "@/lib/secret-names";
 
@@ -146,12 +147,9 @@ export function planVoiceCost(opts: { provider: VoiceProvider; chars: number; pr
   return { paid: true, chars, estimateInr, reserveInr, charBudget, pricing: { inr_per_char: price, free_chars: free }, needsConfirm: estimateInr >= opts.confirmOverInr };
 }
 
-/** The line shown above Generate for paid voices: red at the cap, amber at the warning level (80%). */
-export function budgetLine(level: BudgetLevel, percent: number, capInr: number | null): { tone: "red" | "amber"; text: string } | null {
-  if (capInr === null) return null;
-  if (level === "stopped") return { tone: "red", text: capReachedText(capInr) };
-  if (level === "warn") return { tone: "amber", text: `You have used ${Math.floor(percent)}% of this month's ${formatINR(capInr)} limit. Paid voices stop at the limit.` };
-  return null;
+/** The line shown above Generate for paid voices: the shared limit words (Phase 17), red at the cap, amber at 80%. */
+export function budgetLine(level: BudgetLevel, percent: number, capInr: number | null): LimitLine | null {
+  return paidLimitLine(level, percent, capInr);
 }
 
 export function capReachedText(capInr: number): string {

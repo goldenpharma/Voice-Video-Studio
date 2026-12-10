@@ -7,6 +7,7 @@
  * Each web search feeds its results back in as input (about 3,000 tokens), so a search run is not under-quoted.
  */
 import { computeBudgetStatus, type BudgetLevel } from "@/lib/budget-status";
+import { claudeLimitLine } from "@/lib/limit-messages";
 import { formatINR, formatUSD } from "@/lib/format";
 
 export type ClaudePrices = {
@@ -53,11 +54,10 @@ export type ClaudeState = {
 
 export const CLAUDE_LIMIT_REACHED = "Claude credit limit reached. The owner can raise it in Settings.";
 
-export function claudeState(spentInr: number, capInr: number, warnPercent: number): ClaudeState {
+export function claudeState(spentInr: number, capInr: number, warnPercent: number, usdInrRate = 95): ClaudeState {
   const s = computeBudgetStatus(spentInr, capInr, warnPercent);
-  if (s.level === "stopped") return { ...s, line: { tone: "red", text: CLAUDE_LIMIT_REACHED } };
-  if (s.level === "warn") return { ...s, line: { tone: "amber", text: `You have used ${Math.floor(s.percent)}% of your Claude credit this month.` } };
-  return { ...s, line: null };
+  const rate = usdInrRate > 0 ? usdInrRate : 95;
+  return { ...s, line: claudeLimitLine(s.level, s.percent, capInr / rate) };
 }
 
 /** True when this run would go over the credit limit (the server refuses it before anything is sent). */

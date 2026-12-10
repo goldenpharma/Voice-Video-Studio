@@ -110,7 +110,7 @@ export type MoneyView = BudgetNote & { percent: number; spentInr: number; capInr
 
 export async function moneyView(): Promise<MoneyView> {
   const b = await budgetStatus("paid");
-  const note = budgetNote(b.level, b.percent);
+  const note = budgetNote(b.level, b.percent, b.capInr);
   return { ...note, percent: b.percent, spentInr: b.spentInr, capInr: b.capInr, leftInr: b.capInr === null ? null : Math.max(0, b.capInr - b.spentInr) };
 }
 

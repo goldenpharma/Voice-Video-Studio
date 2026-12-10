@@ -80,7 +80,10 @@ describe("voice cost (pure)", () => {
   });
 
   it("budget lines: red at the cap, amber at 80%", () => {
-    expect(budgetLine("stopped", 100, 1000)).toEqual({ tone: "red", text: "This month's ₹1,000 limit is reached. Use a free voice or ask the owner to raise the limit." });
+    expect(budgetLine("stopped", 100, 1000)).toEqual({
+      tone: "red",
+      text: "This month's ₹1,000 limit is reached. Paid voices, AI pictures, AI clips and AI music are stopped. Free tools still work. The owner can raise the limit in Settings.",
+    });
     expect(budgetLine("warn", 84.6, 1000)?.tone).toBe("amber");
     expect(budgetLine("warn", 84.6, 1000)?.text).toContain("84%");
     expect(budgetLine("ok", 10, 1000)).toBeNull();
@@ -130,7 +133,7 @@ describe("voice money with the cap at ₹10", () => {
     spentInr = 10;
     const stop = await voiceMoney("sarvam", 100, "voice.generate");
     expect(stop.blocked).toBe(true);
-    expect(stop.line).toEqual({ tone: "red", text: "This month's ₹10 limit is reached. Use a free voice or ask the owner to raise the limit." });
+    expect(stop.line).toEqual({ tone: "red", text: expect.stringContaining("This month's ₹10 limit is reached. Paid voices") });
     const free = await voiceMoney("kokoro", 100, "voice.generate");
     expect(free).toMatchObject({ blocked: false, line: null, spend: null });
   });

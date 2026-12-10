@@ -1,4 +1,5 @@
 import { formatINR } from "@/lib/format";
+import { paidLimitLine } from "@/lib/limit-messages";
 
 /**
  * Phase 11 — AI pictures and AI clips, the pure part (tested without a database).
@@ -82,11 +83,9 @@ export function batchFit(count: number, unitInr: number, leftInr: number | null)
 
 export type BudgetNote = { level: "ok" | "warn" | "stopped"; line: string | null };
 
-/** The amber 80% note or the red stop line for AI buttons (rule 4). */
-export function budgetNote(level: "ok" | "warn" | "stopped", percent: number): BudgetNote {
-  if (level === "stopped") return { level, line: "This month's budget is used up, so AI pictures and clips are stopped. The owner can raise the limit in Settings." };
-  if (level === "warn") return { level, line: `${Math.round(percent)}% of this month's budget is used.` };
-  return { level, line: null };
+/** The amber 80% note or the red stop line for AI buttons (rule 4), in the shared limit words (Phase 17). */
+export function budgetNote(level: "ok" | "warn" | "stopped", percent: number, capInr: number | null = 1000): BudgetNote {
+  return { level, line: paidLimitLine(level, percent, capInr)?.text ?? null };
 }
 
 /** Would this cost cross the cap? (The server's reserve is the real check; this keeps the button honest.) */
