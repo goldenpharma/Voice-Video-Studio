@@ -8,6 +8,7 @@ import { registerFile } from "@/lib/storage";
 import type { Member } from "@/lib/members";
 import { getProject } from "@/lib/projects";
 import { getSettings } from "@/lib/settings";
+import { addActivity } from "@/lib/steps";
 import { effectiveSentences } from "@/lib/timings-core";
 import { fileGone, fileState, getAlignment, getCurrentVoiceover, signedUrlFor, startSplice, storageHas } from "@/lib/voiceovers";
 import { listCaptionStyles } from "@/lib/captions";
@@ -26,10 +27,13 @@ import {
   isFingerprint,
   readState,
   samePatch,
+  scenesFor,
   wordsFromTimings,
   type EditStatus,
   type StatePatch,
 } from "@/lib/text-edits-core";
+
+export { scenesFor };
 
 /** Edit by text (Phase 13): recordings and built videos cut by editing their words. Callers check login. */
 
@@ -642,11 +646,6 @@ export async function onEditRevoiceComplete(job: JobRow, result: Record<string, 
     .eq("id", id);
 }
 
-/** Scenes a re-voiced sentence of a built video falls in (the re-time message names them). */
-export function scenesFor(scenes: { idx: number; t0: number; t1: number }[], s: number, e: number): number[] {
-  return scenes.filter((x) => x.t1 > s && x.t0 < e).map((x) => x.idx);
-}
-
 /** "Use it": an upload gets the new line in its keep ranges; a built video gets it in its voiceover (Phase 5 splice). */
 export async function putRevoiceIn(member: Member, editId: string, revoiceId: string): Promise<Ok<{ state?: TextEditState; jobId?: string }> | Fail> {
   const row = await getEdit(editId);
@@ -672,7 +671,13 @@ export async function putRevoiceIn(member: Member, editId: string, revoiceId: st
     const done = await startSplice(member, vo.id, hit, { linePath: r.audio_path, bytes: 0, contentType: "audio/wav" });
     if (!done.ok) return done;
     await db.from("text_edit_revoices").update({ status: "used" }).eq("id", r.id);
-    return { ok: true, data: { jobId: done.data!.jobId }, message: "The new line goes into the voiceover. Check it on the Voice tab, then rebuild the changed scenes." };
+    const plan = await db.from("scene_plans").select("id").eq("project_id", row.project_id).order("version", { ascending: false }).limit(1);
+    const planId = ((plan.data ?? []) as { id: string }[])[0]?.id;
+    const scenes = planId ? (((await db.from("scenes").select("idx, t0, t1").eq("plan_id", planId)).data ?? []) as { idx: number; t0: number; t1: number }[]) : [];
+    const hit2 = scenesFor(scenes, Number(eff[hit]!.t0) || 0, Number(eff[hit]!.t1) || 0).sort((a, b) => a - b);
+    const which = hit2.length ? (hit2.length === 1 ? `scene ${hit2[0]}` : `scenes ${hit2[0]}–${hit2[hit2.length - 1]}`) : "the scenes under it";
+    await addActivity(row.project_id, member.id, `${actorOf(member).name} re-voiced line ${hit + 1} in Edit by text — ${which} need a rebuild once the new voiceover is checked.`).catch(() => undefined);
+    return { ok: true, data: { jobId: done.data!.jobId }, message: `The new line goes into the voiceover. Check it on the Voice tab, then rebuild ${which}.` };
   }
 
   const state = stateOf(row);

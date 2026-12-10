@@ -146,7 +146,7 @@ export async function revoiceAction(editId: string, raw: z.infer<typeof revoiceS
   }
 }
 
-export async function useRevoiceAction(editId: string, revoiceId: string): Promise<ActionResult<{ state?: TextEditState; jobId?: string }>> {
+export async function putRevoiceInAction(editId: string, revoiceId: string): Promise<ActionResult<{ state?: TextEditState; jobId?: string }>> {
   const me = await requireMember();
   if (!UUID.test(editId) || !UUID.test(revoiceId)) return fail("Reload the page.");
   try {

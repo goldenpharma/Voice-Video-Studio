@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Captions, Eraser, PencilLine, Play, Redo2, RotateCcw, Scissors, Search, TimerReset, Undo2 } from "lucide-react";
+import { ArrowLeft, Captions, Eraser, Mic, PencilLine, Play, Redo2, RotateCcw, Scissors, Search, TimerReset, Undo2 } from "lucide-react";
 import { Button, Card, NotConnected, Pill, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { useIsWide } from "@/components/editor/EditorScreen";
@@ -14,6 +14,7 @@ import { PHONE_LINE, STATUS_TEXT, paragraphs, sentences, summaryLine, textOf, wh
 import { Transcript, blocksOf, scrollToWord, type WordMarks } from "./Transcript";
 import { Player, type PlayerHandle } from "./Player";
 import { CaptionsDialog, FillersDialog, FindBar, FixWordDialog, PausesDialog } from "./Dialogs";
+import { RevoiceDialog } from "./RevoiceDialog";
 
 /**
  * Phase 13 — the Edit by text editor. Left: the transcript (select words, Delete to cut, Restore to bring back).
@@ -72,7 +73,7 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
   }, [state.revoices]);
   const lines = useMemo(() => Object.fromEntries(data.revoices.map((r) => [r.id, r.audioUrl])), [data.revoices]);
   const [found, setFound] = useState<Set<number>>(() => new Set());
-  const [dialog, setDialog] = useState<null | "fillers" | "pauses" | "fix" | "captions">(null);
+  const [dialog, setDialog] = useState<null | "fillers" | "pauses" | "fix" | "captions" | "revoice">(null);
   const [finding, setFinding] = useState(false);
   const marks: WordMarks = { cut: mask, selected: sel, current, revoiced, found };
 
@@ -257,7 +258,11 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
                   <PencilLine className="h-4 w-4" aria-hidden /> Fix word
                 </Button>
               ) : null}
-              {sentence ? <span className="sr-only">One whole sentence selected</span> : null}
+              {sentence ? (
+                <Button size="sm" variant="secondary" onClick={() => setDialog("revoice")} data-testid="revoice-open">
+                  <Mic className="h-4 w-4" aria-hidden /> Re-voice this sentence
+                </Button>
+              ) : null}
             </div>
           ) : null}
           {words.length ? (
@@ -289,6 +294,21 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
             styles={data.captions.styles}
             initial={{ styleId: data.captions.styleId, options: data.captions.options, burn: data.captions.burn }}
             onSaved={() => startNav(() => router.refresh())}
+          />
+          <RevoiceDialog
+            open={dialog === "revoice"}
+            onClose={() => setDialog(null)}
+            data={data}
+            state={state}
+            sentence={sentence}
+            onRefresh={() => startNav(() => router.refresh())}
+            onUsed={(s) => {
+              if (s) {
+                setState(s);
+                setHist({ undo: "Re-voice", redo: null });
+              }
+              startNav(() => router.refresh());
+            }}
           />
         </>
       ) : null}

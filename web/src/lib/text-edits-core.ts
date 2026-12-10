@@ -278,4 +278,9 @@ export function wordsFromTimings(
   return { words, pauses };
 }
 
+/** Scenes a re-voiced sentence of a built video falls in (the re-time message names them). */
+export function scenesFor(scenes: { idx: number; t0: number; t1: number }[], s: number, e: number): number[] {
+  return scenes.filter((x) => x.t1 > s && x.t0 < e).map((x) => x.idx);
+}
+
 export { EMPTY_STATE };
