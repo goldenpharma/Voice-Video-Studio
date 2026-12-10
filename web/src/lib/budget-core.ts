@@ -34,7 +34,7 @@ export type BudgetBackend = {
     p_user: string | null;
   }): Promise<{ id: string } | { error: { message: string } }>;
   /** Updates one ledger row only if it is still in `onlyIfStatus`; returns rows changed. */
-  updateRow(id: string, patch: Record<string, unknown>, onlyIfStatus: "reserved"): Promise<number>;
+  updateRow(id: string, patch: Record<string, unknown>, onlyIfStatus: "reserved" | "released"): Promise<number>;
 };
 
 export const CAP_REACHED_MESSAGE = "This would go over your monthly limit, so it was stopped. The owner can raise the limit in Settings.";
@@ -62,23 +62,23 @@ export function createBudget(backend: BudgetBackend) {
       return { ok: true, id: res.id };
     },
 
-    /** Records the real cost when the job reports usage. */
+    /**
+     * Records the real cost when the job reports usage. A late report for a reservation already given back (the job
+     * was timed out, then reported after all) still records the real cost: money spent is never lost (rule 4).
+     */
     async settleSpend(id: string, real: SettleInput): Promise<boolean> {
-      const changed = await backend.updateRow(
-        id,
-        {
-          status: "final",
-          amount_inr: Math.round(real.amountInr * 100) / 100,
-          amount_usd: real.amountUsd ?? null,
-          units: real.units ?? null,
-          unit_label: real.unitLabel ?? null,
-          job_id: real.jobId ?? null,
-          note: real.note ?? null,
-          settled_at: new Date().toISOString(),
-        },
-        "reserved",
-      );
-      return changed === 1;
+      const patch = {
+        status: "final",
+        amount_inr: Math.round(real.amountInr * 100) / 100,
+        amount_usd: real.amountUsd ?? null,
+        units: real.units ?? null,
+        unit_label: real.unitLabel ?? null,
+        job_id: real.jobId ?? null,
+        note: real.note ?? null,
+        settled_at: new Date().toISOString(),
+      };
+      if ((await backend.updateRow(id, patch, "reserved")) === 1) return true;
+      return (await backend.updateRow(id, patch, "released")) === 1;
     },
 
     /** Gives a reservation back (the job failed or was cancelled). */

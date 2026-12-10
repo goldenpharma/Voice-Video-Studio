@@ -209,12 +209,25 @@ export async function releaseStaleReservations(now: Date = new Date()): Promise<
   if (error) return 0;
   const rows = (data ?? []) as { id: string; status: "reserved"; created_at: string }[];
   if (!rows.length) return 0;
-  const { data: jobs } = await db.from("jobs").select("ledger_id, status, last_heard_at, started_at, created_at").in("ledger_id", rows.map((r) => r.id));
+  const { data: jobs } = await db.from("jobs").select("id, ledger_id, status, last_heard_at, started_at, created_at").in("ledger_id", rows.map((r) => r.id));
   const stale = staleReservations(rows, (jobs ?? []) as ReservationJob[], now);
   let released = 0;
-  for (const id of stale) {
-    const { data: changed } = await db.from("cost_ledger").update({ status: "released", settled_at: now.toISOString(), note: "Given back by the hourly cleanup (the job had finished or gone quiet)." }).eq("id", id).eq("status", "reserved").select("id");
+  for (const id of stale.release) {
+    const { data: changed } = await db.from("cost_ledger").update({ status: "released", settled_at: now.toISOString(), note: "Given back by the hourly cleanup (the job had failed, or no job used it)." }).eq("id", id).eq("status", "reserved").select("id");
     released += ((changed ?? []) as unknown[]).length;
+  }
+  // A finished job may have spent the money even though its cost was never recorded: keep it as spent (rule 4).
+  for (const id of stale.settle) {
+    await db
+      .from("cost_ledger")
+      .update({ status: "final", settled_at: now.toISOString(), note: "Kept at the reserved amount by the hourly cleanup (the job finished but its real cost was not recorded)." })
+      .eq("id", id)
+      .eq("status", "reserved");
+  }
+  // A silent job is timed out first; the failure path then settles what it spent or gives the rest back.
+  if (stale.timeOutJobs.length) {
+    const { timeOutSilentJob } = await import("@/lib/jobs");
+    for (const jobId of stale.timeOutJobs) await timeOutSilentJob(jobId).catch(() => null);
   }
   return released;
 }

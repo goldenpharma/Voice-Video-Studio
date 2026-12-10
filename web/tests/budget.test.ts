@@ -86,7 +86,20 @@ describe("budget helpers on Postgres", () => {
     expect(await spent()).toBe(80);
     // a settled row cannot be released or settled again
     expect(await b.releaseSpend(r1.id)).toBe(false);
-    expect(await b.settleSpend(r2.id, { amountInr: 5 })).toBe(false);
+    expect(await b.settleSpend(r1.id, { amountInr: 5 })).toBe(false);
+    expect(await spent()).toBe(80);
+  });
+
+  it("a late real-usage report for a released reservation is still recorded (money spent is never lost)", async () => {
+    const b = createBudget(pgBackend(db));
+    const r = await b.reserveSpend({ meter: "paid", provider: "runpod", action: "clip", amountInr: 200 });
+    if (!r.ok) throw new Error("reserve failed");
+    expect(await b.releaseSpend(r.id)).toBe(true); // e.g. the job was timed out
+    expect(await spent()).toBe(0);
+    expect(await b.settleSpend(r.id, { amountInr: 150, note: "late report" })).toBe(true);
+    expect(await spent()).toBe(150);
+    expect(await b.settleSpend(r.id, { amountInr: 10 })).toBe(false); // final stays final
+    expect(await spent()).toBe(150);
   });
 
   it("caps the Claude meter at its dollar limit converted to rupees", async () => {

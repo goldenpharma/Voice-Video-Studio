@@ -392,6 +392,12 @@ async function failIfSilent(job: JobRow): Promise<JobRow> {
   return (await loadJob(job.id)) ?? job;
 }
 
+/** Hourly cleanup: a job silent for a long time is marked failed (and its money settled or released) before anything else. */
+export async function timeOutSilentJob(id: string): Promise<void> {
+  const job = await loadJob(id);
+  if (job) await failIfSilent(job);
+}
+
 async function namesFor(jobs: JobRow[]) {
   const db = studioDb();
   const memberIds = [...new Set(jobs.map((j) => j.created_by).filter(Boolean))] as string[];

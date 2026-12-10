@@ -385,26 +385,43 @@ export function activityCsv(rows: ActivityRow[], fmt: { date(d: string): string;
 
 export const STALE_RESERVATION_MS = 2 * 3600_000;
 
-export type ReservationJob = { ledger_id: string | null; status: string; last_heard_at: string | null; started_at: string | null; created_at: string };
+export type ReservationJob = { id: string; ledger_id: string | null; status: string; last_heard_at: string | null; started_at: string | null; created_at: string };
+
+export type StaleReservations = {
+  /** No job holds it, or its job failed / was cancelled: the money goes back. */
+  release: string[];
+  /** Its job finished (done) but the cost was never recorded: kept as spent at the reserved amount (rule 4). */
+  settle: string[];
+  /** Its job is still queued/running but silent for 2 hours: the job is timed out first (that path settles or releases). */
+  timeOutJobs: string[];
+};
 
 /**
- * Reservations older than 2 hours whose job is finished or silent (or that no job holds) — the money goes back.
+ * Reservations older than 2 hours that are still "reserved". Money is never handed back for a job that may have spent
+ * it: a finished job's reservation is settled, and a silent job is marked failed before anything is released.
  * A reservation whose job is still running and talking is kept.
  */
-export function staleReservations(rows: Pick<LedgerRow, "id" | "status" | "created_at">[], jobs: ReservationJob[], now: Date = new Date()): string[] {
+export function staleReservations(rows: Pick<LedgerRow, "id" | "status" | "created_at">[], jobs: ReservationJob[], now: Date = new Date()): StaleReservations {
   const byLedger = new Map(jobs.filter((j) => j.ledger_id).map((j) => [j.ledger_id as string, j]));
-  const out: string[] = [];
+  const out: StaleReservations = { release: [], settle: [], timeOutJobs: [] };
   for (const r of rows) {
     if (r.status !== "reserved") continue;
     if (now.getTime() - new Date(r.created_at).getTime() < STALE_RESERVATION_MS) continue;
     const job = byLedger.get(r.id);
     if (!job) {
-      out.push(r.id);
+      out.release.push(r.id);
       continue;
     }
-    const active = job.status === "queued" || job.status === "running";
-    const heard = new Date(job.last_heard_at ?? job.started_at ?? job.created_at).getTime();
-    if (!active || now.getTime() - heard >= STALE_RESERVATION_MS) out.push(r.id);
+    if (job.status === "done") {
+      out.settle.push(r.id);
+      continue;
+    }
+    if (job.status === "queued" || job.status === "running") {
+      const heard = new Date(job.last_heard_at ?? job.started_at ?? job.created_at).getTime();
+      if (now.getTime() - heard >= STALE_RESERVATION_MS) out.timeOutJobs.push(job.id);
+      continue;
+    }
+    out.release.push(r.id);
   }
   return out;
 }

@@ -137,21 +137,28 @@ describe("categories and words", () => {
 
 describe("cleanup helpers", () => {
   const old = "2026-12-16T03:00:00Z"; // 3.5 h before NOW
-  it("releases reservations older than 2 hours whose job finished, went quiet, or never existed", () => {
+  it("old reservations: no job or a failed job → released; a finished job → kept as spent; a silent job → timed out first", () => {
     const rows = [
       { id: "done", status: "reserved" as const, created_at: old },
       { id: "quiet", status: "reserved" as const, created_at: old },
       { id: "talking", status: "reserved" as const, created_at: old },
       { id: "orphan", status: "reserved" as const, created_at: old },
+      { id: "failed", status: "reserved" as const, created_at: old },
       { id: "young", status: "reserved" as const, created_at: "2026-12-16T06:00:00Z" },
       { id: "final", status: "final" as const, created_at: old },
     ];
     const jobs = [
-      { ledger_id: "done", status: "done", last_heard_at: old, started_at: old, created_at: old },
-      { ledger_id: "quiet", status: "running", last_heard_at: "2026-12-16T04:00:00Z", started_at: old, created_at: old },
-      { ledger_id: "talking", status: "running", last_heard_at: "2026-12-16T06:29:00Z", started_at: old, created_at: old },
+      { id: "j-done", ledger_id: "done", status: "done", last_heard_at: old, started_at: old, created_at: old },
+      { id: "j-quiet", ledger_id: "quiet", status: "running", last_heard_at: "2026-12-16T04:00:00Z", started_at: old, created_at: old },
+      { id: "j-talking", ledger_id: "talking", status: "running", last_heard_at: "2026-12-16T06:29:00Z", started_at: old, created_at: old },
+      { id: "j-failed", ledger_id: "failed", status: "failed", last_heard_at: old, started_at: old, created_at: old },
     ];
-    expect(staleReservations(rows, jobs, NOW).sort()).toEqual(["done", "orphan", "quiet"]);
+    const s = staleReservations(rows, jobs, NOW);
+    expect(s.release.sort()).toEqual(["failed", "orphan"]);
+    // A done job's money is never handed back (its settle may have failed once).
+    expect(s.settle).toEqual(["done"]);
+    // A running-but-silent job is not released here: it is timed out (marked failed) first.
+    expect(s.timeOutJobs).toEqual(["j-quiet"]);
   });
   it("Modal overflow: only what is over the free credit and not charged yet", () => {
     expect(modalOverflowDue(29, 30, 0, 95)).toBeNull();

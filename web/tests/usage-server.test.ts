@@ -5,12 +5,19 @@ import { DEFAULT_SETTINGS } from "@/lib/settings-schema";
 let db: FakeDb;
 vi.mock("@/lib/supabase/service", () => ({ studioDb: () => db }));
 vi.mock("@/lib/settings", () => ({ getSettings: vi.fn(async () => ({ ...DEFAULT_SETTINGS })) }));
+const timedOut: string[] = [];
+vi.mock("@/lib/jobs", () => ({
+  timeOutSilentJob: vi.fn(async (id: string) => {
+    timedOut.push(id);
+  }),
+}));
 
 const usage = await import("@/lib/usage");
 const NOW = new Date("2026-12-16T06:30:00Z");
 
 beforeEach(() => {
   db = new FakeDb();
+  timedOut.length = 0;
 });
 
 describe("usage on the server", () => {
@@ -36,6 +43,21 @@ describe("usage on the server", () => {
     expect(await usage.releaseStaleReservations(NOW)).toBe(1);
     expect(db.rows("cost_ledger")[0]).toMatchObject({ status: "released" });
     expect(await usage.releaseStaleReservations(NOW)).toBe(0);
+  });
+
+  it("a finished job whose settle failed keeps its money as spent at the reserved amount (rule 4)", async () => {
+    db.rows("cost_ledger").push({ id: "r2", meter: "paid", status: "reserved", amount_inr: 120, created_at: "2026-12-16T03:00:00Z" });
+    db.rows("jobs").push({ id: "j2", ledger_id: "r2", status: "done", last_heard_at: null, started_at: null, created_at: "2026-12-16T03:00:00Z" });
+    expect(await usage.releaseStaleReservations(NOW)).toBe(0);
+    expect(db.rows("cost_ledger")[0]).toMatchObject({ status: "final", amount_inr: 120, note: expect.stringContaining("reserved amount") });
+  });
+
+  it("a running job silent for 2 hours is timed out first, never released directly", async () => {
+    db.rows("cost_ledger").push({ id: "r3", meter: "paid", status: "reserved", amount_inr: 300, created_at: "2026-12-16T03:00:00Z" });
+    db.rows("jobs").push({ id: "j3", ledger_id: "r3", status: "running", last_heard_at: "2026-12-16T04:00:00Z", started_at: null, created_at: "2026-12-16T03:00:00Z" });
+    expect(await usage.releaseStaleReservations(NOW)).toBe(0);
+    expect(db.rows("cost_ledger")[0]).toMatchObject({ status: "reserved" });
+    expect(timedOut).toEqual(["j3"]);
   });
 
   it("charges Modal use over the free credit as one paid row a day", async () => {
