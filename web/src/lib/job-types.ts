@@ -375,6 +375,16 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Testing the RunPod key",
   },
+  // Phase 13 — Edit by text. Recordings uploaded without a video live under tools/edit/; built videos under their project.
+  "edit.ingest": {
+    compute: "gpu",
+    keys: [],
+    uploads: { edit_proxy: "working", edit_poster: "working", edit_peaks: "working" },
+    tool: "edit",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Reading the recording",
+  },
 } as const satisfies Record<string, JobTypeDef>;
 
 export type JobType = keyof typeof JOB_TYPES;

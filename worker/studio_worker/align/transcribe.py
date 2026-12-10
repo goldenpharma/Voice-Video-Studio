@@ -31,7 +31,7 @@ def model_name(language: str) -> str:
     return WHISPER_MODELS.get(language, WHISPER_MODELS["en-US"])
 
 
-def whisper_words(samples: np.ndarray, language: str, progress: Progress | None = None) -> list[Word]:
+def whisper_words(samples: np.ndarray, language: str, progress: Progress | None = None, initial_prompt: str | None = None) -> list[Word]:
     model = _whisper(language)
     pcm = to_16k(samples)
     total = max(0.001, len(pcm) / 16_000)
@@ -42,6 +42,7 @@ def whisper_words(samples: np.ndarray, language: str, progress: Progress | None 
         vad_filter=True,
         beam_size=5,
         condition_on_previous_text=False,
+        **({"initial_prompt": initial_prompt} if initial_prompt else {}),
     )
     words: list[Word] = []
     for seg in segments:
@@ -80,12 +81,12 @@ def mock_words(samples: np.ndarray, language: str, progress: Progress | None = N
     return [{"w": w["w"], "s": w["s"], "e": w["e"], "p": w["p"]} for w in words]
 
 
-def transcribe(samples: np.ndarray, language: str, progress: Progress | None = None) -> tuple[list[Word], str]:
-    """Returns the words and the model name used."""
+def transcribe(samples: np.ndarray, language: str, progress: Progress | None = None, initial_prompt: str | None = None) -> tuple[list[Word], str]:
+    """Returns the words and the model name used. `initial_prompt` steers the model (Phase 13: keep "um"/"uh")."""
     if mock_mode():
         return mock_words(samples, language, progress), "mock"
     try:
-        return whisper_words(samples, language, progress), model_name(language)
+        return whisper_words(samples, language, progress, initial_prompt), model_name(language)
     except JobError:
         raise
     except Exception as exc:  # noqa: BLE001 - a model crash is reported as the model failing, never its text
