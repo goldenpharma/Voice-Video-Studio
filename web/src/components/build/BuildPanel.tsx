@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Download, Film, Lock, Send, ThumbsUp, XCircle } from "lucide-react";
+import { CheckCircle2, Download, FileText, Film, Lock, Send, ThumbsUp, XCircle } from "lucide-react";
+import { openBuiltVideoAction } from "@/app/(app)/edit-by-text/actions";
 import { Button, Card, CardHint, CardTitle, CostTag, Dialog, NotConnected, Pill, inputClass, useToast } from "@/components/ui";
 import { paintAllAction } from "@/app/(app)/projects/[id]/ai-actions";
 import { paintedLine } from "@/lib/ai-core";
@@ -345,6 +346,29 @@ function SampleCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
 
 // ---------------------------------------------------------------- step 6: the full video
 
+/** Phase 13: opens the finished video in Edit by text (its words come from the voiceover's timings). */
+function EditByTextButton({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="secondary"
+      loading={pending}
+      data-testid="edit-by-text"
+      onClick={() =>
+        start(async () => {
+          const r = await openBuiltVideoAction(projectId);
+          if (!r.ok || !r.data) return toast(r.ok ? "Could not open the video." : r.error, "error");
+          router.push(`/edit-by-text/${r.data.editId}`);
+        })
+      }
+    >
+      <FileText className="h-4 w-4" aria-hidden /> Edit this video by text
+    </Button>
+  );
+}
+
 function FullCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
   const router = useRouter();
   const toast = useToast();
@@ -425,6 +449,7 @@ function FullCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
                 <Download className="h-4 w-4" aria-hidden /> Download video (MP4)
               </a>
             ) : null}
+            {readOnly ? null : <EditByTextButton projectId={projectId} />}
           </div>
           {countdown ? (
             <p className="mt-2 text-sm text-amber-600 dark:text-amber-400" data-testid="full-countdown">

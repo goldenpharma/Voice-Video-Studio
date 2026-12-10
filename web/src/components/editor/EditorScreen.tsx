@@ -25,7 +25,7 @@ import { NotesDrawer, useUnresolved } from "./Notes";
  */
 
 
-function useIsWide(): boolean | null {
+export function useIsWide(): boolean | null {
   const [wide, setWide] = useState<boolean | null>(null);
   useEffect(() => {
     const m = window.matchMedia("(min-width: 768px)");
