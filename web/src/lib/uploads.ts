@@ -1,4 +1,6 @@
 import "server-only";
+import { claudeMeter } from "@/lib/claude-money";
+import { CLAUDE_MAX_TOKENS, estimateClaudeInr } from "@/lib/claude-core";
 import { studioDb } from "@/lib/supabase/service";
 import { loadJob, startJob, NOT_CONNECTED_MESSAGE, AUDIT_OFF_MESSAGE } from "@/lib/jobs";
 import { getChannelById } from "@/lib/channels";
@@ -313,8 +315,14 @@ export type WrapUpView = {
   publishAt: string | null;
   done: boolean;
   saved: { finalTitle: string; worked: string; broke: string; nextTopic: string; at: string } | null;
-  claude: { connected: boolean };
+  claude: { connected: boolean; ideasInr: number };
 };
+
+/** Cost tag for "Suggest next topic with Claude" (an llm.angles call over the search results). */
+async function ideasEstimateInr(): Promise<number> {
+  const meter = await claudeMeter().catch(() => null);
+  return meter ? estimateClaudeInr({ promptChars: 9000, maxTokens: CLAUDE_MAX_TOKENS["llm.angles"] }, meter.prices) : 0;
+}
 
 async function jobView(id: string | null): Promise<JobView | null> {
   if (!id) return null;
@@ -432,7 +440,7 @@ export async function scheduleView(projectId: string, fetchImpl: Fetch = fetch, 
       publishAt: upload.publish_at,
       done: state(13) === "done" || state(13) === "skipped",
       saved: n ? { finalTitle: n.final_title, worked: n.worked, broke: n.broke, nextTopic: n.next_topic, at: n.created_at } : null,
-      claude: { connected: pack.claude.connected },
+      claude: { connected: pack.claude.connected, ideasInr: pack.claude.connected ? await ideasEstimateInr() : 0 },
     };
   }
 
