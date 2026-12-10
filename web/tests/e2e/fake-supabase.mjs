@@ -165,12 +165,21 @@ function uploadedBytes(req, raw) {
   const m = type.match(/boundary=(?:"([^"]+)"|([^;]+))/);
   if (!type.startsWith("multipart/form-data") || !m) return raw;
   const boundary = Buffer.from(`--${m[1] ?? m[2]}`);
-  const start = raw.indexOf(boundary);
-  if (start < 0) return raw;
-  const headEnd = raw.indexOf(Buffer.from("\r\n\r\n"), start);
-  if (headEnd < 0) return raw;
-  const end = raw.indexOf(Buffer.from(`\r\n${boundary.toString()}`), headEnd + 4);
-  return raw.subarray(headEnd + 4, end < 0 ? raw.length : end);
+  // supabase-js sends "cacheControl" first and the file after it: keep the part that carries the file.
+  let at = raw.indexOf(boundary);
+  let last = null;
+  while (at >= 0) {
+    const headEnd = raw.indexOf(Buffer.from("\r\n\r\n"), at);
+    if (headEnd < 0) break;
+    const head = raw.subarray(at, headEnd).toString();
+    const next = raw.indexOf(Buffer.from(`\r\n${boundary.toString()}`), headEnd + 4);
+    const part = raw.subarray(headEnd + 4, next < 0 ? raw.length : next);
+    if (/filename=|content-type:/i.test(head.split("\r\n").slice(1).join("\n"))) return part;
+    last = part;
+    if (next < 0) break;
+    at = next + 2;
+  }
+  return last ?? raw;
 }
 
 // Test-only locks. Both Playwright projects (phone-380 and desktop-1280) run at the same time against this one
