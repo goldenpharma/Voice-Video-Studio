@@ -119,3 +119,17 @@ Migration: `supabase/migrations/20261209001500_studio_upload_pack.sql` (not appl
 - A15.7 (Assumed) Comments are On and category comes from the channel profile for every upload.
 
 ## Decided during build
+- Chapter rules: Phase 5's `chapterCheck` was split so a shared `validateChapters(spans)` (in `timings-core.ts`) is used by both Script → Timings and the pack; messages unchanged.
+- "Suggest 3 with Claude" reuses `llm.titles` with `for: "upload_pack"`: no web search first (the topic is fixed by then), it reads the clean transcript (or script), the competitor titles from the video's linked Research sessions and the must-include words. Research's own title runs are unchanged.
+- Hashtags start from the channel's first default tags (channels have no hashtag column); call to action and subscribe line come from the channel's description footer (first line / the rest).
+- Thumbnail size is checked three times: in the browser (image element), on the server by reading the stored file's header with a small ranged fetch (no image work on Vercel), and by the worker's `thumb.check`, whose numbers win. Without the worker, the server's numbers are used and the picture comparison waits.
+- Extra columns beyond the plan: `thumbnails.job_id`, `checked_at`, `updated_at`; `upload_packs.suggest_job_id`, `titles_job_id`, `created_at` (to follow the Claude and check jobs).
+- Step 10 ticks when description, tags and pinned comment all pass (workflow step 10). The pack only puts a step it ticked itself (summary starting "Upload pack:") back to To do, and only while step 11 is still To do; steps finished by hand are never un-ticked.
+- Tag limit: under 500 characters counted the way YouTube does (commas between, plus 2 quote marks for a tag with a space). Claude's tags are added to the ones there and capped at 12.
+- The description refuses `<` and `>` (YouTube rejects them).
+- Tamil channels: altered content is Yes when the voiceover is a Voice Studio take, an upload the team marked "AI voice", or Phase 11's `uses_ai` is on; otherwise No. The owner's Automatic / Yes / No switch overrides it.
+- Edit by text: chapter times come from the newest ready Edit-by-text export of the built video when it is newer than the last full build; titles stay editable.
+- "Continue to scheduling" links to Overview → step 11 until Phase 16 builds scheduling.
+- The Playwright storage stand-in now keeps uploaded bytes and serves them on signed links, so the smoke test checks the real file size on the server.
+- Blocked (outside the code): the migration is not applied and the worker is not redeployed (main session); with no Claude key the suggestion buttons show "Not connected yet — add your key in Settings" and everything else works by hand.
+

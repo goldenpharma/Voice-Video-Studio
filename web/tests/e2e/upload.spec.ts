@@ -5,7 +5,8 @@ import { FAKE_SUPABASE, expectNoSideScroll, fakeSignIn, open, reload, seedProjec
 // Phase 15 — Upload pack at 380 px and 1280 px: thumbnails uploaded by the owner and checked at exactly 1280 × 720
 // (a wrong one is refused with its real size), the browse-size rows on dark and light, title checks, the description
 // with chapter times from the voice (0:00 first, a short chapter flagged), image credits by themselves, 8–12 tags and
-// "Copy tags", the transcript in 3 parts, settings, and no thumbnail-making button anywhere (rule 13). The worker and
+// "Copy tags", the transcript in 3 parts, settings, and no thumbnail-making button anywhere (rule 13). The Tamil test
+// uses Golden Pharma: shell.spec keeps Computer World empty. The worker and
 // Claude are not connected in these runs; thumb.check and the Claude jobs are tested on the worker and in unit tests.
 test.skip(!process.env.E2E_FAKE_SUPABASE, "Upload pack tests need the fake Supabase stand-in");
 
@@ -216,7 +217,7 @@ test("upload pack: thumbnails at exactly 1280 × 720, browse rows, titles, descr
 });
 
 test("upload pack: the Tamil channels' altered-content switch is owner-only", async ({ page, request }, info) => {
-  const id = await seedPackProject(request, `Upload pack Tamil ${info.project.name} ${ROLE}`, "computer-world");
+  const id = await seedPackProject(request, `Upload pack Tamil ${info.project.name} ${ROLE}`, "golden-pharma");
   await open(page, `/projects/${id}?tab=upload`);
   await openSection(page, "settings");
   await expect(page.getByTestId("setting-altered")).toHaveText("Yes — narration is AI");

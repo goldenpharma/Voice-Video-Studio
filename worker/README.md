@@ -261,3 +261,14 @@ to the job scratch folders).
 - `shorts.zip` (cpu): "Download all" as one zip (stored, not compressed).
 - `render.scene_stills` with `variant: "shorts.still"`: one 9:16 still of a moment for the Look panel.
 - Tests: `pytest tests/test_shorts_find.py tests/test_shorts_render.py tests/test_shorts_pick_focus.py`.
+
+## Upload pack (Phase 15)
+
+- `thumb.check` (cpu, free): reads an uploaded thumbnail's real width, height, bytes and format, makes a 64-bit
+  perceptual hash (DCT of a 32×32 grey copy) so near-identical A/B thumbnails can be flagged, and uploads a 246-px
+  JPEG preview (YouTube's browse size). It never makes or changes a thumbnail (rule 13).
+- `llm.description_bits` (cpu, Claude meter): the hook (two lines, ≤200 characters), 8–12 tags (under 500 characters
+  in all, no commas or #) and a pinned-comment question in one JSON answer; US spelling for English channels.
+- `llm.titles` with `for: "upload_pack"`: three titles for the A/B test from the script and Research's competitor
+  titles, with the video's must-include words (no web search first).
+- Tests: `pytest tests/test_upload_jobs.py tests/test_llm_jobs.py`.
