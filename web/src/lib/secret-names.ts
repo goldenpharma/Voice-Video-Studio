@@ -17,6 +17,29 @@ export function isSecretName(v: unknown): v is SecretName {
   return typeof v === "string" && (SECRET_NAMES as readonly string[]).includes(v);
 }
 
+/**
+ * Phase 16: one YouTube sign-in per channel profile, stored sealed like the keys (rule 8) as yt_refresh_<slug>.
+ * These are never listed in Settings → Keys and can only be saved by the Google sign-in callback.
+ */
+export type YoutubeTokenName = `yt_refresh_${string}`;
+const YT_TOKEN = /^yt_refresh_[a-z0-9][a-z0-9-]{0,59}$/;
+
+export function youtubeTokenName(channelSlug: string): YoutubeTokenName {
+  const name = `yt_refresh_${channelSlug}`;
+  if (!YT_TOKEN.test(name)) throw new Error("Bad channel name");
+  return name as YoutubeTokenName;
+}
+
+export function isYoutubeTokenName(v: unknown): v is YoutubeTokenName {
+  return typeof v === "string" && YT_TOKEN.test(v);
+}
+
+/** Anything the vault may hold: a key from the list, or a channel's YouTube sign-in. */
+export type VaultName = SecretName | YoutubeTokenName;
+export function isVaultName(v: unknown): v is VaultName {
+  return isSecretName(v) || isYoutubeTokenName(v);
+}
+
 /** One card per service in Settings → Keys. */
 export const KEY_CARDS: { id: string; title: string; line: string; fields: { name: SecretName; label: string }[] }[] = [
   {

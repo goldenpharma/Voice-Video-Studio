@@ -2,7 +2,7 @@ import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { NotConfiguredError } from "@/lib/env";
 import { studioDb } from "@/lib/supabase/service";
-import { SECRET_NAMES, isSecretName, type SecretName, type SecretStatus } from "@/lib/secret-names";
+import { SECRET_NAMES, isVaultName, type SecretName, type SecretStatus, type VaultName } from "@/lib/secret-names";
 
 /*
  * Key vault (CLAUDE.md rule 8): keys are encrypted with AES-256-GCM before they reach the
@@ -58,15 +58,15 @@ export type SecretRow = {
 /** Storage the vault needs; the real one is the studio.secrets table. */
 export type SecretStore = {
   upsert(row: Omit<SecretRow, "updated_at"> & { updated_at?: string }): Promise<void>;
-  get(name: SecretName): Promise<Pick<SecretRow, "ciphertext" | "iv" | "auth_tag"> | null>;
-  remove(name: SecretName): Promise<void>;
+  get(name: VaultName): Promise<Pick<SecretRow, "ciphertext" | "iv" | "auth_tag"> | null>;
+  remove(name: VaultName): Promise<void>;
   listMeta(): Promise<Pick<SecretRow, "name" | "last4" | "updated_at">[]>;
 };
 
 export function createVault(store: SecretStore, getKey: () => Buffer = () => loadEncryptionKey()) {
   return {
-    async save(name: SecretName, plain: string, userId: string | null): Promise<SecretStatus> {
-      if (!isSecretName(name)) throw new Error("Unknown key name");
+    async save<N extends VaultName>(name: N, plain: string, userId: string | null): Promise<Omit<SecretStatus, "name"> & { name: N }> {
+      if (!isVaultName(name)) throw new Error("Unknown key name");
       const value = plain.trim();
       if (!value) throw new Error("The key is empty");
       if (value.length > 8192) throw new Error("The key is too long");
@@ -86,7 +86,7 @@ export function createVault(store: SecretStore, getKey: () => Buffer = () => loa
     },
 
     /** Server only. The plain value must never be returned to the browser or logged. */
-    async get(name: SecretName): Promise<string | null> {
+    async get(name: VaultName): Promise<string | null> {
       const row = await store.get(name);
       if (!row) return null;
       return decryptSecret(
@@ -95,8 +95,8 @@ export function createVault(store: SecretStore, getKey: () => Buffer = () => loa
       );
     },
 
-    async remove(name: SecretName): Promise<void> {
-      if (!isSecretName(name)) throw new Error("Unknown key name");
+    async remove(name: VaultName): Promise<void> {
+      if (!isVaultName(name)) throw new Error("Unknown key name");
       await store.remove(name);
     },
 
@@ -135,8 +135,8 @@ export function dbSecretStore(): SecretStore {
   };
 }
 
-export const saveSecret = (name: SecretName, plain: string, userId: string | null) =>
+export const saveSecret = <N extends VaultName>(name: N, plain: string, userId: string | null) =>
   createVault(dbSecretStore()).save(name, plain, userId);
-export const getSecret = (name: SecretName) => createVault(dbSecretStore()).get(name);
-export const removeSecret = (name: SecretName) => createVault(dbSecretStore()).remove(name);
+export const getSecret = (name: VaultName) => createVault(dbSecretStore()).get(name);
+export const removeSecret = (name: VaultName) => createVault(dbSecretStore()).remove(name);
 export const secretStatus = () => createVault(dbSecretStore()).status();
