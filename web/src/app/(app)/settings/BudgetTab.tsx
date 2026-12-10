@@ -7,6 +7,7 @@ import type { StudioSettings } from "@/lib/settings-schema";
 import type { MeterReading } from "@/lib/budget-status";
 import { formatINR } from "@/lib/format";
 import { saveBudgetAction, saveClaudePricesAction } from "./actions";
+import { saveAiSettingsAction } from "./runpod-actions";
 
 type Fields = "budget_cap_inr" | "budget_warn_percent" | "usd_inr_rate" | "claude_cap_usd" | "ai_clips_per_video";
 
@@ -15,7 +16,7 @@ const FIELDS: { key: Fields; label: string; hint: string; step: string }[] = [
   { key: "budget_warn_percent", label: "Warning level (%)", hint: "The meter turns amber at this point.", step: "1" },
   { key: "usd_inr_rate", label: "₹ per $", hint: "Used to show dollar prices in rupees.", step: "0.01" },
   { key: "claude_cap_usd", label: "Claude credit limit ($)", hint: "Claude work stops at this amount each month.", step: "1" },
-  { key: "ai_clips_per_video", label: "AI clips per video", hint: "Most AI video clips allowed in one video.", step: "1" },
+  { key: "ai_clips_per_video", label: "AI clips per video", hint: "Most AI video clips allowed in one video (0 to 5).", step: "1" },
 ];
 
 export function BudgetTab({
@@ -79,6 +80,7 @@ export function BudgetTab({
         </form>
       </Card>
       <ClaudePricesCard settings={settings} />
+      <AiSettingsCard settings={settings} />
       <Card>
         <CardTitle>This month</CardTitle>
         <CardHint>Totals for the current month (India time).</CardHint>
@@ -156,6 +158,69 @@ function ClaudePricesCard({ settings }: { settings: StudioSettings }) {
         {error && !error.field ? <p className="text-sm text-accent">{error.text}</p> : null}
         <Button type="submit" loading={pending}>
           Save Claude prices
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+type AiFields = "ai_clips_per_video" | "ai_clip_attempts_per_video" | "runpod_image_endpoint" | "runpod_t2v_endpoint" | "runpod_i2v_endpoint";
+
+const AI_FIELDS: { key: AiFields; label: string; hint: string; number?: boolean }[] = [
+  { key: "ai_clips_per_video", label: "AI clips per video", hint: "Clips used in one video's scenes (0 to 5). Default 1.", number: true },
+  { key: "ai_clip_attempts_per_video", label: "Paid attempts per video for clips", hint: "Each Make again is paid. Default 3.", number: true },
+  { key: "runpod_image_endpoint", label: "Picture model (RunPod endpoint)", hint: "Default black-forest-labs-flux-1-schnell (1344×768)." },
+  { key: "runpod_t2v_endpoint", label: "Clip model — from words", hint: "Default wan-2-2-t2v-720." },
+  { key: "runpod_i2v_endpoint", label: "Clip model — from a start picture", hint: "Default wan-2-2-i2v-720." },
+];
+
+/** AI pictures and clips (Phase 11): the per-video clip limits and the RunPod model names (change them if RunPod renames). */
+function AiSettingsCard({ settings }: { settings: StudioSettings }) {
+  const toast = useToast();
+  const [values, setValues] = useState<Record<AiFields, string>>(() => Object.fromEntries(AI_FIELDS.map((f) => [f.key, String(settings[f.key])])) as Record<AiFields, string>);
+  const [error, setError] = useState<{ field?: string; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const save = () =>
+    start(async () => {
+      setError(null);
+      const r = await saveAiSettingsAction({
+        ai_clips_per_video: Number(values.ai_clips_per_video),
+        ai_clip_attempts_per_video: Number(values.ai_clip_attempts_per_video),
+        runpod_image_endpoint: values.runpod_image_endpoint.trim(),
+        runpod_t2v_endpoint: values.runpod_t2v_endpoint.trim(),
+        runpod_i2v_endpoint: values.runpod_i2v_endpoint.trim(),
+      });
+      if (r.ok) toast("AI settings saved.");
+      else setError({ field: r.field, text: r.error });
+    });
+  return (
+    <Card data-testid="ai-settings">
+      <CardTitle>AI pictures and clips</CardTitle>
+      <CardHint>Pictures and clips are paid per use on RunPod and count against the monthly cap.</CardHint>
+      <form
+        className="mt-4 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        {AI_FIELDS.map((f) => (
+          <TextField
+            key={f.key}
+            label={f.label}
+            hint={f.hint}
+            type={f.number ? "number" : "text"}
+            inputMode={f.number ? "numeric" : undefined}
+            min={f.number ? 0 : undefined}
+            step={f.number ? "1" : undefined}
+            value={values[f.key]}
+            onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+            error={error?.field === f.key ? error.text : null}
+          />
+        ))}
+        {error && !error.field ? <p className="text-sm text-accent">{error.text}</p> : null}
+        <Button type="submit" loading={pending}>
+          Save AI settings
         </Button>
       </form>
     </Card>

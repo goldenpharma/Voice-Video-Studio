@@ -322,3 +322,21 @@ describe("RunPod Test", () => {
     expect(started[0]).toMatchObject({ type: "ai.key_test", spend: null });
   });
 });
+
+describe("Settings → Styles (owner)", () => {
+  it("only the owner edits; wording is checked; one style always stays on; reset brings back the starting words", async () => {
+    seed([]);
+    for (const s of db.rows("style_presets")) s.seed_wording = `${s.wording} (start)`;
+    expect((await ai.saveStyle(EDITOR as never, "storybook-ink", { wording: "pencil sketch", enabled: true })).ok).toBe(false);
+    expect(await ai.saveStyle(OWNER as never, "storybook-ink", { wording: "pencil sketch of people and horses", enabled: true })).toMatchObject({ ok: true });
+    expect(db.rows("style_presets").find((s) => s.slug === "storybook-ink")!.wording).toBe("pencil sketch of people and horses");
+    const banned = await ai.saveStyle(OWNER as never, "storybook-ink", { wording: "an iPhone advert look", enabled: true });
+    expect(banned.ok).toBe(false);
+    await ai.saveStyle(OWNER as never, "golden-hour-oil", { wording: "oil painting", enabled: false });
+    const last = await ai.saveStyle(OWNER as never, "storybook-ink", { wording: "pencil sketch", enabled: false });
+    expect(last).toEqual({ ok: false, error: "Keep at least one style switched on." });
+    expect(db.rows("style_presets").find((s) => s.slug === "storybook-ink")!.enabled).toBe(true);
+    const reset = await ai.resetStyle(OWNER as never, "storybook-ink");
+    expect(reset.ok && reset.data.wording).toBe("storybook ink and wash illustration, soft paper texture (start)");
+  });
+});

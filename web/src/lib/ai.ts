@@ -649,3 +649,36 @@ export async function aiReadiness(projectId: string): Promise<{ needed: number; 
 export function isStyleSlug(v: unknown): v is string {
   return typeof v === "string" && STYLE_SLUG_RE.test(v);
 }
+
+// ---------------------------------------------------------------- Settings → Styles (owner)
+
+/** Saves a style's wording and On/Off. The wording passes the content check; people and animals are never checked. */
+export async function saveStyle(me: Member, slug: string, input: { wording: string; enabled: boolean }): Promise<Ok | Fail> {
+  if (me.role !== "owner") return no("Only the owner can change styles.");
+  if (!isStyleSlug(slug)) return no("That style is not here.");
+  const wording = String(input.wording ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+  if (wording.length < 3) return no("Write a few words for this style.");
+  const guard = await guardContent({ projectId: null, memberId: me.id, fields: [{ where: "style wording", text: wording, ai: true }], products: productTerms() });
+  if (!guard.ok) return no(guard.error);
+  const { data } = await studioDb().from("style_presets").update({ wording, enabled: Boolean(input.enabled), updated_at: new Date().toISOString(), updated_by: me.user_id }).eq("slug", slug).select("slug");
+  if (!((data ?? []) as unknown[]).length) return no("That style is not here.");
+  if (!input.enabled) {
+    const on = (await listStyles()).filter((x) => x.enabled);
+    if (!on.length) {
+      await studioDb().from("style_presets").update({ enabled: true }).eq("slug", slug);
+      return no("Keep at least one style switched on.");
+    }
+  }
+  return { ok: true, data: undefined, message: "Style saved." };
+}
+
+/** "Reset to starting wording". */
+export async function resetStyle(me: Member, slug: string): Promise<Ok<{ wording: string }> | Fail> {
+  if (me.role !== "owner") return no("Only the owner can change styles.");
+  if (!isStyleSlug(slug)) return no("That style is not here.");
+  const { data } = await studioDb().from("style_presets").select("seed_wording").eq("slug", slug).maybeSingle();
+  const seed = (data as { seed_wording: string } | null)?.seed_wording;
+  if (!seed) return no("That style is not here.");
+  await studioDb().from("style_presets").update({ wording: seed, updated_at: new Date().toISOString(), updated_by: me.user_id }).eq("slug", slug);
+  return { ok: true, data: { wording: seed }, message: "Back to the starting wording." };
+}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card, CardHint, CardTitle, Pill } from "@/components/ui";
 import { APP_NAME } from "@/components/brand/Wordmark";
 import pkg from "../../../../package.json";
@@ -22,6 +23,13 @@ export function AboutTab({ auditApproved }: { auditApproved: boolean }) {
             <li key={l}>{l}</li>
           ))}
         </ul>
+      </Card>
+      <Card>
+        <CardTitle>Styles for AI pictures</CardTitle>
+        <CardHint>The 11 painting styles: change their wording or switch them off.</CardHint>
+        <Link href="/settings/styles" className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-indigo-600 underline dark:text-indigo-400">
+          Open Styles
+        </Link>
       </Card>
       <Card>
         <CardTitle>YouTube</CardTitle>
