@@ -17,6 +17,13 @@ function likeToRegex(pattern: string): RegExp {
   return new RegExp(`^${src}$`, "is");
 }
 
+/** Insert times that never tie (rows made in the same millisecond keep their order, as now() does in Postgres). */
+let lastStamp = 0;
+function stamp(): string {
+  lastStamp = Math.max(Date.now(), lastStamp + 1);
+  return new Date(lastStamp).toISOString();
+}
+
 class Query implements PromiseLike<Result> {
   private filters: ((r: Row) => boolean)[] = [];
   private orders: { col: string; asc: boolean }[] = [];
@@ -124,7 +131,7 @@ class Query implements PromiseLike<Result> {
       if (this.max !== null) out = out.slice(0, this.max);
     } else if (this.op === "insert") {
       for (const p of this.payload) {
-        const row = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...p };
+        const row = { id: crypto.randomUUID(), created_at: stamp(), ...p };
         rows.push(row);
         out.push(row);
       }
@@ -135,7 +142,7 @@ class Query implements PromiseLike<Result> {
           Object.assign(existing, p);
           out.push(existing);
         } else {
-          const row = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...p };
+          const row = { id: crypto.randomUUID(), created_at: stamp(), ...p };
           rows.push(row);
           out.push(row);
         }

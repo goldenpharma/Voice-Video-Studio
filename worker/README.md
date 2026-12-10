@@ -243,3 +243,21 @@ to the job scratch folders).
   listening (one redo), and returns its word timings and cost.
 - Render jobs now burn captions with the Phase 12 caption word fixes when "Burn captions" is on.
 - Tests: `pytest tests/test_edit_ingest.py tests/test_edit_export.py tests/test_edit_revoice.py`.
+- `edit.export` also returns the words and pauses on the exported film's own clock (Shorts cut exports on them).
+
+## Shorts (Phase 14)
+
+- `shorts.find` (cpu, free): scores 30–60 s windows from the timed sentences and pauses (hook, stands on its own,
+  ending, pace, scene changes for built videos) and returns the top N without overlaps. A Short starts 0.25 s before
+  the voice comes back in a pause and ends 0.3 s after it stops (`shared/shorts-vectors.json` keeps the web's snapping
+  the same).
+- `llm.shorts_pick` (cpu, Claude meter): Claude ranks the scorer's windows with a reason and a title under 60
+  characters; only listed windows come back; titles are run through the content rules.
+- `shorts.render` (cpu): every picked moment as a 1080×1920, 30 fps Short — Fit (picture across the width on paper,
+  cards paper, dark or a blurred copy) or Fill (cropped, focus slider or "Follow the action" from the scene specs),
+  big burned captions in the lower third, the channel name on top, sound cut inside the pauses with 30 ms fades,
+  mastered to −14 LUFS / −1.5 dBTP (checked: −13 to −15 LUFS, peak ≤ −1.4 dB measured) and picture = sound within
+  50 ms. One job for all ("Making Short 2 of 3"); each Short gets a second try, then is reported failed alone.
+- `shorts.zip` (cpu): "Download all" as one zip (stored, not compressed).
+- `render.scene_stills` with `variant: "shorts.still"`: one 9:16 still of a moment for the Look panel.
+- Tests: `pytest tests/test_shorts_find.py tests/test_shorts_render.py tests/test_shorts_pick_focus.py`.
