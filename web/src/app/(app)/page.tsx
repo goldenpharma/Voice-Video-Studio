@@ -9,6 +9,7 @@ import { RetryError } from "@/components/projects/RetryError";
 import { requireMember } from "@/lib/auth";
 import { listChannels } from "@/lib/channels";
 import { listProjects } from "@/lib/projects";
+import { unresolvedNoteCounts } from "@/lib/editor";
 import { displayStatus, stepLine } from "@/lib/steps-core";
 import type { Channel } from "@/lib/channels-core";
 import type { ProjectCard } from "@/lib/projects-core";
@@ -62,7 +63,7 @@ function GridSkeleton() {
   );
 }
 
-function toCard(p: ProjectCard, channels: Map<string, Channel>, now: Date): CardData {
+function toCard(p: ProjectCard, channels: Map<string, Channel>, now: Date, notes?: Map<string, number>): CardData {
   const c = channels.get(p.channel_id);
   return {
     id: p.id,
@@ -72,6 +73,7 @@ function toCard(p: ProjectCard, channels: Map<string, Channel>, now: Date): Card
     updatedAt: p.updated_at,
     archived: Boolean(p.archived_at),
     channel: { slug: c?.slug ?? "", name: c?.name ?? "Unknown channel" },
+    notes: notes?.get(p.id) ?? 0,
   };
 }
 
@@ -121,11 +123,13 @@ async function NeedsYou() {
 async function Projects({ params }: { params: Params }) {
   let channels: Channel[];
   let projects: ProjectCard[];
+  let notes: Map<string, number>;
   const showArchived = params.archived === "1";
   try {
     channels = await listChannels();
     const filterChannel = channels.find((c) => c.slug === params.channel) ?? null;
     projects = await listProjects({ channelId: filterChannel?.id ?? null, archived: showArchived });
+    notes = await unresolvedNoteCounts(projects.map((p) => p.id));
   } catch {
     return <RetryError reason="Could not load your videos. Check your internet and try again." />;
   }
@@ -174,7 +178,7 @@ async function Projects({ params }: { params: Params }) {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {projects.map((p) => (
-              <ProjectCardView key={p.id} card={toCard(p, byId, now)} now={now.toISOString()} />
+              <ProjectCardView key={p.id} card={toCard(p, byId, now, notes)} now={now.toISOString()} />
             ))}
           </div>
         )}

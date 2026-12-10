@@ -336,7 +336,7 @@ export async function addNote(me: Member, projectId: string, sceneId: string | n
   }
   const guard = await guardContent({ projectId, memberId: me.id, fields: [{ where: "the note", text }], products: [] });
   if (!guard.ok) return no(guard.error);
-  const { error } = await studioDb().from("scene_notes").insert({ project_id: projectId, scene_id: sceneId, scene_idx: sceneIdx, text, created_by: me.id });
+  const { error } = await studioDb().from("scene_notes").insert({ project_id: projectId, scene_id: sceneId, scene_idx: sceneIdx, text, resolved: false, created_by: me.id });
   if (error) throw new Error("note not saved");
   return { ok: true, data: await listNotes(projectId), message: "Note saved." };
 }

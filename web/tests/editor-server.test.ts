@@ -212,3 +212,26 @@ describe("applyEdit — the Phase 7 rules", () => {
     expect(await editor.applyEdit(ME, P, { op: "reset", sceneId: S(3) })).toEqual({ ok: false, error: "This scene was made after the plan was approved, so there is no approved version to go back to." });
   });
 });
+
+describe("Phase 12 task 8 — notes on scenes", () => {
+  it("adds a note to a scene, resolves and re-opens it, and counts the open ones per project", async () => {
+    seed();
+    db.rows("members").push({ id: "m2", display_name: "Faizan", email: "e@x.com" });
+    expect(await editor.addNote(ME, P, S(1), "   ")).toEqual({ ok: false, error: "Write the note first." });
+    expect(await editor.addNote(ME, P, "99999999-0000-4000-8000-000000000000", "Hi")).toEqual({ ok: false, error: "That scene is not here." });
+    const a = await editor.addNote(ME, P, S(1), "Use the red phone here");
+    expect(a.ok).toBe(true);
+    const b = await editor.addNote(ME, P, null, "Whole video: slower start");
+    if (!b.ok || !b.data) throw new Error("note not added");
+    expect(b.data).toHaveLength(2);
+    const onScene = b.data.find((n) => n.sceneId === S(1))!;
+    expect(onScene).toMatchObject({ text: "Use the red phone here", resolved: false, by: "Faizan", sceneIdx: 2 });
+    expect((await editor.unresolvedNoteCounts([P])).get(P)).toBe(2);
+    const r = await editor.resolveNote(ME, P, onScene.id, true);
+    expect(r.ok && r.data!.find((n) => n.id === onScene.id)).toMatchObject({ resolved: true, resolvedBy: "Faizan" });
+    expect((await editor.unresolvedNoteCounts([P])).get(P)).toBe(1);
+    await editor.resolveNote(ME, P, onScene.id, false);
+    expect((await editor.unresolvedNoteCounts([P])).get(P)).toBe(2);
+    expect(await editor.resolveNote(ME, "11111111-1111-4111-8111-000000000000", onScene.id, true)).toEqual({ ok: false, error: "That note is not here." });
+  });
+});

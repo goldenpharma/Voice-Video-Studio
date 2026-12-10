@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { MoreVertical } from "lucide-react";
+import { MessageSquare, MoreVertical } from "lucide-react";
 import { Button, Dialog, TextField, useToast } from "@/components/ui";
 import { formatAgo } from "@/lib/format";
 import { stepLine, type ProjectStatus } from "@/lib/steps-core";
@@ -19,6 +19,8 @@ export type CardData = {
   updatedAt: string;
   archived: boolean;
   channel: { slug: string; name: string };
+  /** Unresolved editor notes (Phase 12). */
+  notes?: number;
 };
 
 /** Menu shared by the Home card and the project top bar: Rename and Archive / Restore. */
@@ -178,6 +180,12 @@ export function ProjectCardView({ card, now }: { card: CardData; now: string }) 
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={card.status} />
           <span className="text-xs text-zinc-500 dark:text-zinc-400">{formatAgo(card.updatedAt, new Date(now))}</span>
+          {card.notes ? (
+            <span data-testid="card-notes" className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+              <MessageSquare className="h-3 w-3" aria-hidden />
+              {card.notes} open note{card.notes === 1 ? "" : "s"}
+            </span>
+          ) : null}
         </div>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">{stepLine(card.currentStep)}</p>
       </Link>
