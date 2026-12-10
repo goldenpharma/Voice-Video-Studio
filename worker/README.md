@@ -228,3 +228,18 @@ to the job scratch folders).
   copied as-is (`-c:v copy`) and only the sound is mixed and mastered again (−14 LUFS, −1.5 dBTP); it refuses if the
   timing changed.
 - Tests: `pytest tests/test_audio_peaks.py tests/test_render_jobs.py`.
+
+## Edit by text (Phase 13)
+
+- `edit.ingest` (cpu): reads an uploaded recording, writes the words with timings (faster-whisper, filler words kept),
+  pauses, waveform, a small preview copy and a poster frame, plus a fingerprint so cut lists can be re-attached if the
+  same file is uploaded again. `keep_words` skips listening (built videos already have their words; re-attached files
+  keep their old words).
+- `edit.export` (cpu): applies the keep-ranges. Every cut edge is moved to the quietest 5 ms inside the pause, joins
+  get a 10 ms crossfade, the picture is cut on the same frame grid, re-voiced lines are put in (picture stretched
+  0.8×–1.25×, else held or trimmed), optional burned captions, then mastered to −14 LUFS / −1.5 dBTP. It fails if the
+  picture and sound differ by more than 50 ms.
+- `edit.revoice` (gpu): makes one sentence again in a chosen voice, matched to the level around it, re-checked by
+  listening (one redo), and returns its word timings and cost.
+- Render jobs now burn captions with the Phase 12 caption word fixes when "Burn captions" is on.
+- Tests: `pytest tests/test_edit_ingest.py tests/test_edit_export.py tests/test_edit_revoice.py`.
