@@ -497,3 +497,42 @@ export function jobTypeDef(type: string): JobTypeDef | null {
 
 /** A paid action reserved before the job is sent (conventions C8). Kept on the job input so "Try again" can reserve again. */
 export type SpendSpec = { meter: Meter; provider: string; action: string; amountInr: number; amountUsd?: number | null };
+
+/**
+ * Phase 17 guard review: every job type that can cost money. "always" = it always costs (Claude, RunPod, AI music);
+ * "by_provider" = it costs when its voice provider is a paid one. Such a job may only be started through startJob
+ * with a `spend` block (reserved on the meter before it is sent). `scripts/check-paid-jobs.mjs` checks the code;
+ * startJob refuses one without `spend` at run time.
+ */
+export type PaidKind = "always" | "by_provider";
+export const PAID_JOB_TYPES: Readonly<Partial<Record<JobType, PaidKind>>> = {
+  "voice.generate": "by_provider",
+  "voice.redo_chunk": "by_provider",
+  "voice.preview": "by_provider",
+  "edit.revoice": "by_provider",
+  "music.generate": "always",
+  "ai.picture": "always",
+  "ai.clip": "always",
+  "llm.angles": "always",
+  "llm.titles": "always",
+  "llm.script_part": "always",
+  "llm.rewrite_line": "always",
+  "llm.fact_list": "always",
+  "llm.fact_check": "always",
+  "llm.key_test": "always",
+  "llm.scene_plan": "always",
+  "llm.scene_redo": "always",
+  "llm.shorts_pick": "always",
+  "llm.description_bits": "always",
+};
+
+/** Voice providers that cost money (the rest run free on the worker). */
+export const PAID_VOICE_PROVIDERS: readonly string[] = ["elevenlabs", "google_chirp", "sarvam"];
+
+/** Does this job, with this input, need a `spend` block? */
+export function needsSpend(type: string, input: Record<string, unknown> | null | undefined): boolean {
+  const kind = isJobType(type) ? PAID_JOB_TYPES[type] : undefined;
+  if (!kind) return false;
+  if (kind === "always") return true;
+  return PAID_VOICE_PROVIDERS.includes(String(input?.provider ?? ""));
+}

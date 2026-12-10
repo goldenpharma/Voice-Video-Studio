@@ -8,7 +8,7 @@ import { appBaseUrl } from "@/lib/env";
 import { deriveKeys, seal } from "@/lib/worker-protocol";
 import { getWorkerConfig, type WorkerConfig } from "@/lib/worker-config";
 import { postSigned } from "@/lib/worker-client";
-import { jobTypeDef, type SpendSpec } from "@/lib/job-types";
+import { jobTypeDef, needsSpend, type SpendSpec } from "@/lib/job-types";
 import { failureText, isRetryable } from "@/lib/job-errors";
 import {
   DEFAULT_MODAL_PRICES,
@@ -47,6 +47,7 @@ export const JOB_COLUMNS =
 export const WORKER_LINK_SECONDS = 7200;
 
 export const NOT_CONNECTED_MESSAGE = "Not connected yet — add your key in Settings";
+export const NO_COST_CHECK_MESSAGE = "This paid action had no cost check, so it was stopped. Nothing was spent.";
 
 export type StartJobInput = {
   type: string;
@@ -278,6 +279,8 @@ export async function startJob(req: StartJobInput): Promise<StartJobResult> {
   const def = jobTypeDef(req.type);
   if (!def) return { ok: false, reason: "unknown_type", message: "This kind of job does not exist." };
   if (AUDIT_GATED_TYPES.includes(req.type) && !(await auditApproved())) return { ok: false, reason: "failed", message: AUDIT_OFF_MESSAGE };
+  // Phase 17 guard: a paid job never starts without its cost reserved on the meter (rule 4, conventions C8).
+  if (needsSpend(req.type, req.input) && !req.spend) return { ok: false, reason: "failed", message: NO_COST_CHECK_MESSAGE };
   const cfg = await getWorkerConfig();
   if (!cfg) return { ok: false, reason: "not_connected", message: NOT_CONNECTED_MESSAGE };
 

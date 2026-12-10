@@ -40,6 +40,7 @@ export async function POST(request: NextRequest) {
   const def = jobTypeDef(parsed.data.type);
   if (!def || !def.browserStartable) return NextResponse.json({ ok: false, error: "This kind of job cannot be started here." }, { status: 400 });
   try {
+    // paid-jobs-ok: only browser-startable types reach here, and none of them is paid (guard-review test).
     const r = await startJob({
       type: parsed.data.type,
       projectId: parsed.data.projectId ?? null,
