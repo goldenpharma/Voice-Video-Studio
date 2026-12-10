@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, PlugZap } from "lucide-react";
-import { Button, Card, CardHint, CardTitle, NotConnected, useToast } from "@/components/ui";
+import { Button, Card, CardHint, CardTitle, Dialog, NotConnected, useToast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { disconnectYouTubeAction } from "@/app/(app)/channels/actions";
 
@@ -21,6 +21,19 @@ export function YouTubeConnectionCard({ slug, name, data, message }: { slug: str
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+
+  async function disconnect() {
+    setBusy(true);
+    const r = await disconnectYouTubeAction(slug);
+    setBusy(false);
+    setAsking(false);
+    if (!r.ok) toast(r.error, "error");
+    else {
+      toast("YouTube disconnected.");
+      router.refresh();
+    }
+  }
 
   return (
     <Card className="mt-6" data-testid="yt-connection">
@@ -53,24 +66,29 @@ export function YouTubeConnectionCard({ slug, name, data, message }: { slug: str
             <a href={`/api/youtube/connect?channel=${slug}`} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-200 px-4 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
               Connect again
             </a>
-            <Button
-              variant="danger"
-              loading={busy}
-              onClick={async () => {
-                setBusy(true);
-                const r = await disconnectYouTubeAction(slug);
-                setBusy(false);
-                if (!r.ok) toast(r.error, "error");
-                else {
-                  toast("YouTube disconnected.");
-                  router.refresh();
-                }
-              }}
-              data-testid="yt-disconnect"
-            >
+            <Button variant="danger" onClick={() => setAsking(true)} data-testid="yt-disconnect">
               Disconnect
             </Button>
           </div>
+          <Dialog
+            open={asking}
+            onClose={() => (busy ? undefined : setAsking(false))}
+            title={`Disconnect ${name} from YouTube?`}
+            footer={
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button variant="secondary" onClick={() => setAsking(false)} disabled={busy} data-testid="yt-disconnect-cancel">
+                  Keep connected
+                </Button>
+                <Button variant="danger" loading={busy} onClick={disconnect} data-testid="yt-disconnect-confirm">
+                  Disconnect
+                </Button>
+              </div>
+            }
+          >
+            <p className="text-sm text-zinc-600 dark:text-zinc-300">
+              The app forgets this channel&apos;s Google sign-in. Direct uploads and &ldquo;Check on YouTube&rdquo; stop working for {name} until you connect it again. Videos already on YouTube are not touched.
+            </p>
+          </Dialog>
         </div>
       ) : (
         <div className="mt-3 space-y-2 text-sm">
