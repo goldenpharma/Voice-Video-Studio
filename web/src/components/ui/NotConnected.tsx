@@ -3,7 +3,7 @@ import { PlugZap } from "lucide-react";
 import { cn } from "./cn";
 
 /** Settings → API keys card for each feature name the cards show (so the owner lands on the right card). */
-const KEY_CARD: Record<string, string> = { Worker: "worker", ElevenLabs: "elevenlabs", Google: "google", "Google Chirp": "google", Sarvam: "sarvam", RunPod: "runpod", Claude: "anthropic" };
+const KEY_CARD: Record<string, string> = { Worker: "worker", "Google sign-in": "google_oauth", ElevenLabs: "elevenlabs", Google: "google", "Google Chirp": "google", Sarvam: "sarvam", RunPod: "runpod", Claude: "anthropic" };
 
 export function settingsKeysHref(what?: string): string {
   const card = what ? KEY_CARD[what] : undefined;

@@ -7,6 +7,7 @@ import { channelFormSchema, type ChannelForm } from "@/lib/channels-core";
 import { resetChannel, saveCompetitorRules, updateChannel } from "@/lib/channels";
 import type { CompetitorRules } from "@/lib/youtube-core";
 import { getVoiceRow } from "@/lib/voices";
+import { disconnect } from "@/lib/youtube-oauth";
 
 const NOT_OWNER = fail("Only the owner can change channel rules.");
 
@@ -82,5 +83,19 @@ export async function saveCompetitorRulesAction(slug: string, input: CompetitorR
     return { ok: true, message: "Competitor rules saved." };
   } catch {
     return fail("Could not save. Try again.");
+  }
+}
+
+/** Phase 16: Channels → YouTube connection → Disconnect (owner only). Revokes Google's access and removes the sealed token. */
+export async function disconnectYouTubeAction(slug: string): Promise<ActionResult> {
+  const me = await owner();
+  if (!me) return fail("Only the owner can disconnect channels.");
+  try {
+    const r = await disconnect(me, String(slug ?? "").slice(0, 60));
+    if (!r.ok) return fail(r.error);
+    revalidatePath(`/channels/${slug}`);
+    return { ok: true, message: "YouTube disconnected." };
+  } catch {
+    return fail("Could not disconnect. Try again.");
   }
 }

@@ -146,3 +146,27 @@ export function languageMatches(want: "en-US" | "ta", got: string | null): boole
   const g = got.toLowerCase();
   return want === "ta" ? g === "ta" || g.startsWith("ta-") : g === "en-us" || g === "en";
 }
+
+// ---------------------------------------------------------------- what the Channels page says after the Google round trip
+
+/** The callback only puts a short code in the address bar; the page shows the matching words (never text from Google). */
+export const CONNECT_MESSAGES = {
+  connected: "YouTube connected.",
+  mismatch: "YouTube connected, but it is a different channel from this profile — connect the right account.",
+  expired: "That sign-in link has expired. Press Connect YouTube again.",
+  owner_only: "Only the owner can connect channels.",
+  cancelled: "Google sign-in was cancelled. Press Connect YouTube to try again.",
+  no_channel_here: "That channel is not here.",
+  not_connected: "Not connected yet — add your key in Settings",
+  rejected: "Google did not accept the sign-in. Check the client ID and secret in Settings, then try again.",
+  no_refresh: "Google did not give lasting access. Remove the studio's access in your Google account, then connect again.",
+  no_youtube: "This Google account has no YouTube channel. Connect again and pick the channel's brand account.",
+  save_failed: "Could not save the connection. Try again.",
+  disconnected: "YouTube disconnected.",
+} as const;
+
+export type ConnectCode = keyof typeof CONNECT_MESSAGES;
+
+export function isConnectCode(v: unknown): v is ConnectCode {
+  return typeof v === "string" && Object.prototype.hasOwnProperty.call(CONNECT_MESSAGES, v);
+}

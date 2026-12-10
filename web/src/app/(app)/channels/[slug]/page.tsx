@@ -12,6 +12,9 @@ import { ErrorState } from "@/components/ui";
 import { ChannelForm, type VoiceChoice } from "./ChannelForm";
 import { listVoiceCards } from "@/lib/voices";
 import { PROVIDERS } from "@/lib/voice-core";
+import { connectionView } from "@/lib/youtube-oauth";
+import { CONNECT_MESSAGES, isConnectCode } from "@/lib/youtube-oauth-core";
+import { YouTubeConnectionCard } from "@/components/channels/YouTubeConnectionCard";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +23,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) };
 }
 
-export default async function ChannelPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function ChannelPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ yt?: string; tab?: string }> }) {
   const member = await requireMember();
   const { slug } = await params;
+  const { yt } = await searchParams;
   let channel: Channel | null;
   try {
     channel = await getChannelBySlug(slug);
@@ -40,6 +44,9 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
     )
     .catch(() => []);
   const rules = (await getCompetitorRules(channel.slug).catch(() => null)) ?? DEFAULT_COMPETITOR_RULES;
+  // Phase 16: the YouTube connection is the owner's alone; editors never see it. No token ever reaches the page.
+  const connection = isOwner ? await connectionView(channel.id).catch(() => null) : null;
+  const ytMessage = isOwner && isConnectCode(yt) ? { text: CONNECT_MESSAGES[yt], bad: !["connected", "disconnected"].includes(yt) } : null;
 
   return (
     <div>
@@ -49,6 +56,13 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
       <PageHeader title={channel.name} line="This channel's script rules, look, voice and upload defaults." />
       <ChannelForm slug={channel.slug} initial={channelToForm(channel)} canEdit={isOwner} voices={voices} />
       <CompetitorRulesCard slug={channel.slug} initial={rules} canEdit={isOwner} />
+      {isOwner ? (
+        connection ? (
+          <YouTubeConnectionCard slug={channel.slug} name={channel.name} data={connection} message={ytMessage} />
+        ) : (
+          <ErrorState reason="Could not load the YouTube connection." fix="Reload the page." />
+        )
+      ) : null}
     </div>
   );
 }

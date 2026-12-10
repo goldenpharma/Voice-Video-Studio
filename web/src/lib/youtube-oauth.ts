@@ -22,6 +22,8 @@ import {
   tokenErrorCode,
   type ScheduledItem,
   type VideoCheck,
+  CONNECT_MESSAGES,
+  type ConnectCode,
 } from "@/lib/youtube-oauth-core";
 
 /**
@@ -123,29 +125,29 @@ async function get(path: string, params: Record<string, string>, token: string, 
 }
 
 export type CallbackResult =
-  | { ok: true; slug: string; channelTitle: string; mismatch: boolean }
-  | { ok: false; slug: string | null; error: string };
+  | { ok: true; slug: string; channelTitle: string; code: ConnectCode; mismatch: boolean }
+  | { ok: false; slug: string | null; code: ConnectCode; error: string };
 
 /** Google sends the owner back here with a one-time code: swap it for a refresh token and store it sealed. */
 export async function handleCallback(member: Member, q: { code?: string | null; state?: string | null; error?: string | null }, fetchImpl: Fetch = fetch): Promise<CallbackResult> {
   const st = q.state ? verifyState(q.state) : null;
-  if (!st) return { ok: false, slug: null, error: "That sign-in link has expired. Press Connect YouTube again." };
-  if (member.role !== "owner" || st.member !== member.id) return { ok: false, slug: st.slug, error: "Only the owner can connect channels." };
-  if (q.error || !q.code) return { ok: false, slug: st.slug, error: "Google sign-in was cancelled. Press Connect YouTube to try again." };
+  if (!st) return { ok: false, slug: null, code: "expired", error: CONNECT_MESSAGES.expired };
+  if (member.role !== "owner" || st.member !== member.id) return { ok: false, slug: st.slug, code: "owner_only", error: CONNECT_MESSAGES.owner_only };
+  if (q.error || !q.code) return { ok: false, slug: st.slug, code: "cancelled", error: CONNECT_MESSAGES.cancelled };
   const channel = await getChannelBySlug(st.slug);
-  if (!channel) return { ok: false, slug: null, error: "That channel is not here." };
+  if (!channel) return { ok: false, slug: null, code: "no_channel_here", error: CONNECT_MESSAGES.no_channel_here };
   const client = await oauthClient();
-  if (!client) return { ok: false, slug: st.slug, error: NOT_CONNECTED_KEY };
+  if (!client) return { ok: false, slug: st.slug, code: "not_connected", error: NOT_CONNECTED_KEY };
 
   const tok = await post(GOOGLE_TOKEN_URL, { code: q.code, client_id: client.id, client_secret: client.secret, redirect_uri: redirectUri(), grant_type: "authorization_code" }, fetchImpl);
   const answer = tok && tok.status === 200 ? readTokenAnswer(tok.json) : null;
-  if (!answer) return { ok: false, slug: st.slug, error: "Google did not accept the sign-in. Check the client ID and secret in Settings, then try again." };
-  if (!answer.refreshToken) return { ok: false, slug: st.slug, error: "Google did not give lasting access. Remove the studio's access in your Google account, then connect again." };
+  if (!answer) return { ok: false, slug: st.slug, code: "rejected", error: CONNECT_MESSAGES.rejected };
+  if (!answer.refreshToken) return { ok: false, slug: st.slug, code: "no_refresh", error: CONNECT_MESSAGES.no_refresh };
 
   const me = await get("channels", { part: "snippet,contentDetails", mine: "true" }, answer.accessToken, fetchImpl);
   await countUnits(1);
   const yt = me && me.status === 200 ? readMyChannel(me.json) : null;
-  if (!yt) return { ok: false, slug: st.slug, error: "This Google account has no YouTube channel. Connect again and pick the channel's brand account." };
+  if (!yt) return { ok: false, slug: st.slug, code: "no_youtube", error: CONNECT_MESSAGES.no_youtube };
 
   await saveSecret(youtubeTokenName(channel.slug), answer.refreshToken, member.id);
   const now = new Date().toISOString();
@@ -155,8 +157,8 @@ export async function handleCallback(member: Member, q: { code?: string | null; 
       { channel_id: channel.id, google_account_email: null, youtube_channel_id: yt.id, youtube_channel_title: yt.title, connected_by: member.id, connected_at: now, last_ok_at: now, scheduled_cache: [], scheduled_cache_at: null },
       { onConflict: "channel_id" },
     );
-  if (error) return { ok: false, slug: st.slug, error: "Could not save the connection. Try again." };
-  return { ok: true, slug: channel.slug, channelTitle: yt.title, mismatch: channelMismatch(channel.youtube_channel_id, yt.id) };
+  if (error) return { ok: false, slug: st.slug, code: "save_failed", error: CONNECT_MESSAGES.save_failed };
+  return { ok: true, slug: channel.slug, channelTitle: yt.title, code: channelMismatch(channel.youtube_channel_id, yt.id) ? "mismatch" : "connected", mismatch: channelMismatch(channel.youtube_channel_id, yt.id) };
 }
 
 export async function disconnect(member: Member, slug: string, fetchImpl: Fetch = fetch): Promise<{ ok: true } | { ok: false; error: string }> {
