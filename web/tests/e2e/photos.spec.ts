@@ -150,6 +150,9 @@ test("Photos & media library: the seeded photo shows where it is used; filters a
   await expect(page.getByText(assetTitle)).toBeVisible();
   await expect(page.getByRole("link", { name: /scene 1$/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Use in a project" })).toBeVisible();
+  // The 24-hour countdown reads as words (it once showed "[object Object]").
+  await expect(page.getByText(/^Deleted in \d+ h \d+ min$/).first()).toBeVisible();
+  await expect(page.getByText("[object Object]")).toHaveCount(0);
   await expectNoSideScroll(page);
 
   await open(page, `/assets?project=${id}&file=deleted`);

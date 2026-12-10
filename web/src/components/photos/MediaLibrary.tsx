@@ -153,7 +153,12 @@ function LibraryCard({ item, isOwner, workerOn, onUse, onChanged }: { item: Libr
       ) : null}
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
         {item.projectTitle ? `${item.projectTitle} · ` : ""}Added {formatDate(item.createdAt)}
-        {expires && !item.fileGone ? ` · ${expires}` : ""}
+        {expires && !item.fileGone ? (
+          <>
+            {" · "}
+            <span className={expires.soon ? "text-amber-600 dark:text-amber-400" : undefined}>{expires.text}</span>
+          </>
+        ) : null}
       </p>
       {item.usedIn.length ? (
         <p className="text-xs">
