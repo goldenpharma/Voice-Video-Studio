@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireMember } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { applyEdit, type EditAnswer, type EditCommand } from "@/lib/editor";
+import { renderVideoUrl, startEditorRebuild } from "@/lib/render";
 
 /** Project → Editor (Phase 12). Every member may edit; approvals stay on the Build tab (owner only). */
 
@@ -53,4 +54,26 @@ export async function applyEditAction(projectId: string, command: unknown): Prom
   } catch {
     return fail("Could not save that change. Check your internet.");
   }
+}
+
+/** "Rebuild changes": only changed scenes drawn again (or only the sound mixed again). Any member. */
+export async function rebuildChangesAction(projectId: string): Promise<ActionResult<{ renderId: string; jobId: string; mode: "remix" | "redraw" }>> {
+  if (!UUID.test(projectId)) return fail("That video is not here.");
+  const me = await requireMember();
+  try {
+    const r = await startEditorRebuild(me, projectId);
+    revalidatePath(`/projects/${projectId}`);
+    revalidatePath(`/projects/${projectId}/editor`);
+    return r.ok ? { ok: true, data: r.data, message: r.message } : fail(r.error);
+  } catch {
+    return fail("Could not start the rebuild. Try again.");
+  }
+}
+
+/** The video's play and download links (signed, one hour). */
+export async function editorVideoAction(projectId: string, renderId: string): Promise<ActionResult<{ url: string; downloadUrl: string }>> {
+  if (!UUID.test(projectId) || !UUID.test(renderId)) return fail("That video is not here.");
+  await requireMember();
+  const r = await renderVideoUrl(projectId, renderId);
+  return r ? { ok: true, data: r } : fail("The video was deleted after 24 hours. Rebuild to watch again.");
 }

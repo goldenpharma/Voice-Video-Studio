@@ -161,9 +161,11 @@ export function MenuButton({ label, items }: { label: string; items: { label: st
 
 export function ProjectCardView({ card, now }: { card: CardData; now: string }) {
   const menu = useProjectMenu({ id: card.id, title: card.title, archived: card.archived });
+  const router = useRouter();
   const items = card.archived
     ? [{ label: "Restore", onSelect: menu.restore }]
     : [
+        { label: "Open editor", onSelect: () => router.push(`/projects/${card.id}/editor`) },
         { label: "Rename", onSelect: menu.openRename },
         { label: "Archive", onSelect: menu.openArchive },
       ];

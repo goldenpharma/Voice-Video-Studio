@@ -22,6 +22,7 @@ import { footageProblems } from "@/lib/recordings-core";
 import { isLook, validateSpec } from "@/lib/scenes/schema";
 import { paintAllQuote, type PaintAllQuote } from "@/lib/ai";
 import { markUsesAi } from "@/lib/uses-ai";
+import { SOUND_KEY, changedScenes, compareWithBuild, pictureHash, rebuildMode, soundHash, soundInputs, type SlotKeys } from "@/lib/editor-core";
 import {
   DEFAULT_SOUND,
   MUSIC_SECONDS,
@@ -267,7 +268,17 @@ type Prepared = {
   files: Record<string, string>;
   media: MediaReadiness;
   sound: ProjectSound;
+  /** Phase 12: { scene id: picture hash, "_sound": sound hash } — what this build is made from. */
+  hashes: Record<string, string>;
 };
+
+/** Each scene's picture hash (sent to the worker as `edit_hash`) plus the sound hash under "_sound". */
+function hashesFor(plan: Pick<PlanRow, "look" | "character_style">, scenes: { id: string; kind: string; spec: Record<string, unknown>; t0: number; t1: number; slots?: Record<string, { asset_id?: string; made?: string; crop?: unknown }> }[], sound: ProjectSound): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const s of scenes) out[s.id] = pictureHash(s, plan.look, plan.character_style);
+  out[SOUND_KEY] = soundHash(soundInputs(sound, sound.musicTrackId), scenes);
+  return out;
+}
 
 /** Everything a build needs, or the plain sentence saying what is missing. */
 async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | Fail> {
@@ -324,6 +335,8 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
   const words = hooks.length
     ? eff.flatMap((x) => (x.words ?? []).map(([w, a, b]) => [w, Number(a), Number(b)] as [string, number, number])).filter(([, a]) => a <= Math.max(...hooks.map((h) => h.t1)) + 1)
     : [];
+  const hashes = hashesFor(plan, built.scenes, sound);
+  for (const ws of built.scenes) ws.edit_hash = hashes[ws.id];
   const data: Record<string, unknown> = {
     look: plan.look,
     ...(sides ? { sides } : {}),
@@ -337,7 +350,7 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
     sound: { sfx_enabled: sound.sfxEnabled, sfx_level_db: sound.sfxLevelDb, ...(music ? { music } : {}) },
     min_seconds: channel.min_length_seconds ?? 0,
   };
-  return { plan, data, files, media: built.media, sound };
+  return { plan, data, files, media: built.media, sound, hashes };
 }
 
 // ---------------------------------------------------------------- the Build tab
@@ -481,11 +494,21 @@ async function startRenderJob(
   projectId: string,
   kind: RenderKind,
   p: Prepared,
+  opts: { linkStep?: boolean; soundExtra?: Record<string, unknown> } = {},
 ): Promise<Ok<{ renderId: string; jobId: string }> | Fail> {
   const db = studioDb();
   const { data: row, error } = await db
     .from("renders")
-    .insert({ project_id: projectId, kind, look: p.plan.look, plan_id: p.plan.id, status: "building", sound: p.data.sound as Record<string, unknown>, created_by: me.id })
+    .insert({
+      project_id: projectId,
+      kind,
+      look: p.plan.look,
+      plan_id: p.plan.id,
+      status: "building",
+      sound: { ...(p.data.sound as Record<string, unknown>), ...(opts.soundExtra ?? {}) },
+      scene_hashes: p.hashes,
+      created_by: me.id,
+    })
     .select(RENDER_COLUMNS)
     .single();
   if (error || !row) throw new Error("render not saved");
@@ -517,7 +540,7 @@ async function startRenderJob(
   const r = await startJob({
     type: kind === "sample" ? "render.sample" : "render.full",
     projectId,
-    stepNo: kind === "sample" ? 5 : 6,
+    stepNo: opts.linkStep === false ? null : kind === "sample" ? 5 : 6,
     title: kind === "sample" ? "Building the 2-minute sample" : "Building the full video",
     input: { ...p.data, render_id: render.id },
     files: p.files,
@@ -1124,6 +1147,176 @@ export async function onMusicComplete(job: JobRow, result: Record<string, unknow
   await studioDb().from("music_tracks").update(patch).eq("id", trackId);
   // Phase 11: AI-made music marks the video as using AI (altered-content flag for the upload).
   if (job.type === "music.generate") await markUsesAi(job.project_id);
+}
+
+// ---------------------------------------------------------------- Phase 12: the timeline editor's builds
+
+export type EditorRenderInfo = {
+  /** The video the editor plays (the newest build whose file is still there). */
+  video: { renderId: string; kind: RenderKind; url: string; downloadUrl: string; expiresAt: string | null; tEnd: number | null; approved: boolean } | null;
+  /** A build existed but its file was deleted after 24 hours. */
+  expired: boolean;
+  building: { renderId: string; kind: RenderKind; remix: boolean; job: JobView | null } | null;
+  failure: { what: string; try: string } | null;
+  /** The build the editor compares with: its hashes (scene pictures and "_sound") and, for a sample, where it ends. */
+  base: { renderId: string; kind: RenderKind; hashes: Record<string, string>; tEnd: number | null; approved: boolean } | null;
+  /** Each scene's slot files (part of its picture hash) and the music track id (part of the sound hash). */
+  slots: Record<string, SlotKeys>;
+  trackId: string | null;
+  /** Worked out on the server too (the browser works it out again after every edit). */
+  changed: string[];
+  soundChanged: boolean;
+  rebuild: { mode: "none" | "remix" | "redraw"; big: boolean; kind: RenderKind | null; blocked: string | null };
+  /** Scene numbers still waiting for a photo, recording or AI picture. */
+  missing: number[];
+  peaks: { voiceUrl: string | null; voiceInline: number[] | null; musicUrl: string | null };
+  music: { on: boolean; title: string | null; fadeIn: number; fadeOut: number; underDb: number; duration: number | null };
+};
+
+async function recentRenders(projectId: string): Promise<RenderRow[]> {
+  const { data } = await studioDb().from("renders").select(RENDER_COLUMNS).eq("project_id", projectId).order("created_at", { ascending: false }).limit(12);
+  return ((data ?? []) as RenderRow[]).map(normalise);
+}
+
+/** The build the editor compares with: the newest finished one (ready, approved or replaced) of either kind. */
+function baseOf(rows: RenderRow[]): RenderRow | null {
+  return rows.find((r) => r.status === "ready" || r.status === "approved" || (r.status === "superseded" && Boolean(r.video_path))) ?? null;
+}
+
+async function peaksUrl(path: unknown): Promise<string | null> {
+  return typeof path === "string" && path ? await signedUrlFor(path) : null;
+}
+
+export async function editorRenderInfo(projectId: string): Promise<EditorRenderInfo | null> {
+  const project = await getProject(projectId);
+  if (!project) return null;
+  const [plan, sound, vo] = await Promise.all([getPlan(projectId), soundOf(projectId), getCurrentVoiceover(projectId)]);
+  const scenes = plan ? await listScenes(plan.id) : [];
+  const built = scenes.length ? await mediaFor(projectId, scenes) : null;
+  const rows = await recentRenders(projectId);
+  // Bring a build that is running (or just finished) up to date first.
+  const newest = rows[0] ? await synced(rows[0]) : null;
+  if (newest?.render) rows[0] = newest.render;
+  const base = baseOf(rows);
+  let video: EditorRenderInfo["video"] = null;
+  let expired = false;
+  for (const r of rows.filter((x) => x.video_path && x.status !== "failed" && x.status !== "building")) {
+    const urls = await renderVideoUrl(projectId, r.id);
+    if (urls) {
+      const { data } = await studioDb().from("media_files").select("expires_at").eq("path", r.video_path!).maybeSingle();
+      video = { renderId: r.id, kind: r.kind, url: urls.url, downloadUrl: urls.downloadUrl, expiresAt: (data as { expires_at: string | null } | null)?.expires_at ?? null, tEnd: r.t_end, approved: r.status === "approved" };
+      break;
+    }
+    expired = true;
+  }
+  const running = rows[0]?.status === "building" ? rows[0] : null;
+  const failedRow = rows[0]?.status === "failed" ? rows[0] : null;
+  let failure: EditorRenderInfo["failure"] = null;
+  if (failedRow) {
+    const names = new Map(scenes.map((x) => [x.idx, x.description ?? ""]));
+    failure = (await cardView(failedRow, names))?.failure ?? null;
+  }
+  const slots: Record<string, SlotKeys> = {};
+  for (const w of built?.scenes ?? []) if (w.slots) slots[w.id] = Object.fromEntries(Object.entries(w.slots).map(([k, v]) => [k, { asset_id: v.asset_id, made: v.made, crop: v.crop }]));
+  const cmp = plan
+    ? compareWithBuild(base ? { hashes: base.scene_hashes, tEnd: base.kind === "sample" ? base.t_end : null } : null, built?.scenes ?? [], slots, plan.look, plan.character_style, sound, sound.musicTrackId)
+    : { changed: [], soundChanged: false, inRange: 0 };
+  const changed = cmp.changed;
+  const soundChanged = cmp.soundChanged;
+  const mode = rebuildMode(changed.length, cmp.inRange, soundChanged);
+  const track = sound.musicEnabled ? await trackOf(sound.musicTrackId) : null;
+  const trackPeaks = track ? ((await studioDb().from("music_tracks").select("peaks_path").eq("id", track.id).maybeSingle()).data as { peaks_path?: string | null } | null)?.peaks_path : null;
+  return {
+    video,
+    expired: !video && expired,
+    building: running ? { renderId: running.id, kind: running.kind, remix: Boolean((running.sound as Record<string, unknown>).remix), job: newest?.job ? toView(newest.job) : null } : null,
+    failure,
+    base: base ? { renderId: base.id, kind: base.kind, hashes: base.scene_hashes, tEnd: base.kind === "sample" ? base.t_end : null, approved: base.status === "approved" } : null,
+    slots,
+    trackId: sound.musicTrackId,
+    changed,
+    soundChanged,
+    rebuild: { mode: mode.mode === "none" && !video && base ? "redraw" : mode.mode, big: mode.big, kind: base?.kind ?? null, blocked: base ? null : "Build the 2-minute sample on the Build tab first." },
+    missing: [...(built?.media.missing ?? []), ...(built?.ai.missing ?? [])].map((m) => m.idx),
+    peaks: { voiceUrl: await peaksUrl(vo?.peaks_path), voiceInline: vo?.peaks ?? null, musicUrl: await peaksUrl(trackPeaks) },
+    music: { on: sound.musicEnabled, title: track?.title ?? null, fadeIn: sound.fadeIn, fadeOut: sound.fadeOut, underDb: sound.musicUnderDb, duration: track?.duration_seconds ?? null },
+  };
+}
+
+/**
+ * "Rebuild changes" (any member). Only the changed scenes are drawn (the rest come from the Phase 9 cache); when only
+ * the sound changed the picture is kept bit for bit and the sound mixed again. Small edits keep the owner's approval of
+ * the sample; more than 1 scene in 10 changed re-opens STOP 2 (a full video then waits for a new approved sample).
+ */
+export async function startEditorRebuild(me: Member, projectId: string): Promise<Ok<{ renderId: string; jobId: string; mode: "remix" | "redraw" }> | Fail> {
+  const rows = await recentRenders(projectId);
+  const newest = rows[0] ? (await synced(rows[0])).render : null;
+  if (newest?.status === "building") return no("A build is already running. Wait for it to finish.");
+  const base = baseOf(rows);
+  if (!base) return no("Build the 2-minute sample on the Build tab first.");
+  const steps = await getSteps(projectId);
+  if (steps.find((s) => s.step_no === 4)?.state !== "done") return no("The scene plan is waiting for the owner's approval again. Rebuild after it is approved.");
+  const p = await prepare(projectId, base.kind);
+  if (!("plan" in p)) return p;
+  const scenes = p.data.scenes as { id: string; t0: number }[];
+  const current = scenes.map((w) => ({ id: w.id, t0: w.t0, hash: p.hashes[w.id] ?? "" }));
+  const changed = changedScenes(base.scene_hashes, current, base.kind === "sample" ? base.t_end : null);
+  const soundChanged = Object.keys(base.scene_hashes).length > 0 && base.scene_hashes[SOUND_KEY] !== p.hashes[SOUND_KEY];
+  const inRange = base.kind === "sample" && base.t_end ? current.filter((c) => c.t0 < base.t_end! - 0.01).length : current.length;
+  const plan = rebuildMode(changed.length, inRange, soundChanged);
+  const alive = base.video_path ? !(await goneSet([base.video_path])).size : false;
+  if (plan.mode === "none" && alive) return no("Nothing changed since the last build.");
+  const actor = actorOf(me);
+  const sampleApproved = base.kind === "sample" && base.status === "approved";
+
+  // A big change to an approved film: the owner sees a new 2-minute sample first (STOP 2 again).
+  if (plan.big && (sampleApproved || base.kind === "full")) {
+    const ps = base.kind === "sample" ? p : await prepare(projectId, "sample");
+    if (!("plan" in ps)) return ps;
+    const r = await startRenderJob(me, projectId, "sample", ps, { soundExtra: { replaces: base.kind === "sample" ? base.id : null } });
+    if (!r.ok) return r;
+    await supersede(projectId, "sample", r.data.renderId);
+    await addActivity(projectId, me.id, `${actor.name} changed ${changed.length} scenes in the editor — more than 1 in 10, so the owner approves a new 2-minute sample.`);
+    return { ok: true, data: { ...r.data, mode: "redraw" }, message: `${changed.length} scenes changed — more than 1 in 10, so a new 2-minute sample is being built for the owner to approve.` };
+  }
+  if (base.kind === "full") {
+    const sample = rows.find((r) => r.kind === "sample" && r.status !== "superseded" && r.status !== "failed");
+    if (sample?.status !== "approved") return no("Approve the 2-minute sample first.");
+  }
+  const carry = sampleApproved ? { by: base.approved_by, at: base.approved_at } : null;
+  const extra = { replaces: base.id, ...(carry ? { carry_approval: carry } : {}) };
+
+  if (plan.mode === "remix" && alive) {
+    const db = studioDb();
+    const { data: row, error } = await db
+      .from("renders")
+      .insert({ project_id: projectId, kind: base.kind, look: p.plan.look, plan_id: p.plan.id, status: "building", t_end: base.t_end, sound: { ...(p.data.sound as Record<string, unknown>), ...extra, remix: true }, scene_hashes: p.hashes, created_by: me.id })
+      .select(RENDER_COLUMNS)
+      .single();
+    if (error || !row) throw new Error("render not saved");
+    const render = normalise(row as RenderRow);
+    const r = await startJob({
+      type: "render.remix",
+      projectId,
+      title: "Mixing the sound again",
+      input: { ...p.data, render_id: render.id, from_render_id: base.id, kind: base.kind, t_end: base.t_end },
+      files: { ...p.files, video: base.video_path! },
+      actor,
+    });
+    if (!r.ok) {
+      await patchRender(render.id, { status: "failed" });
+      return no(r.reason === "not_connected" ? NOT_CONNECTED_MESSAGE : r.message);
+    }
+    await patchRender(render.id, { job_id: r.jobId });
+    await supersede(projectId, base.kind, render.id);
+    return { ok: true, data: { renderId: render.id, jobId: r.jobId, mode: "remix" }, message: "Only the sound changed — mixing it again on the same picture." };
+  }
+
+  const r = await startRenderJob(me, projectId, base.kind, p, { linkStep: !carry, soundExtra: extra });
+  if (!r.ok) return r;
+  await supersede(projectId, base.kind, r.data.renderId);
+  const n = changed.length;
+  return { ok: true, data: { ...r.data, mode: "redraw" }, message: n ? `Rebuilding — ${n} changed scene${n === 1 ? "" : "s"} drawn again, the rest reused.` : "Rebuilding the video." };
 }
 
 /** Phase 12 — `audio.peaks`: the waveform files the editor draws (voiceover and music, 20 points a second). */

@@ -140,6 +140,8 @@ export type WorkerScene = {
   kind: string;
   spec: Record<string, unknown>;
   spec_hash: string;
+  /** Phase 12: the picture hash (kind, spec without sound effects, timing, slot files) the editor compares. */
+  edit_hash?: string;
   slots?: Record<string, { asset_id: string; file: string; made: string; crop: Record<string, number> | null; gate: string; max_draw_width?: number | null }>;
 };
 

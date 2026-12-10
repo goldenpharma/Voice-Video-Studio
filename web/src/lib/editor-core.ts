@@ -434,6 +434,39 @@ export function soundHash(sound: Record<string, unknown>, scenes: { t0: number; 
   return shortHash(stableJson([sound, fx]));
 }
 
+/** What the sound mix depends on (settings that change the mix, and which music track). */
+export function soundInputs(sound: SoundSettings, trackId: string | null): Record<string, unknown> {
+  return {
+    sfx_enabled: sound.sfxEnabled,
+    sfx_level_db: sound.sfxLevelDb,
+    music: sound.musicEnabled ? { track: trackId, under_db: sound.musicUnderDb, fade_in: sound.fadeIn, fade_out: sound.fadeOut, loop: sound.loop } : null,
+  };
+}
+
+export type SlotKeys = Record<string, { asset_id?: string; made?: string; crop?: unknown }>;
+
+/**
+ * What changed against the build the editor compares with, worked out in the browser after every edit:
+ * scene pictures (hash per scene) and the sound (settings + every sound effect).
+ */
+export function compareWithBuild(
+  base: { hashes: Record<string, string>; tEnd: number | null } | null,
+  scenes: Pick<SceneData, "id" | "kind" | "spec" | "t0" | "t1">[],
+  slots: Record<string, SlotKeys>,
+  look: string,
+  characterStyle: string,
+  sound: SoundSettings,
+  trackId: string | null,
+): { changed: string[]; soundChanged: boolean; inRange: number } {
+  if (!base) return { changed: [], soundChanged: false, inRange: scenes.length };
+  const cur = scenes.map((s) => ({ id: s.id, t0: s.t0, hash: pictureHash({ ...s, slots: slots[s.id] ?? null }, look, characterStyle) }));
+  const changed = changedScenes(base.hashes, cur, base.tEnd);
+  const has = Object.keys(base.hashes).length > 0;
+  const soundChanged = has && base.hashes[SOUND_KEY] !== soundHash(soundInputs(sound, trackId), scenes);
+  const inRange = base.tEnd ? cur.filter((c) => c.t0 < base.tEnd! - 0.01).length : cur.length;
+  return { changed, soundChanged, inRange };
+}
+
 /** Scene ids whose picture differs from the build (a sample only covers its first minutes). */
 export function changedScenes(hashes: Record<string, string>, current: { id: string; t0: number; hash: string }[], tEnd: number | null): string[] {
   return current.filter((s) => (tEnd === null || s.t0 < tEnd - 0.01) && hashes[s.id] !== s.hash).map((s) => s.id);

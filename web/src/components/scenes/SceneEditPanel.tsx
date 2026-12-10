@@ -44,6 +44,8 @@ type Props = {
   wordTimes?: WordTime[];
   workerOn?: boolean;
   isOwner?: boolean;
+  /** Phase 12 (editor): saves the draft through the undo history instead of straight to the scene. */
+  onSaveDraft?: (patch: { kind: string; description: string; spec: Record<string, unknown> }) => Promise<boolean>;
 };
 
 function textLines(spec: Record<string, unknown>): string {
@@ -60,7 +62,7 @@ function merge(checks: ContentCheck[]): ContentCheck {
  * description, on-screen text with a live spell check against the script and brand spellings, photo search words,
  * AI prompt (rule 2 product check), sound effect and source line. Everything else is in "More details".
  */
-export function SceneEditPanel({ open, onClose, scene, look, kinds, script, brandTerms, products, saving, readOnly, onSave, onSwitchToPhoto, projectId, sides = [], wordTimes = [], workerOn = false, isOwner = false }: Props) {
+export function SceneEditPanel({ open, onClose, scene, look, kinds, script, brandTerms, products, saving, readOnly, onSave, onSwitchToPhoto, projectId, sides = [], wordTimes = [], workerOn = false, isOwner = false, onSaveDraft }: Props) {
   const [kind, setKind] = useState(scene.kind);
   const [description, setDescription] = useState(scene.description);
   const [spec, setSpec] = useState<Record<string, unknown>>(scene.spec);
@@ -94,6 +96,7 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
       if (blocked || rawError) toast("Fix the scene first.", "error");
       return !blocked && !rawError && !readOnly;
     }
+    if (onSaveDraft) return onSaveDraft({ kind, description, spec });
     const r = await saveSceneAction(projectId, scene.id, { kind, description, spec });
     if (!r.ok) toast(r.error, "error");
     return r.ok;
@@ -282,7 +285,7 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
 }
 
 /** "Preview this scene": three stills (start, middle, end) drawn by the worker from the details in the panel. */
-function ScenePreview({ projectId, sceneId, kind, spec, workerOn, isOwner, disabled }: { projectId: string; sceneId: string; kind: string; spec: Record<string, unknown>; workerOn: boolean; isOwner: boolean; disabled: boolean }) {
+export function ScenePreview({ projectId, sceneId, kind, spec, workerOn, isOwner, disabled }: { projectId: string; sceneId: string; kind: string; spec: Record<string, unknown>; workerOn: boolean; isOwner: boolean; disabled: boolean }) {
   const toast = useToast();
   const [jobId, setJobId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

@@ -399,7 +399,10 @@ describe("Phase 12 — what a build records for the editor", () => {
       ],
     });
     const r = renders()[0]!;
-    expect(r.scene_hashes).toEqual({ [S0]: "e0", "55555551-0000-4000-8000-000000000000": "e1" });
+    expect(r.scene_hashes).toMatchObject({ [S0]: "e0", "55555551-0000-4000-8000-000000000000": "e1" });
+    // The app's own picture and sound hashes are kept from the start (the worker's answer wins per scene).
+    expect(typeof (r.scene_hashes as Record<string, string>)._sound).toBe("string");
+    expect(typeof (r.scene_hashes as Record<string, string>)["55555552-0000-4000-8000-000000000000"]).toBe("string");
     expect(db.rows("scenes").find((s) => s.id === S0)!.thumb_path).toBe(`projects/${P}/scene_thumb/99999999-9999-4999-8999-999999999999.jpg`);
   });
 
@@ -419,7 +422,8 @@ describe("Phase 12 — what a build records for the editor", () => {
     expect(r.approved_by).toBe("m1");
     expect(r.frames).toEqual(first.frames);
     expect(r.sheet_path).toBe(RESULT.sheet_path);
-    expect(r.scene_hashes).toEqual({ a: "h" });
+    expect(r.scene_hashes).toEqual(first.scene_hashes);
+    expect(r.scene_hashes).toMatchObject({ a: "h" });
     expect(r.video_path).toBe(out.video_path);
     expect(db.rows("media_files").find((f) => f.id === "f9")!.deleted_at).toBeTruthy();
     expect(renders().find((x) => x.id === first.id)!.video_path).toBeNull();

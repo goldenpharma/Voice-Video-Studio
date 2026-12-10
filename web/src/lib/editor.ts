@@ -1,11 +1,14 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { studioDb } from "@/lib/supabase/service";
-import { editorBase, planIssues, saveSceneList, textsOfScene, type EditorBase } from "@/lib/scenes";
+import { editorBase, planIssues, saveSceneList, scenesView, textsOfScene, type EditorBase, type ScenesView } from "@/lib/scenes";
 import { effectiveSentences } from "@/lib/timings-core";
-import { validateSpec } from "@/lib/scenes/schema";
+import { validateSpec, type Look } from "@/lib/scenes/schema";
 import { guardContent } from "@/lib/content-check-server";
-import { projectSound, saveSound } from "@/lib/render";
+import { buildView, editorRenderInfo, projectSound, saveSound, type BuildView, type EditorRenderInfo } from "@/lib/render";
+import { getProject } from "@/lib/projects";
+import { getSteps } from "@/lib/steps";
+import { signedUrlFor } from "@/lib/voiceovers";
 import type { Issue, IssueCode } from "@/lib/scenes/validate";
 import type { Member } from "@/lib/members";
 import type { SoundSettings } from "@/lib/render-core";
@@ -215,4 +218,88 @@ export async function applyEdit(me: Member, projectId: string, cmd: EditCommand)
   await record(projectId, me, built.patch, inverse, built.label);
   const message = [built.label + ".", ok.warning, w.reopened ? "This is a big change, so the scene plan goes back to the owner for approval." : null].filter(Boolean).join(" ");
   return { ok: true, data: { state: w.after, history: await historyOf(projectId), reopened: w.reopened }, message };
+}
+
+// ---------------------------------------------------------------- the editor screen
+
+export type NoteView = { id: string; sceneId: string | null; sceneIdx: number | null; text: string; resolved: boolean; by: string; at: string; resolvedBy: string | null };
+
+export type EditorView = {
+  projectId: string;
+  title: string;
+  archived: boolean;
+  look: Look;
+  characterStyle: string;
+  duration: number;
+  chapters: { no: number; title: string; t0: number }[];
+  pauses: [number, number][];
+  sentences: { i: number; text: string; t0: number; t1: number }[];
+  /** Caption words in time order (index = the key of a caption fix). */
+  words: { w: string; s: number; e: number }[];
+  state: EditState;
+  history: HistoryView;
+  render: EditorRenderInfo;
+  scenes: ScenesView;
+  build: Pick<BuildView, "sound" | "music">;
+  /** Scenes that have a small frame from a build. */
+  thumbs: string[];
+  notes: NoteView[];
+  step4: string | null;
+  step5: string | null;
+};
+
+const NOTE_COLUMNS = "id, project_id, scene_id, scene_idx, text, resolved, created_by, created_at, resolved_by, resolved_at";
+
+async function names(ids: string[]): Promise<Map<string, string>> {
+  const want = [...new Set(ids.filter(Boolean))];
+  if (!want.length) return new Map();
+  const { data } = await studioDb().from("members").select("id, display_name, email").in("id", want);
+  return new Map(((data ?? []) as { id: string; display_name: string | null; email: string }[]).map((m) => [m.id, m.display_name || m.email]));
+}
+
+export async function listNotes(projectId: string): Promise<NoteView[]> {
+  const { data } = await studioDb().from("scene_notes").select(NOTE_COLUMNS).eq("project_id", projectId).order("created_at", { ascending: false }).limit(300);
+  const rows = (data ?? []) as { id: string; scene_id: string | null; scene_idx: number | null; text: string; resolved: boolean; created_by: string | null; created_at: string; resolved_by: string | null }[];
+  const who = await names(rows.flatMap((r) => [r.created_by ?? "", r.resolved_by ?? ""]));
+  return rows.map((r) => ({ id: r.id, sceneId: r.scene_id, sceneIdx: r.scene_idx, text: r.text, resolved: Boolean(r.resolved), by: who.get(r.created_by ?? "") ?? "Someone", at: r.created_at, resolvedBy: r.resolved_by ? (who.get(r.resolved_by) ?? "Someone") : null }));
+}
+
+/** Everything the editor screen shows. Null when there is no scene plan to edit yet (the page says why). */
+export async function editorView(projectId: string): Promise<EditorView | { missing: string } | null> {
+  const project = await getProject(projectId);
+  if (!project) return null;
+  const e = await editorBase(projectId);
+  if (!("ctx" in e)) return { missing: e.error };
+  if (!e.scenes.length) return { missing: "There are no scenes yet. Plan them on the Scenes tab first." };
+  const [state, history, render, scenes, build, notes, steps] = await Promise.all([stateOf(e), historyOf(projectId), editorRenderInfo(projectId), scenesView(projectId), buildView(projectId), listNotes(projectId), getSteps(projectId)]);
+  if (!render || !scenes || !build) return null;
+  return {
+    projectId,
+    title: project.title,
+    archived: Boolean(project.archived_at),
+    look: e.plan.look,
+    characterStyle: e.plan.character_style,
+    duration: e.ctx.duration,
+    chapters: e.ctx.chapters.map((c) => ({ no: c.no, title: c.title, t0: c.t0 })),
+    pauses: e.ctx.pauses,
+    sentences: e.ctx.sentences,
+    words: captionWords(e.ctx.align),
+    state,
+    history,
+    render,
+    scenes: { ...scenes, scenes: [] },
+    build: { sound: build.sound, music: build.music },
+    thumbs: e.scenes.filter((s) => s.thumb_path).map((s) => s.id),
+    notes,
+    step4: steps.find((s) => s.step_no === 4)?.state ?? null,
+    step5: steps.find((s) => s.step_no === 5)?.state ?? null,
+  };
+}
+
+/** The signed link of one scene's small frame (the timeline asks for each picture as it scrolls into view). */
+export async function sceneThumbUrl(projectId: string, sceneId: string): Promise<string | null> {
+  const { data } = await studioDb().from("scenes").select("thumb_path, project_id").eq("id", sceneId).maybeSingle();
+  const row = data as { thumb_path: string | null; project_id: string } | null;
+  if (!row || row.project_id !== projectId || !row.thumb_path) return null;
+  return signedUrlFor(row.thumb_path);
 }
