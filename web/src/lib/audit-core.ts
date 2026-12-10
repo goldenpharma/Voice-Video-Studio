@@ -9,7 +9,9 @@ export type AuditAction =
   | "member.removed"
   | "member.role_changed"
   | "cleanup.run"
-  | "youtube.audit_changed";
+  | "youtube.audit_changed"
+  | "price.changed"
+  | "selftest.started";
 
 const BLOCKED = /(value|password|secret|token|cipher|plain|auth_tag|iv)$/i;
 
