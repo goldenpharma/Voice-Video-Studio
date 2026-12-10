@@ -432,6 +432,16 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Packing the Shorts into one zip",
   },
+  // Optional: Claude ranks the free scorer's windows (the owner's Claude key, `claude` meter).
+  "llm.shorts_pick": {
+    compute: "cpu",
+    keys: ["anthropic_api_key"],
+    uploads: {},
+    tool: "shorts",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Asking Claude to pick Shorts moments",
+  },
 } as const satisfies Record<string, JobTypeDef>;
 
 export type JobType = keyof typeof JOB_TYPES;

@@ -53,6 +53,7 @@ REGISTRY: dict[str, Handler] = {
     "shorts.find": shorts.find,
     "shorts.render": shorts.render,
     "shorts.zip": shorts.zip_all,
+    "llm.shorts_pick": shorts.shorts_pick,
 }
 
 # Which pool each job runs on (matches web/src/lib/job-types.ts). Voice jobs for paid providers are sent to
@@ -102,4 +103,5 @@ COMPUTE: dict[str, str] = {
     "shorts.find": "cpu",
     "shorts.render": "cpu",
     "shorts.zip": "cpu",
+    "llm.shorts_pick": "cpu",
 }

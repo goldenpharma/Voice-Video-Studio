@@ -168,6 +168,30 @@ def find_moments(
     count: int = 5,
 ) -> list[dict[str, Any]]:
     """The top `count` non-overlapping 30–60 s windows, best first."""
+    return pick(score_windows(sentences, pauses, duration, scenes), count)
+
+
+def pick(cands: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
+    """Best first; a window overlapping one already kept is dropped. Ranked 1..n."""
+    picked: list[dict[str, Any]] = []
+    for c in cands:
+        if any(c["t0"] < p["t1"] and p["t0"] < c["t1"] for p in picked):
+            continue
+        picked.append(dict(c))
+        if len(picked) >= max(1, min(10, count)):
+            break
+    for k, p in enumerate(picked):
+        p["rank"] = k + 1
+    return picked
+
+
+def score_windows(
+    sentences: list[dict[str, Any]],
+    pauses: list[Any],
+    duration: float,
+    scenes: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Every 30–60 s window that starts and ends on a qualifying pause, scored, best first (overlaps allowed)."""
     sents = [s for s in sentences if float(s.get("t1", 0)) > float(s.get("t0", 0)) and str(s.get("text", "")).strip()]
     if not sents or duration <= 0:
         return []
@@ -240,13 +264,4 @@ def find_moments(
             })
 
     cands.sort(key=lambda c: (-c["score"], abs(c["seconds"] - 45), c["t0"]))
-    picked: list[dict[str, Any]] = []
-    for c in cands:
-        if any(c["t0"] < p["t1"] and p["t0"] < c["t1"] for p in picked):
-            continue
-        picked.append(c)
-        if len(picked) >= max(1, min(10, count)):
-            break
-    for k, p in enumerate(picked):
-        p["rank"] = k + 1
-    return picked
+    return cands

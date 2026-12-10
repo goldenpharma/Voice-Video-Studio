@@ -129,6 +129,9 @@ for (const t of ["llm.angles", "llm.titles", "llm.script_part", "llm.rewrite_lin
 const PLAN_FAILED: FailureText = { what: "Claude could not finish the plan.", try: "Try this instead: plan one chapter at a time with 'Plan this chapter', or add scenes by hand." };
 FAILURE_TEXT_BY_TYPE["llm.scene_plan"] = { ...CLAUDE_TEXT, bad_answer: PLAN_FAILED, worker_timeout: PLAN_FAILED, bad_input: { what: "There are no timed sentences to plan.", try: "Check the voiceover on the Voice tab first." } };
 FAILURE_TEXT_BY_TYPE["llm.scene_redo"] = { ...CLAUDE_TEXT, bad_answer: { what: "Claude could not plan this scene again.", try: "Try again with a short hint, or edit the scene by hand." } };
+// Phase 14 — "Ask Claude to pick" Shorts moments: the free "Find moments" always works instead.
+const PICK_FAILED: FailureText = { what: "Claude could not pick the moments.", try: "Try this instead: press Find moments (free), or add your own with 'Add my own'." };
+FAILURE_TEXT_BY_TYPE["llm.shorts_pick"] = { ...CLAUDE_TEXT, bad_answer: PICK_FAILED, worker_timeout: PICK_FAILED, no_speech: { what: "This video has no timed words to pick moments from.", try: "Try this instead: add your own moment with 'Add my own'." } };
 FAILURE_TEXT_BY_TYPE["research.transcripts"] = {
   bad_input: { what: "No videos were picked.", try: "Tick up to 5 videos, then press Get transcripts." },
 };

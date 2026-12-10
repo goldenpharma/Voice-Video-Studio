@@ -33,6 +33,14 @@ def _answer(prompt: str, req: dict[str, Any]) -> tuple[str, int]:
         from .mock_scenes import redo_answer
 
         return redo_answer(prompt), 0
+    if "Pick the best Shorts moments" in prompt:
+        ids = re.findall(r"^- (c\d+) · ", prompt, re.M)
+        m = re.search(r"Pick up to (\d+) windows", prompt)
+        n = int(m.group(1)) if m else 3
+        # The second candidate first (so tests can tell Claude's order from the free order), then the rest.
+        order = ids[1:2] + ids[:1] + ids[2:]
+        titles = ["The meeting that sank a phone", "Why fans walked away", "One fix that never shipped", "A promise nobody kept"]
+        return json.dumps({"picks": [{"id": i, "reason": "Opens on a clear question and pays it off.", "title": titles[k % len(titles)]} for k, i in enumerate(order[:n])]}), 0
     if "Suggest up to 5 angles" in prompt:
         ids = re.findall(r" · ([\w-]{6,20})(?: · |$)", prompt, re.M)
         near = ids[:2]

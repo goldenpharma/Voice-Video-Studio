@@ -119,3 +119,6 @@ SCENE = obj(
 )
 SCENE_PLAN = obj(["scenes"], scenes=arr(SCENE, 1, 80))
 SCENE_REDO = obj(["kind", "description", "spec"], kind=text(2, 30), description=text(0, 500), spec={"type": "any_object"})
+
+
+SHORTS_PICK = obj(["picks"], picks=arr(obj(["id", "reason", "title"], id=text(1, 10), reason=text(3, 200), title=text(3, 59)), 1, 10))

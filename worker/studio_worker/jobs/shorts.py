@@ -313,3 +313,63 @@ def still(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     out = ctx.scratch / "shorts_still.jpg"
     img.resize((540, 960)).save(out, quality=85)
     return {"variant": "shorts.still", "short_id": data.get("short_id"), "stills": [{"at": "moment", "t": _num(data.get("at"), _num(data.get("t0"))), "path": ctx.upload(out, "scene_still", "image/jpeg")}]}
+
+
+# ---------------------------------------------------------------- llm.shorts_pick (optional, Claude meter)
+
+PICK_MAX_TOKENS = 1200
+
+
+def _mmss(t: float) -> str:
+    t = max(0, int(round(t)))
+    return f"{t // 60}:{t % 60:02d}"
+
+
+def shorts_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """"Ask Claude to pick": the free scorer's candidate windows (all on pauses) and the timed sentences go to Claude,
+    which ranks its picks with a reason and a title under 60 characters. Only listed windows can come back, overlaps are
+    dropped, and every title is run through the content rules (hits are reported; the app blocks them)."""
+    from ..llm.client import ClaudeClient
+    from ..llm.content_rules import find_hits
+    from ..llm.prompts import fill, system_prompt
+    from ..llm import schemas
+    from . import llm as llm_jobs
+
+    duration = _num(data.get("duration"))
+    pauses = data.get("pauses") or []
+    sentences = [s for s in (data.get("sentences") or []) if isinstance(s, dict)]
+    if not sentences and data.get("words"):
+        sentences = mm.sentences_from_words([w for w in data["words"] if isinstance(w, dict)], pauses)
+    if duration <= 0 or not sentences:
+        raise JobError("no_speech", "no timed sentences")
+    count = max(1, min(10, int(_num(data.get("count"), 5))))
+    cands = mm.score_windows(sentences, pauses, duration, [s for s in (data.get("scenes") or []) if isinstance(s, dict)])[:30]
+    if not cands:
+        return {"source_id": data.get("source_id"), "moments": [], "summary": "No clear 30–60 second moments."}
+    by_id = {f"c{k + 1}": c for k, c in enumerate(cands)}
+    sent_lines = "\n".join(f"{_mmss(float(s['t0']))} {str(s['text'])[:300]}" for s in sentences)[:24000]
+    cand_lines = "\n".join(f"- {cid} · {_mmss(c['t0'])}–{_mmss(c['t1'])} · {round(c['seconds'])} s · {c['first_line'][:80]}" for cid, c in by_id.items())
+    channel = data.get("channel") if isinstance(data.get("channel"), dict) else {"name": "this channel"}
+
+    def check(ans: Any) -> str | None:
+        bad = [p["id"] for p in ans["picks"] if p["id"] not in by_id]
+        return f"use only the listed ids (not {', '.join(bad)})" if bad else None
+
+    client = ClaudeClient.for_job(ctx, data, sender=llm_jobs.SENDER)
+    ctx.progress(20, "Asking Claude to pick the moments", force=True)
+    prompt = fill("shorts_pick", {"sentences": sent_lines, "candidates": cand_lines, "count": count})
+    out = client.ask_json(system_prompt(channel), prompt, schemas.SHORTS_PICK, max_tokens=int(_num(data.get("max_tokens"), PICK_MAX_TOKENS)), check=check)
+    chosen: list[dict[str, Any]] = []
+    for p in out["picks"]:
+        c = by_id.get(p["id"])
+        if not c or any(c["t0"] < x["t1"] and x["t0"] < c["t1"] for x in chosen):
+            continue
+        title = mm.short_title(str(p["title"]))
+        chosen.append({**c, "reason": str(p["reason"]).strip()[:300], "title": title, "content_labels": list(dict.fromkeys(h["label"] for h in find_hits(title))), "picked_by": "claude"})
+        if len(chosen) >= count:
+            break
+    for k, c in enumerate(chosen):
+        c["rank"] = k + 1
+    report = client.report()
+    ctx.usage = report
+    return {"source_id": data.get("source_id"), "moments": chosen, "usage": report, "summary": f"Claude picked {len(chosen)} moment{'s' if len(chosen) != 1 else ''}."}
