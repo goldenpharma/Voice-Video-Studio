@@ -84,6 +84,8 @@ cpu_image = (
 gpu_image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install(*APT_PACKAGES)
+    # Modal copies only the named file into the build, so `-r` includes cannot work: install both lists.
+    .pip_install_from_requirements(str(HERE / "requirements-cpu.txt"))
     .pip_install_from_requirements(str(HERE / "requirements-gpu.txt"))
     .env({**ENV, "WORKER_REQUIRE_GPU": "1"})
     .add_local_python_source("studio_worker")

@@ -1,5 +1,5 @@
-# GPU image adds the voice and transcription models (Phase 4 onwards)
--r requirements-cpu.txt
+# GPU image adds the voice and transcription models (Phase 4 onwards).
+# Installed on top of requirements-cpu.txt (modal_app.py installs both; no `-r` include, Modal copies one file only).
 torch>=2.3
 faster-whisper>=1.0
 kokoro>=0.9

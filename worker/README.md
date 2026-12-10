@@ -91,7 +91,7 @@ with the mock. After `modal deploy`, check them once on the T4:
    should turn **Good** and the full take should play. This downloads Kokoro and `distil-large-v3`.
 3. Voices → **Create a Voice** → upload a clean 30-second recording of the owner, tick the permission box →
    **Create voice**. The preview should sound like the owner (this downloads Chatterbox).
-4. Optional local GPU run: `pip install -r requirements-gpu.txt`, then
+4. Optional local GPU run: `pip install -r requirements-cpu.txt -r requirements-gpu.txt`, then
    `.venv/bin/python -m pytest tests/test_voice_jobs.py -k real_kokoro` runs Kokoro on the machine for real.
 
 ## Voiceover check, timings and captions (Phase 5)

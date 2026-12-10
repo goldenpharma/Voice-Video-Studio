@@ -5,7 +5,8 @@ httpx>=0.27
 cryptography>=43
 numpy>=1.26
 Pillow>=10.4
-opencv-python-headless>=4.10
+# 4.10 works with numpy 1.26 (the GPU voice library needs numpy<2) and numpy 2; 5.x needs numpy>=2.
+opencv-python-headless>=4.10,<4.11
 num2words>=0.5
 anthropic>=2.19
 # Competitor transcripts from public caption tracks (Phase 6)
