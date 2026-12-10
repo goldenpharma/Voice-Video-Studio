@@ -33,6 +33,14 @@ def _answer(prompt: str, req: dict[str, Any]) -> tuple[str, int]:
         from .mock_scenes import redo_answer
 
         return redo_answer(prompt), 0
+    if "Write the description pieces" in prompt:
+        return json.dumps(
+            {
+                "hook": "Millions bought this phone in one year.\nThen the network behind it vanished overnight.",
+                "tags": ["dead phones", "failed phones", "phone history", "tech history", "retro tech", "mobile phones", "cell networks", "gadget failures", "2000s tech", "explained"],
+                "pinned_comment": "Which dead phone did you own? Tell us below.",
+            }
+        ), 0
     if "Pick the best Shorts moments" in prompt:
         ids = re.findall(r"^- (c\d+) · ", prompt, re.M)
         m = re.search(r"Pick up to (\d+) windows", prompt)

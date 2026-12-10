@@ -442,6 +442,26 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Asking Claude to pick Shorts moments",
   },
+  // Phase 15 — upload pack: the real size, picture hash and browse-size preview of an uploaded thumbnail (free),
+  // and Claude's hook, tags and pinned comment (Claude meter). Titles reuse llm.titles.
+  "thumb.check": {
+    compute: "cpu",
+    keys: [],
+    uploads: { thumb_preview: "working" },
+    tool: "upload",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Checking a thumbnail",
+  },
+  "llm.description_bits": {
+    compute: "cpu",
+    keys: ["anthropic_api_key"],
+    uploads: {},
+    tool: "upload",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Asking Claude for the hook, tags and pinned comment",
+  },
 } as const satisfies Record<string, JobTypeDef>;
 
 export type JobType = keyof typeof JOB_TYPES;

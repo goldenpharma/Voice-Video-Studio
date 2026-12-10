@@ -74,6 +74,7 @@ export const CLAUDE_MAX_TOKENS = {
   "llm.fact_check": 3000,
   "llm.key_test": 5,
   "llm.shorts_pick": 1200,
+  "llm.description_bits": 1200,
 } as const;
 
 /** Output room for one script part: about half the words × 1.6 tokens + room for the facts list. */

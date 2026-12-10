@@ -85,9 +85,13 @@ def angles(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
 
 def titles(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     channel = _channel(data)
-    results = _search_first(data)
+    # Phase 15: the upload pack asks for titles of a video that is already made (its topic is fixed, so the
+    # search-first rule for suggesting topics does not apply); it sends the script and any competitor titles.
+    pack = data.get("for") == "upload_pack"
+    results = [r for r in (data.get("results") or []) if isinstance(r, dict)] if pack else _search_first(data)
     max_chars = int(channel.get("title_max_chars") or 90)
-    must = [str(w).strip() for w in (channel.get("title_must_include") or []) if str(w).strip()]
+    must = [str(w).strip() for w in [*(channel.get("title_must_include") or []), *(data.get("must_include") or [] if pack else [])] if str(w).strip()]
+    must = list(dict.fromkeys(must))
 
     def check(ans: Any) -> str | None:
         slots = sorted(t["slot"] for t in ans["titles"])
@@ -103,10 +107,24 @@ def titles(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
 
     client = _client(ctx, data)
     ctx.progress(20, "Asking Claude for 3 titles")
-    prompt = fill(
-        "titles",
-        {"topic": str(data.get("topic") or ""), "angle": str(data.get("angle") or "(none chosen)"), "results": results_block(results), "title_max_chars": max_chars},
-    )
+    if pack:
+        current = [str(t).strip() for t in (data.get("current") or []) if str(t).strip()]
+        prompt = fill(
+            "titles_pack",
+            {
+                "title": clip(str(data.get("title") or ""), 200) or "(none yet)",
+                "script": clip(str(data.get("script") or ""), 12000) or "(no script)",
+                "results": results_block(results) if results else "(none found)",
+                "current": "\n".join(f"- {t}" for t in current[:3]) or "(none yet)",
+                "title_max_chars": max_chars,
+                "must_include": ", ".join(must) if must else "nothing fixed",
+            },
+        )
+    else:
+        prompt = fill(
+            "titles",
+            {"topic": str(data.get("topic") or ""), "angle": str(data.get("angle") or "(none chosen)"), "results": results_block(results), "title_max_chars": max_chars},
+        )
     out = client.ask_json(system_prompt(channel), prompt, schemas.titles_schema(max_chars), max_tokens=_max_tokens(data, 800), check=check)
     by_slot = {t["slot"]: t["title"].strip() for t in out["titles"]}
     rows = [{"slot": s, "title": by_slot[s], "content_labels": _labels(by_slot[s])} for s in ("A", "B", "C")]

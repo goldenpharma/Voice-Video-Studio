@@ -215,3 +215,10 @@ const SHORTS_TEXT: Record<string, FailureText> = {
   no_speech: { what: "This video has no timed words to pick moments from.", try: "Try this instead: add your own moment with 'Add my own'." },
 };
 for (const t of ["shorts.find", "shorts.render", "shorts.zip"]) FAILURE_TEXT_BY_TYPE[t] = SHORTS_TEXT;
+// Phase 15 — upload pack.
+FAILURE_TEXT_BY_TYPE["thumb.check"] = {
+  input_missing: { what: "This thumbnail was deleted after 24 hours.", try: "Upload it again." },
+  image_unreadable: { what: "The thumbnail could not be read.", try: "Try this instead: save it again as a JPG or PNG (1280 × 720) and upload it again." },
+};
+const BITS_FAILED: FailureText = { what: "Claude could not write the description pieces.", try: "Try this instead: type the hook, tags and pinned comment by hand." };
+FAILURE_TEXT_BY_TYPE["llm.description_bits"] = { ...CLAUDE_TEXT, bad_answer: BITS_FAILED, worker_timeout: BITS_FAILED, bad_input: { what: "There is no script or title to write from.", try: "Try this instead: write a title first, or type the pieces by hand." } };

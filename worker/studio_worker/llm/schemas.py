@@ -122,3 +122,11 @@ SCENE_REDO = obj(["kind", "description", "spec"], kind=text(2, 30), description=
 
 
 SHORTS_PICK = obj(["picks"], picks=arr(obj(["id", "reason", "title"], id=text(1, 10), reason=text(3, 200), title=text(3, 59)), 1, 10))
+
+# Phase 15 — upload pack: the description's hook, the tags and the pinned comment in one call.
+DESCRIPTION_BITS = obj(
+    ["hook", "tags", "pinned_comment"],
+    hook=text(3, 200),
+    tags=arr(text(1, 100), 8, 12),
+    pinned_comment=text(3, 500),
+)
