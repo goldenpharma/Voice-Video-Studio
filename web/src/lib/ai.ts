@@ -1,4 +1,5 @@
 import "server-only";
+import { pretendScope } from "@/lib/selftest/pretend";
 import { studioDb } from "@/lib/supabase/service";
 import { startJob, loadJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
 import { isActive, toView, type JobRow, type JobView } from "@/lib/jobs-core";
@@ -99,6 +100,8 @@ export async function aiPrices(): Promise<{ pictureUsd: number; clipUsdPerSecond
 }
 
 export async function runpodConnected(): Promise<boolean> {
+  // Self-test in pretend mode: the worker paints with its free mock, no key needed (Phase 17).
+  if (pretendScope()) return true;
   try {
     return (await secretStatus()).some((s) => s.name === "runpod_api_key" && s.connected);
   } catch {

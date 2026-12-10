@@ -80,6 +80,23 @@ def mux(video: Path, sound: Path, out: Path) -> Path:
     return out
 
 
+def video_shape(path: Path) -> tuple[int, int, float] | None:
+    """(width, height, frames per second) of the first video stream, or None when it cannot be read."""
+    r = _run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "json", str(path)], timeout=120)
+    if r.returncode != 0:
+        return None
+    streams = json.loads(r.stdout.decode("utf-8") or "{}").get("streams") or []
+    if not streams:
+        return None
+    s = streams[0]
+    try:
+        num, _, den = str(s.get("r_frame_rate") or "0/1").partition("/")
+        fps = float(num) / float(den or 1)
+        return int(s.get("width") or 0), int(s.get("height") or 0), round(fps, 3)
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
 def durations(path: Path) -> tuple[float | None, float | None]:
     """(video seconds, audio seconds) from the stream headers."""
     r = _run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration,nb_frames", "-of", "json", str(path)], timeout=120)

@@ -49,7 +49,9 @@ class Adapter(Protocol):
 
 def adapter_for(provider: str, key: str | None, endpoints: dict[str, str] | None = None) -> Adapter:
     """`AI_MOCK=1` (local work and tests) or provider "mock" gives the mock adapter; otherwise RunPod with the key."""
-    if os.environ.get("AI_MOCK") == "1" or provider == "mock":
+    from ..common import pretend
+
+    if os.environ.get("AI_MOCK") == "1" or provider == "mock" or pretend.on():
         from .mock import MockAdapter
 
         return MockAdapter()

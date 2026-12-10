@@ -1,4 +1,5 @@
 import "server-only";
+import { pretendScope } from "@/lib/selftest/pretend";
 import { studioDb } from "@/lib/supabase/service";
 import { startJob, loadJob } from "@/lib/jobs";
 import { getSecret } from "@/lib/secrets";
@@ -71,6 +72,8 @@ function actorOf(me: Pick<Member, "id" | "display_name">): Actor {
 }
 
 export async function claudeConnected(): Promise<boolean> {
+  // Self-test in pretend mode: the worker answers with its free mock, no key needed (Phase 17).
+  if (pretendScope()) return true;
   return Boolean(await getSecret("anthropic_api_key").catch(() => null));
 }
 

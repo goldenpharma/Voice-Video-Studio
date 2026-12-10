@@ -175,7 +175,7 @@ export const FIXTURES: Record<SelftestLook, Fixture> = {
         title: "Two harbours, one sea",
         paragraphs: [
           "For centuries, two busy harbours faced each other across the eastern waters of the Mediterranean.",
-          "In the north stood Venice, a city of canals built on wooden posts and stubborn hope.",
+          "In the north stood Venice in Italy, a city of canals built on wooden posts.",
           "In the south lay Alexandria, an ancient port where caravans met ships from every direction.",
           "Between them ran a trading route that sailors simply called the long crossing.",
           "Merchants carried salt, cloth and glass south, then returned with spices, paper and cotton.",
@@ -187,7 +187,7 @@ export const FIXTURES: Record<SelftestLook, Fixture> = {
         title: "Reading the wind",
         paragraphs: [
           "Sailors planned each crossing around the seasons, because the winds decided everything at sea.",
-          "In spring, steady northern winds pushed the heavy ships south toward the African coast.",
+          "In spring, steady northern winds pushed the heavy ships south toward the coast of Egypt.",
           "In late summer, captains waited for gentler breezes that could carry them home again.",
           "Pilots followed the coasts of islands, using headlands and lighthouses as their guiding marks.",
           "At night they read the stars, keeping a careful log of speed and direction.",
@@ -199,7 +199,7 @@ export const FIXTURES: Record<SelftestLook, Fixture> = {
         title: "Markets on the water",
         paragraphs: [
           "When a fleet reached Alexandria, the harbour filled with shouting traders and creaking cranes.",
-          "Inspectors counted every bale, and the city collected a careful tax on each one.",
+          "Inspectors counted every bale, and buyers from Italy paid a careful tax on each one.",
           "Venetian merchants rented warehouses near the docks and stayed for weeks to bargain.",
           "They trusted local partners and carried letters of credit instead of heavy chests of gold.",
           "Back in Venice, the same goods were sold again to buyers from across the continent.",
@@ -211,7 +211,7 @@ export const FIXTURES: Record<SelftestLook, Fixture> = {
         title: "When the route went quiet",
         paragraphs: [
           "Over time, sailors found longer routes around Africa that reached the spice markets directly.",
-          "Bigger ships could now sail past the old harbour without paying its heavy taxes.",
+          "Bigger ships could now sail past Egypt without paying its heavy harbour taxes.",
           "Fewer fleets made the long crossing, and the warehouses near the docks slowly emptied.",
           "Venice turned toward making glass, books and fine cloth for buyers closer to home.",
           "Alexandria waited for trade to return, and much later new canals brought it back.",
@@ -221,8 +221,8 @@ export const FIXTURES: Record<SelftestLook, Fixture> = {
       },
     ],
     facts: [
-      { claim: "Venice was built on wooden posts.", line: "In the north stood Venice, a city of canals built on wooden posts and stubborn hope." },
-      { claim: "Spring winds pushed ships south toward the African coast.", line: "In spring, steady northern winds pushed the heavy ships south toward the African coast." },
+      { claim: "Venice was built on wooden posts.", line: "In the north stood Venice in Italy, a city of canals built on wooden posts." },
+      { claim: "Spring winds pushed ships south toward Egypt.", line: "In spring, steady northern winds pushed the heavy ships south toward the coast of Egypt." },
     ],
     titles: ["The Long Crossing Between Venice and Alexandria", "The Forgotten Sea Road of Spices", "Why the Long Crossing Went Quiet"],
     hook: "Two harbours, one sea and a trading route that shaped both cities before it faded away.",

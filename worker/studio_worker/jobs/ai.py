@@ -40,7 +40,9 @@ def _adapter(ctx: Any, data: dict[str, Any]) -> Any:
     endpoints = data.get("endpoints") if isinstance(data.get("endpoints"), dict) else {}
     import os
 
-    mock = os.environ.get("AI_MOCK") == "1" or data.get("provider") == "mock"
+    from ..common import pretend
+
+    mock = os.environ.get("AI_MOCK") == "1" or data.get("provider") == "mock" or pretend.on()
     key = None if mock else _key(ctx)
     if not mock and not key:
         raise JobError("missing_key", "runpod_api_key was not sent with this job")

@@ -39,7 +39,9 @@ def _youtube_fetch(video_id: str) -> str:
 def _fetcher() -> Fetcher:
     if FETCHER is not None:
         return FETCHER
-    if os.environ.get("LLM_MOCK") == "1":
+    from ..common import pretend
+
+    if os.environ.get("LLM_MOCK") == "1" or pretend.on():
         return lambda _vid: MOCK_TRANSCRIPT
     return _youtube_fetch
 

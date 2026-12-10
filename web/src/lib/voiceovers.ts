@@ -150,7 +150,8 @@ export async function startIntake(vo: Pick<VoiceoverRow, "id" | "original_path">
     type: "voice.intake",
     projectId: ctx.project.id,
     title: "Checking the voiceover",
-    input: { voiceover_id: vo.id, language: ctx.channel.language, min_seconds: ctx.channel.min_length_seconds },
+    // Test videos skip the channel's minimum length (Phase 17).
+    input: { voiceover_id: vo.id, language: ctx.channel.language, min_seconds: ctx.project.is_test ? 0 : ctx.channel.min_length_seconds },
     files: { audio: vo.original_path },
     actor,
   });
@@ -169,7 +170,7 @@ export async function addVoiceover(
   if (!ctx) return { ok: false, error: "That video is not here." };
   const db = studioDb();
   await db.from("voiceovers").update({ is_current: false }).eq("project_id", projectId).eq("is_current", true);
-  const report: IntakeReport = { minSeconds: ctx.channel.min_length_seconds, channelName: ctx.channel.name };
+  const report: IntakeReport = { minSeconds: ctx.project.is_test ? 0 : ctx.channel.min_length_seconds, channelName: ctx.channel.name };
   const { data, error } = await db
     .from("voiceovers")
     .insert({
@@ -210,7 +211,7 @@ export async function checkAgain(member: Member, voiceoverId: string): Promise<O
   if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted after 24 hours. Upload it again to continue." };
   await patchVoiceover(vo.id, {
     intake_status: "checking",
-    intake_report: { minSeconds: ctx.channel.min_length_seconds, channelName: ctx.channel.name, rerecord: vo.intake_report?.rerecord ?? [] },
+    intake_report: { minSeconds: ctx.project.is_test ? 0 : ctx.channel.min_length_seconds, channelName: ctx.channel.name, rerecord: vo.intake_report?.rerecord ?? [] },
     accepted_at: null,
     accepted_by: null,
   });
@@ -228,9 +229,9 @@ export async function onIntakeComplete(job: JobRow, result: Record<string, unkno
   const duration = numOrNull(result.duration);
   const report: IntakeReport = {
     ...(vo.intake_report ?? {}),
-    minSeconds: ctx.channel.min_length_seconds,
+    minSeconds: ctx.project.is_test ? 0 : ctx.channel.min_length_seconds,
     channelName: ctx.channel.name,
-    tooShort: duration !== null && ctx.channel.min_length_seconds > 0 && duration <= ctx.channel.min_length_seconds,
+    tooShort: !ctx.project.is_test && duration !== null && ctx.channel.min_length_seconds > 0 && duration <= ctx.channel.min_length_seconds,
     aligned: false,
     alignFailed: false,
     unmatchedRuns: [],

@@ -198,6 +198,10 @@ def youtube_upload(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
 
     from ..youtube.client import YouTube, metadata
 
+    from ..common import pretend
+
+    if pretend.on() or data.get("is_test") is True:  # Self-test videos are never uploaded (Phase 17)
+        raise JobError("bad_input", "test videos are never uploaded")
     urls = data.get("file_urls") or {}
     if not urls.get("video"):
         raise JobError("input_missing", "the video was deleted")

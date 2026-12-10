@@ -317,6 +317,8 @@ export const CHECK_NAMES: Record<string, string> = {
   hook_words: "Hook captions match the words",
   quote_sources: "Every quote has a source",
   map_labels: "Map labels fit on screen",
+  size: "Picture size and frame rate",
+  palette: "Look colours",
 };
 
 export type TickRow = { key: string; ticked_by: string | null; ticked_at: string; override_reason: string | null };

@@ -539,6 +539,8 @@ export async function approveSchedule(member: Member, projectId: string, atIso: 
   const ctx = await context(projectId);
   if (!ctx) return { ok: false, error: "That video is not here, or it is archived." };
   const { channel } = ctx;
+  // Test videos are never scheduled or uploaded (Phase 17): they stop at the hand-off pack.
+  if (ctx.project.is_test) return { ok: false, error: TEST_NEVER_UPLOADED };
   const at = parseAt(atIso);
   if (!at) return { ok: false, error: "Pick a date and time." };
   const problem = timeProblem(at, now);
@@ -644,6 +646,7 @@ export async function undoApproval(member: Member, projectId: string): Promise<O
 
 /** Hand-off: "Mark as scheduled in Studio" with the YouTube link (owner or editor, A16.3). */
 export async function markScheduled(member: Member, projectId: string, link: string): Promise<Ok | Fail> {
+  if ((await getProject(projectId))?.is_test) return { ok: false, error: TEST_NEVER_UPLOADED };
   const u = await readUpload(projectId);
   if (!u || u.status !== "approved_handoff" || u.mode !== "handoff") return { ok: false, error: "The owner has not approved this upload yet." };
   const id = youtubeIdFromLink(link);
@@ -695,6 +698,41 @@ export async function retryDirectUpload(member: Member, projectId: string): Prom
 
 // ---------------------------------------------------------------- the hand-off zip (worker, free)
 
+export const TEST_NEVER_UPLOADED = "Test videos are never scheduled or uploaded. They stop at the hand-off pack.";
+
+/**
+ * STOP 3 for a test video (Phase 17, owner only): checks the pack and the file like the real approval, then makes the
+ * hand-off pack. Nothing is scheduled, no slot on the channel is taken (the row stays a draft), and step 11 ends at
+ * "Hand-off pack ready" — never "Scheduled".
+ */
+export async function approveTestHandoff(member: Member, projectId: string): Promise<Ok<{ jobId: string }> | Fail> {
+  if (member.role !== "owner") return { ok: false, error: "Only the owner can approve this. Waiting for the owner." };
+  const ctx = await context(projectId);
+  if (!ctx || !ctx.project.is_test) return { ok: false, error: "That test video is not here." };
+  const steps = await getSteps(projectId);
+  const check = checkAction(steps, 11, "approve", member.role);
+  if (!check.ok) return { ok: false, error: check.error };
+  const pack = await packView(projectId);
+  if (!pack) return { ok: false, error: "Could not read the upload pack. Try again." };
+  const missing = packMissing(pack, steps);
+  if (missing.length) return { ok: false, error: `The pack is not finished: ${missing[0]!.text}` };
+  const video = await finalVideo(projectId);
+  if (!video || video.gone) return { ok: false, error: "There is no finished video yet. Build it on the Build tab first." };
+  const now = new Date();
+  const at = new Date(now.getTime() + 24 * 3600_000); // shown in the pack's settings only; never used to schedule
+  const lines = ["TEST video — not scheduled, never uploaded.", "Hand-off pack only."];
+  const db = studioDb();
+  const existing = await readUpload(projectId);
+  const row = { project_id: projectId, channel_id: ctx.channel.id, mode: "handoff", publish_at: at.toISOString(), status: "draft", summary_lines: lines, approved_by: member.id, approved_at: now.toISOString(), updated_at: now.toISOString() };
+  const saved = existing ? await db.from("uploads").update(row).eq("id", existing.id) : await db.from("uploads").insert(row);
+  if (saved.error) throw new Error("Could not save the approval");
+  const ins = await db.from("approvals").insert({ project_id: projectId, stop_no: 3, decision: "approved", summary_lines: lines, comment: null, decided_by: member.id });
+  if (ins.error) throw new Error("approval not saved");
+  const actor = actorOf(member);
+  await setStep(projectId, 11, "running", "TEST video — making the hand-off pack (never scheduled).", { actor, activity: `${actor.name} approved the test video's hand-off pack.` });
+  return startPackZip(member, projectId);
+}
+
 export async function startPackZip(member: Member, projectId: string): Promise<Ok<{ jobId: string }> | Fail> {
   const ctx = await context(projectId);
   const u = await readUpload(projectId);
@@ -744,6 +782,9 @@ export async function onPackZipComplete(job: JobRow, result: Record<string, unkn
   if (!u || u.zip_job_id !== job.id) return;
   const path = typeof result.zip_path === "string" && result.zip_path.startsWith(`projects/${u.project_id}/upload_zip/`) ? result.zip_path : null;
   if (path) await patchUpload(u.id, { handoff_zip_path: path });
+  if (path && (await getProject(u.project_id))?.is_test) {
+    await setStep(u.project_id, 11, "done", "Hand-off pack ready (TEST video — never scheduled).", { actor: null }).catch(() => null);
+  }
 }
 
 // ---------------------------------------------------------------- direct upload (only after "Audit approved")
@@ -759,6 +800,7 @@ async function startYoutubeUpload(
 ): Promise<{ ok: true; jobId: string } | { ok: false; code: string; error: string }> {
   const settings = await getSettings();
   if (!settings.audit_approved) return { ok: false, code: "audit_off", error: AUDIT_OFF_MESSAGE };
+  if ((await getProject(projectId))?.is_test) return { ok: false, code: "bad_input", error: TEST_NEVER_UPLOADED };
   const titles = orderedTitles(pack);
   const files: Record<string, string> = { video: video.path };
   const { data } = await studioDb().from("thumbnails").select("path, ok").eq("project_id", projectId).eq("slot", pack.preferred ?? "A").maybeSingle();

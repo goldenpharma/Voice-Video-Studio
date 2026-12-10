@@ -25,6 +25,7 @@ import type { SecretName } from "@/lib/secret-names";
 import { accessTokenFor } from "@/lib/youtube-oauth";
 import { logTransfer } from "@/lib/transfer-log";
 import { PAID_WITHOUT_SPEND_MESSAGE, paidWithoutSpend } from "@/lib/paid-jobs";
+import { pretendFor } from "@/lib/selftest/pretend";
 
 /**
  * Rule 15: job types that put a video on YouTube through the API. They are refused unless the owner has ticked
@@ -276,12 +277,25 @@ async function runFailedHandler(job: JobRow, code: string): Promise<void> {
 }
 
 /** Creates a job, reserves money if it is a paid action, marks its step Working and sends it to the worker. */
-export async function startJob(req: StartJobInput): Promise<StartJobResult> {
+export async function startJob(reqIn: StartJobInput): Promise<StartJobResult> {
+  let req = reqIn;
   const def = jobTypeDef(req.type);
   if (!def) return { ok: false, reason: "unknown_type", message: "This kind of job does not exist." };
   if (AUDIT_GATED_TYPES.includes(req.type) && !(await auditApproved())) return { ok: false, reason: "failed", message: AUDIT_OFF_MESSAGE };
-  // Rule 4: a paid job type never starts without its money reserved first.
-  if (paidWithoutSpend(def, req.input, req.spend)) return { ok: false, reason: "failed", message: PAID_WITHOUT_SPEND_MESSAGE };
+  // Phase 17: a Self-test step in pretend mode — only for a project marked as a test (checked on the database).
+  const pretend = pretendFor(req.projectId);
+  if (pretend) {
+    const { data: p } = await studioDb().from("projects").select("is_test").eq("id", req.projectId!).maybeSingle();
+    if ((p as { is_test?: boolean } | null)?.is_test !== true) return { ok: false, reason: "failed", message: "Pretend services are only for test videos." };
+    req = {
+      ...req,
+      spend: null,
+      keys: [],
+      input: { ...(req.input ?? {}), pretend: true, ...(req.type === "voice.intake" && pretend.heardText ? { heard_text: pretend.heardText } : {}) },
+    };
+  }
+  // Rule 4: a paid job type never starts without its money reserved first (pretend jobs never reach a paid service).
+  if (!pretend && paidWithoutSpend(def, req.input, req.spend)) return { ok: false, reason: "failed", message: PAID_WITHOUT_SPEND_MESSAGE };
   const cfg = await getWorkerConfig();
   if (!cfg) return { ok: false, reason: "not_connected", message: NOT_CONNECTED_MESSAGE };
 

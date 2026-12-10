@@ -74,8 +74,11 @@ def mock_words(samples: np.ndarray, language: str, progress: Progress | None = N
                 words.append({"s": round(start * 0.01, 3), "e": round(end * 0.01, 3), "p": 0.99})
                 start = None
                 quiet = 0
+    from ..common import pretend
+
+    script = pretend.heard_words() or MOCK_WORDS
     for k, w in enumerate(words):
-        w["w"] = MOCK_WORDS[k] if k < len(MOCK_WORDS) else "uh"
+        w["w"] = script[k] if k < len(script) else "uh"
     if progress:
         progress(1.0)
     return [{"w": w["w"], "s": w["s"], "e": w["e"], "p": w["p"]} for w in words]

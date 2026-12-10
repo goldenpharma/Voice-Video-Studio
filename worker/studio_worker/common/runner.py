@@ -14,6 +14,7 @@ import httpx
 
 from ..jobs import REGISTRY
 from .client import AppClient
+from . import pretend
 from .context import JobContext
 from .errors import JobCancelled, JobError
 from .log import get_logger
@@ -85,7 +86,9 @@ def run_job(
     timer.daemon = True
     timer.start()
     try:
-        result = handler(ctx, dict(request.get("input") or {}))
+        data = dict(request.get("input") or {})
+        with pretend.job(data):
+            result = handler(ctx, data)
         timer.cancel()
         if timed_out.is_set():
             return None

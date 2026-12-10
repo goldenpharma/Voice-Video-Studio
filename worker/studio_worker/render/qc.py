@@ -11,6 +11,9 @@ Automatic checks, each {key, ok, line, ...numbers}:
 - delays: an item whose delay is longer than its scene (it would never appear);
 - labels: no "AI illustration"-style label words in any on-screen text (rule 3);
 - chapters: the chapter label in the header matches the chapter being spoken at each sampled frame;
+- size: the finished file is 1920×1080 at 30 frames a second (rule 17);
+- palette: every drawn scene sits on its look's background, and doodle colours stay inside the doodle palette —
+  paper, ink, grey, one red accent and blue (rule 17; photos, AI pictures and recordings are not drawn);
 - cards and maps looks: the extra checks in qc_looks.py (sections, hook words, quote sources, map labels).
 Spelling of on-screen text is checked by the app (same list as the scene plan check).
 """
@@ -28,8 +31,11 @@ from PIL import Image
 from ..align.measure import loudness
 from ..common.errors import JobError
 from . import encode
-from .canvas import PAPER
+from .canvas import BLUE, PAPER, RED
 from .engines import on_screen_texts
+from .engines import cards as cards_engine
+from .engines import maps as maps_engine
+from .engines import painted as painted_engine
 from .engines.doodle import chapter_label
 from .timeline import FPS, chapter_at
 
@@ -48,6 +54,56 @@ LABEL_WORDS = re.compile(
     r"midjourney|dall[\s-]?e|stable\s+diffusion)\b",
     re.I,
 )
+
+
+SIZE = (1920, 1080)
+# The background of drawn scenes per look (cards: light cards and the dark hook; painted: its dark text cards).
+# Maps: the dark sea and the land drawn on it.
+LOOK_BACKGROUNDS: dict[str, tuple[tuple[int, int, int], ...]] = {
+    "doodle": (PAPER,),
+    "cards": (cards_engine.BG, cards_engine.HOOK_BG),
+    "maps": (maps_engine.BG, maps_engine.LAND),
+    "painted": (painted_engine.BG,),
+}
+# Scenes that show a photo, an AI picture or a recording: their colours are not drawn by the studio.
+NOT_DRAWN = ("photo_full", "money_photo", "photo_pair", "ai_picture", "ai_clip", "clip", "split", "recording", "score", "hook")
+BG_TOLERANCE = 12.0
+BG_MIN_SHARE = 0.2
+OFF_PALETTE_MAX = 0.02
+
+
+def _hue(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Hue in degrees (0–360) and saturation (0–1) of an (N, 3) float array of 0–255 colours."""
+    mx = rgb.max(axis=1)
+    mn = rgb.min(axis=1)
+    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0.0)
+    r, g, b = rgb[:, 0], rgb[:, 1], rgb[:, 2]
+    d = np.maximum(mx - mn, 1e-6)
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60.0
+    return h, sat
+
+
+def _accent_hues() -> list[float]:
+    h, _ = _hue(np.array([RED, BLUE], dtype=np.float32))
+    return [float(x) for x in h]
+
+
+def palette_numbers(frame: np.ndarray, look: str) -> tuple[float, float]:
+    """(share of the frame on the look's background, share of strongly coloured pixels outside the doodle palette)."""
+    px = frame.reshape(-1, 3).astype(np.float32)
+    bgs = np.array(LOOK_BACKGROUNDS.get(look, (PAPER,)), dtype=np.float32)
+    dist = np.sqrt(((px[:, None, :] - bgs[None, :, :]) ** 2).sum(axis=2)).min(axis=1)
+    bg_share = float((dist <= BG_TOLERANCE).mean())
+    if look != "doodle":
+        return bg_share, 0.0
+    h, sat = _hue(px)
+    coloured = (sat > 0.35) & (px.max(axis=1) > 60)
+    near = np.zeros(len(px), dtype=bool)
+    for a in _accent_hues():
+        diff = np.abs(((h - a) + 180.0) % 360.0 - 180.0)
+        near |= diff <= 25.0
+    off = float((coloured & ~near).mean())
+    return bg_share, off
 
 
 def clock(seconds: float | None, decimals: int = 2) -> str:
@@ -164,6 +220,34 @@ def run(video: Path, scenes: list[dict[str, Any]], spans: list[Any], data: dict[
             if spoken and int(spoken.get("no", shown)) != shown:
                 wrong.append(f"{clock(t, 0)} shows {shown:02d}, voice is on {int(spoken['no']):02d}")
         checks.append(_check("chapters", not wrong, "Chapter label matches the voice — OK" if not wrong else "; ".join(wrong[:6])))
+
+    shape = encode.video_shape(video)
+    if shape is None:
+        checks.append(_check("size", False, "Could not read the picture size."))
+    else:
+        w, h, fps = shape
+        ok = (w, h) == SIZE and abs(fps - FPS) < 0.01
+        checks.append(_check("size", ok, f"{w}×{h} at {fps:g} frames a second — " + ("OK" if ok else "should be 1920×1080 at 30"), width=w, height=h, fps=fps))
+
+    look = str(data.get("look") or "doodle")
+    bad_bg: list[str] = []
+    bad_colour: list[str] = []
+    worst_off = 0.0
+    for sp, f in zip(spans, frames):
+        sc = scenes[sp.index]
+        if str(sc.get("kind") or "") in NOT_DRAWN:
+            continue
+        bg_share, off = palette_numbers(f, look)
+        if bg_share < BG_MIN_SHARE:
+            bad_bg.append(f"scene {sc.get('idx')}")
+        if off > OFF_PALETTE_MAX:
+            bad_colour.append(f"scene {sc.get('idx')}")
+        worst_off = max(worst_off, off)
+    if bad_bg or bad_colour:
+        parts = ([f"Not on the look's background: {', '.join(bad_bg[:6])}"] if bad_bg else []) + ([f"Colours outside the palette: {', '.join(bad_colour[:6])}"] if bad_colour else [])
+        checks.append(_check("palette", False, "; ".join(parts), worst_off_palette=round(worst_off, 4)))
+    else:
+        checks.append(_check("palette", True, "Background and colours match the look — OK", worst_off_palette=round(worst_off, 4)))
 
     from .qc_looks import run as look_checks
 

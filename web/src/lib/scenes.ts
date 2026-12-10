@@ -580,6 +580,37 @@ export async function onScenePlanComplete(job: JobRow, result: Record<string, un
   await applyScenePlanJob(job.id, job, result);
 }
 
+/**
+ * Self-test (Phase 17): saves the builder-made plan of a test video without asking Claude. Only for projects marked
+ * as tests. The scenes go through the same cleaning, checks and summary as a planned one; returns the red reason
+ * that would stop STOP 1, if any.
+ */
+export async function saveTestPlan(me: Member, projectId: string, look: Look, raw: Record<string, unknown>[], characterStyle: CharacterStyle = "stick"): Promise<Ok<{ planId: string; count: number; blocking: string | null }> | Fail> {
+  const ctx = await loadCtx(projectId);
+  if (!("project" in ctx)) return ctx;
+  if (!ctx.project.is_test) return { ok: false, error: "Only test videos can use a built-in plan." };
+  if (!isLook(look)) return { ok: false, error: "Pick a look." };
+  const fresh = raw.map((r) => cleanScene(r, look)).filter((x): x is Omit<EditScene, "idx"> => x !== null);
+  if (!fresh.length || fresh.length !== raw.length) return { ok: false, error: "The built-in plan has scenes this look cannot show." };
+  const before = await getPlan(projectId);
+  const db = studioDb();
+  const ins = await db
+    .from("scene_plans")
+    .insert({ project_id: projectId, version: (before?.version ?? 0) + 1, look, character_style: characterStyle, status: "draft", notes: "Self-test plan", music_on: false, created_by: me.id })
+    .select(PLAN_COLUMNS)
+    .single();
+  if (ins.error || !ins.data) return { ok: false, error: "Could not save the plan. Try again." };
+  const plan = ins.data as PlanRow;
+  await writeScenes(projectId, plan.id, fresh.map((x) => ({ ...x, idx: 0 })), me.id, []);
+  await updateProject(projectId, { look, music_enabled: false });
+  await db.from("projects").update({ character_style: characterStyle }).eq("id", projectId);
+  await addActivity(projectId, me.id, `The self-test planned ${fresh.length} scenes from its built-in plan.`);
+  await refreshPlan(ctx, plan, actorOf(me));
+  const scenes = await listScenes(plan.id);
+  const blocking = blockingReason(checkPlan(ctx, look, scenes).issues);
+  return { ok: true, data: { planId: plan.id, count: scenes.length, blocking } };
+}
+
 // ---------------------------------------------------------------- editing scenes
 
 async function editable(projectId: string): Promise<{ ctx: Ctx; plan: PlanRow; scenes: SceneRow[] } | Fail> {
