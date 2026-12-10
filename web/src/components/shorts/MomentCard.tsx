@@ -200,6 +200,8 @@ export function MomentCard({
   const [focus, setFocus] = useState(moment.focus);
   useEffect(() => setTitle(moment.title), [moment.title]);
   useEffect(() => setFocus(moment.focus), [moment.focus]);
+  const [picked, setPicked] = useState(moment.selected);
+  useEffect(() => setPicked(moment.selected), [moment.selected]);
   const titleCheck = checkContent(title);
   const st = lengthState(moment.t1 - moment.t0);
   const making = moment.status === "making";
@@ -217,10 +219,14 @@ export function MomentCard({
           <input
             type="checkbox"
             className="h-5 w-5 accent-indigo-600"
-            checked={moment.selected}
+            checked={picked}
             disabled={disabled || making}
             aria-label={`Pick moment ${moment.rank}`}
-            onChange={(e) => void save({ selected: e.target.checked })}
+            onChange={async (e) => {
+              const want = e.target.checked;
+              setPicked(want);
+              if (!(await save({ selected: want }))) setPicked(!want);
+            }}
           />
         </label>
         <div className="min-w-0 flex-1 space-y-1">
