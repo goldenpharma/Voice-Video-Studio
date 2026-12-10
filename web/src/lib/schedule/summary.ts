@@ -230,4 +230,5 @@ export const UPLOAD_ERRORS: Record<string, { what: string; try: string }> = {
   yt_rejected: { what: "YouTube did not accept the upload.", try: "Try this instead: use the hand-off pack and upload in YouTube Studio." },
   file_expired: { what: "The video was deleted after 24 hours.", try: "Rebuild it (only takes a few minutes) and come back." },
   not_connected: { what: "This channel is not connected to YouTube yet.", try: "Connect it in Channels." },
+  thumb_gone: { what: "Thumbnail A is not there any more (files are deleted after 24 hours).", try: "Upload thumbnail A again on the Upload tab, then try again." },
 };

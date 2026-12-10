@@ -10,6 +10,7 @@ let db: FakeDb;
 let audit = false;
 let connected = false;
 let videoGone = false;
+let thumbGone = false;
 let packDone = true;
 let ytScheduled: { video_id: string; title: string; publish_at: string }[] = [];
 const started: { type: string; input: Record<string, unknown>; files?: Record<string, string>; stepNo?: number | null }[] = [];
@@ -40,8 +41,8 @@ vi.mock("@/lib/steps", () => ({
   refreshStatus: vi.fn(async () => "live"),
 }));
 vi.mock("@/lib/voiceovers", () => ({
-  fileState: vi.fn(async () => ({ expires_at: new Date(NOW.getTime() + 19 * 3600_000).toISOString(), deleted_at: null })),
-  fileGone: vi.fn(() => videoGone),
+  fileState: vi.fn(async (path: string) => ({ path, expires_at: new Date(NOW.getTime() + 19 * 3600_000).toISOString(), deleted_at: null })),
+  fileGone: vi.fn((f: { path?: string } | null) => (f?.path?.includes("/thumbnail/") ? thumbGone : videoGone)),
   signedUrlFor: vi.fn(async (p: string | null) => (p ? `https://signed/${p}` : null)),
 }));
 vi.mock("@/lib/upload-pack", () => ({
@@ -128,6 +129,7 @@ beforeEach(() => {
   audit = false;
   connected = false;
   videoGone = false;
+  thumbGone = false;
   packDone = true;
   ytScheduled = [];
   started.length = 0;
@@ -359,6 +361,21 @@ describe("rule 11 when a failed upload is switched back on (tidy-up)", () => {
     expect(await up.retryDirectUpload(OWNER, P, fetch, NOW)).toMatchObject({ ok: false, error: expect.stringContaining("twice") });
     expect(await up.switchToHandoff(OWNER, P, fetch, NOW)).toMatchObject({ ok: true });
     expect(db.rpcCalls.filter((c) => c.fn === "claim_publish_slot").at(-1)!.args).toMatchObject({ p_status: "approved_handoff", p_mode: "handoff" });
+  });
+});
+
+describe("thumbnail A deleted by the 24-hour cleanup (tidy-up item 14)", () => {
+  it("the direct upload is refused in plain words and nothing is sent to the worker", async () => {
+    audit = true;
+    connected = true;
+    thumbGone = true;
+    const r = await up.approveSchedule(OWNER, P, ist(12, 0).toISOString(), fetch, NOW);
+    expect(r).toMatchObject({ ok: false, error: "Thumbnail A is not there any more (files are deleted after 24 hours). Upload thumbnail A again on the Upload tab, then try again." });
+    expect(started.filter((s) => s.type === "youtube.upload")).toHaveLength(0);
+    expect(db.rows("uploads")[0]).toMatchObject({ status: "failed", error_code: "thumb_gone" });
+    thumbGone = false;
+    expect(await up.retryDirectUpload(OWNER, P, fetch, NOW)).toMatchObject({ ok: true });
+    expect(started.filter((s) => s.type === "youtube.upload")).toHaveLength(1);
   });
 });
 

@@ -860,7 +860,12 @@ async function startYoutubeUpload(
   const files: Record<string, string> = { video: video.path };
   const { data } = await studioDb().from("thumbnails").select("path, ok").eq("project_id", projectId).eq("slot", pack.preferred ?? "A").maybeSingle();
   const thumb = data as { path: string | null; ok: boolean } | null;
-  if (thumb?.path && thumb.ok) files.thumb = thumb.path;
+  // Thumbnail A must still be in storage (24-hour cleanup) — say so in plain words instead of a worker failure.
+  if (!thumb?.path || !thumb.ok || fileGone(await fileState(thumb.path))) {
+    const t = UPLOAD_ERRORS.thumb_gone!;
+    return { ok: false, code: "thumb_gone", error: `${t.what} ${t.try}` };
+  }
+  files.thumb = thumb.path;
   const r = await startJob({
     type: "youtube.upload",
     projectId,
