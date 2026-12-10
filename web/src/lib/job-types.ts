@@ -404,6 +404,16 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Re-voicing a sentence",
   },
+  // Phase 14 — Shorts cutter. Sources without a project (Edit-by-text exports) live under tools/shorts/.
+  "shorts.find": {
+    compute: "cpu",
+    keys: [],
+    uploads: {},
+    tool: "shorts",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Looking for good moments",
+  },
 } as const satisfies Record<string, JobTypeDef>;
 
 export type JobType = keyof typeof JOB_TYPES;
