@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { bearerMatches } from "@/lib/bearer";
 import { purgeExpiredFiles } from "@/lib/purge";
 import { writeAudit } from "@/lib/audit";
+import { runUsageUpkeep } from "@/lib/usage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +19,9 @@ export async function GET(request: NextRequest) {
     if (result.expiredDeleted + result.orphansDeleted + result.failedBatches > 0) {
       await writeAudit(null, "cleanup.run", { source: "hourly", ...result });
     }
-    return NextResponse.json({ ok: true, ...result });
+    // Phase 17: Modal overflow to the paid meter (once a day), stale reservations, old transfer-log rows.
+    const upkeep = await runUsageUpkeep().catch(() => null);
+    return NextResponse.json({ ok: true, ...result, upkeep });
   } catch {
     return NextResponse.json({ ok: false, error: "purge_failed" }, { status: 500 });
   }

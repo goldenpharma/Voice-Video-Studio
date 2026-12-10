@@ -24,6 +24,13 @@ export const settingsSchema = z.object({
   runpod_image_endpoint: z.string().trim().min(2).max(80).regex(/^[a-z0-9][a-z0-9._\-]*$/),
   runpod_t2v_endpoint: z.string().trim().min(2).max(80).regex(/^[a-z0-9][a-z0-9._\-]*$/),
   runpod_i2v_endpoint: z.string().trim().min(2).max(80).regex(/^[a-z0-9][a-z0-9._\-]*$/),
+  // Phase 17 — Usage page and self-test (A17.1, A17.2): Modal free credit, Supabase data-out warnings, self-test switches.
+  modal_free_credit_usd: z.number().min(0).max(10_000),
+  egress_warn_gb: z.number().min(1).max(10_000),
+  egress_stop_warn_gb: z.number().min(1).max(10_000),
+  supabase_egress_quota_gb: z.number().min(1).max(100_000),
+  selftest_pretend: z.boolean(),
+  selftest_auto_approve: z.boolean(),
 });
 
 export type StudioSettings = z.infer<typeof settingsSchema>;
@@ -49,6 +56,12 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   runpod_image_endpoint: "black-forest-labs-flux-1-schnell",
   runpod_t2v_endpoint: "wan-2-2-t2v-720",
   runpod_i2v_endpoint: "wan-2-2-i2v-720",
+  modal_free_credit_usd: 30,
+  egress_warn_gb: 50,
+  egress_stop_warn_gb: 150,
+  supabase_egress_quota_gb: 250,
+  selftest_pretend: true,
+  selftest_auto_approve: true,
 };
 
 /** Merges stored rows over the defaults, ignoring unknown keys and bad values. */

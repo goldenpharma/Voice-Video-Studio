@@ -84,6 +84,14 @@ class Query implements PromiseLike<Result> {
     this.filters.push((r) => (r[col] as string | number) >= v);
     return this;
   }
+  lt(col: string, v: string | number) {
+    this.filters.push((r) => (r[col] as string | number) < v);
+    return this;
+  }
+  gt(col: string, v: string | number) {
+    this.filters.push((r) => (r[col] as string | number) > v);
+    return this;
+  }
   lte(col: string, v: string | number) {
     this.filters.push((r) => (r[col] as string | number) <= v);
     return this;
