@@ -70,6 +70,15 @@ describe("usage on the server", () => {
     expect(await usage.chargeModalOverflow(now)).toBe(0); // already charged today
   });
 
+  it("a second cleanup racing the first is refused by the one-a-day index and charges nothing", async () => {
+    const now = new Date();
+    db.rows("cost_ledger").push({ id: "m", meter: "modal", provider: "modal", action: "render.full", amount_usd: 31.5, amount_inr: 2992.5, units: 100, unit_label: "seconds", status: "final", project_id: null, created_by: null, created_at: now.toISOString() });
+    // The other run's row is not visible to this read yet; the database refuses the insert (unique index).
+    db.failOn = (t, op) => t === "cost_ledger" && op === "insert";
+    expect(await usage.chargeModalOverflow(now)).toBe(0);
+    expect(db.rows("cost_ledger").filter((r) => r.action === "modal.overflow")).toHaveLength(0);
+  });
+
   it("deletes transfer rows older than 62 days", async () => {
     db.rows("transfer_log").push({ id: "old", bytes: 1, who: "browser", created_at: "2026-10-01T00:00:00Z" }, { id: "new", bytes: 1, who: "browser", created_at: "2026-12-10T00:00:00Z" });
     expect(await usage.pruneTransferLog(NOW)).toBe(1);

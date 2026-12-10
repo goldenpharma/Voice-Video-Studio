@@ -35,7 +35,8 @@ export type UsageSettings = {
 };
 
 const IST_MS = 5.5 * 3600_000;
-const GB = 1024 ** 3;
+/** Supabase bills data out in decimal gigabytes. */
+const GB = 1e9;
 
 // ---------------------------------------------------------------- months
 

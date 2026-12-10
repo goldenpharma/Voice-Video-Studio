@@ -95,9 +95,11 @@ describe("meters from a seeded ledger", () => {
   it("Google free characters come from the ledger units", () => {
     expect(googleChars(LEDGER, 1_000_000)).toEqual({ used: 120_000, free: 1_000_000 });
   });
-  it("data sent out: amber at 50 GB, red at 150 GB", () => {
-    const GB = 1024 ** 3;
+  it("data sent out: amber at 50 GB, red at 150 GB (decimal GB, as Supabase bills)", () => {
+    const GB = 1e9;
     expect(egress(14 * GB, S).level).toBe("ok");
+    expect(egress(49.9 * GB, S).level).toBe("ok");
+    expect(egress(48 * 1024 ** 3, S).level).toBe("warn"); // 48 GiB is 51.5 GB
     expect(egress(50 * GB, S).level).toBe("warn");
     expect(egress(151 * GB, S).level).toBe("high");
   });

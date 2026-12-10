@@ -18,6 +18,23 @@ export type TransferInput = {
   jobId?: string | null;
 };
 
+/** Many links handed out in one page load (e.g. every photo preview): one insert, sizes already known. */
+export async function logTransfers(inputs: { who: TransferWho; mediaFileId: string | null; bytes: number | null; memberId?: string | null }[]): Promise<void> {
+  if (!inputs.length) return;
+  try {
+    await studioDb()
+      .from("transfer_log")
+      .insert(
+        inputs.map((i) => {
+          const n = Number(i.bytes ?? 0);
+          return { media_file_id: i.mediaFileId, bytes: Number.isFinite(n) && n > 0 ? Math.round(n) : 0, who: i.who, member_id: i.memberId ?? null, job_id: null };
+        }),
+      );
+  } catch {
+    // Information only.
+  }
+}
+
 export async function logTransfer(input: TransferInput): Promise<void> {
   try {
     const db = studioDb();

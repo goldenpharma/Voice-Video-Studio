@@ -257,7 +257,10 @@ export async function chargeModalOverflow(now: Date = new Date()): Promise<numbe
     note: "Worker time over Modal's free credit this month.",
     settled_at: now.toISOString(),
   });
-  return error ? 0 : due.inr;
+  // Two cleanups at once: the database allows one overflow charge per IST day (unique index), so the second one
+  // gets a unique-violation (23505) and that day is already charged.
+  if (error) return 0;
+  return due.inr;
 }
 
 export async function pruneTransferLog(now: Date = new Date()): Promise<number> {

@@ -1,6 +1,6 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
-import { logTransfer } from "@/lib/transfer-log";
+import { logTransfers } from "@/lib/transfer-log";
 import { getProject } from "@/lib/projects";
 import { getAlignment } from "@/lib/voiceovers";
 import { effectiveSentences } from "@/lib/timings-core";
@@ -121,25 +121,27 @@ async function slotRows(projectId: string): Promise<SceneAssetRow[]> {
   return (data ?? []) as SceneAssetRow[];
 }
 
-type FileInfo = { alive: boolean; expiresAt: string | null };
+type FileInfo = { id: string; bytes: number | null; alive: boolean; expiresAt: string | null };
 
 async function fileInfo(paths: string[]): Promise<Map<string, FileInfo>> {
   const out = new Map<string, FileInfo>();
   const list = [...new Set(paths.filter(Boolean))];
   if (!list.length) return out;
-  const { data } = await studioDb().from("media_files").select("path, expires_at, deleted_at").in("path", list);
+  const { data } = await studioDb().from("media_files").select("id, path, bytes, expires_at, deleted_at").in("path", list);
   const now = Date.now();
-  for (const r of (data ?? []) as { path: string; expires_at: string | null; deleted_at: string | null }[]) {
-    out.set(r.path, { alive: !r.deleted_at && !(r.expires_at && new Date(r.expires_at).getTime() <= now), expiresAt: r.expires_at });
+  for (const r of (data ?? []) as { id: string; path: string; bytes: number | string | null; expires_at: string | null; deleted_at: string | null }[]) {
+    out.set(r.path, { id: r.id, bytes: r.bytes === null ? null : Number(r.bytes), alive: !r.deleted_at && !(r.expires_at && new Date(r.expires_at).getTime() <= now), expiresAt: r.expires_at });
   }
   return out;
 }
 
-async function sign(path: string | null, files: Map<string, FileInfo>): Promise<string | null> {
-  if (!path || !files.get(path)?.alive) return null;
+/** Signs one preview link; the transfer is noted in `issued` and logged once for the whole page (one insert). */
+async function sign(path: string | null, files: Map<string, FileInfo>, issued: FileInfo[]): Promise<string | null> {
+  const f = path ? files.get(path) : undefined;
+  if (!path || !f?.alive) return null;
   const s = await studioDb().bucket().createSignedUrl(path, 3600);
   if (s.error || !s.data) return null;
-  await logTransfer({ who: "browser", path });
+  issued.push(f);
   return s.data.signedUrl;
 }
 
@@ -215,7 +217,8 @@ async function syncFetching(assets: AssetRow[]): Promise<Map<string, JobRow>> {
 export async function assetViews(assets: AssetRow[]): Promise<AssetView[]> {
   const jobs = await syncFetching(assets);
   const files = await fileInfo(assets.flatMap((a) => [a.path, a.preview_path, a.card_path, a.cutout_path].filter(Boolean) as string[]));
-  return Promise.all(
+  const issued: FileInfo[] = [];
+  const views = await Promise.all(
     assets.map(async (a) => {
       const main = a.path ? files.get(a.path) : undefined;
       const fileGone = a.fetch_state === "ready" && Boolean(a.path) && !main?.alive;
@@ -248,9 +251,9 @@ export async function assetViews(assets: AssetRow[]): Promise<AssetView[]> {
         fetchState: a.fetch_state,
         failure: a.fetch_state === "failed" ? parseFailure(a.fetch_error) : null,
         job: job && isActive(job.status) ? toView(job) : null,
-        previewUrl: await sign(a.preview_path, files),
-        cardUrl: await sign(a.card_path, files),
-        cutoutUrl: await sign(a.cutout_path, files),
+        previewUrl: await sign(a.preview_path, files, issued),
+        cardUrl: await sign(a.card_path, files, issued),
+        cutoutUrl: await sign(a.cutout_path, files, issued),
         fileGone,
         expiresAt: main?.expiresAt ?? null,
         canFetchAgain: (fileGone || a.fetch_state === "failed") && Boolean(a.source_url) && a.source !== "upload",
@@ -258,6 +261,8 @@ export async function assetViews(assets: AssetRow[]): Promise<AssetView[]> {
       };
     }),
   );
+  await logTransfers(issued.map((f) => ({ who: "browser" as const, mediaFileId: f.id, bytes: f.bytes })));
+  return views;
 }
 
 export type SlotView = { slot: Slot; words: string; state: SlotState; asset: AssetView | null };

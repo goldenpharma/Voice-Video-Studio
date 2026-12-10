@@ -3,7 +3,8 @@ import { cn } from "@/components/ui/cn";
 import { formatBytes, formatINR, formatUSD } from "@/lib/format";
 import type { UsageView } from "@/lib/usage";
 
-const GB = 1024 ** 3;
+/** Supabase bills data out in decimal gigabytes. */
+const GB = 1e9;
 const group = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 const tone = (level: "ok" | "warn" | "stopped" | "high") => (level === "stopped" || level === "high" ? "red" : level === "warn" ? "amber" : "indigo");
 
@@ -70,7 +71,7 @@ export function MeterCards({ view }: { view: UsageView }) {
         <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
           {modal.overUsd > 0
             ? `Over the free credit by ${formatUSD(modal.overUsd)} — added to Paid services.`
-            : "An estimate. Free credit — not counted in the ₹1,000 unless it runs out."}
+            : `An estimate. Free credit — not counted in the ${formatINR(paid.capInr)} limit unless it runs out.`}
         </p>
       </Card>
 
