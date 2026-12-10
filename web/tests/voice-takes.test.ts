@@ -182,6 +182,7 @@ describe("worker reports", () => {
     });
     const t = db.rows("voice_takes")[0]!;
     expect(t).toMatchObject({ status: "review", wav_path: `${F}/voice_wav/t.wav`, duration_seconds: 3.85, peaks: [0.1, 0.5, 1] });
+    expect(db.rows("projects")[0]!.uses_ai).toBe(true); // Phase 11: a studio-made voice is an AI voice
     expect(db.rows("voice_chunks")[1]).toMatchObject({ status: "check", check_note: "Only 60% of the words matched what was heard.", attempt: 2 });
 
     // Accept anyway → every paragraph is Good or accepted → ready.

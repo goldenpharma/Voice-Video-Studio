@@ -21,6 +21,7 @@ import { sidesForWorker } from "@/lib/recordings";
 import { footageProblems } from "@/lib/recordings-core";
 import { isLook, validateSpec } from "@/lib/scenes/schema";
 import { paintAllQuote, type PaintAllQuote } from "@/lib/ai";
+import { markUsesAi } from "@/lib/uses-ai";
 import {
   DEFAULT_SOUND,
   MUSIC_SECONDS,
@@ -1033,6 +1034,8 @@ export async function onMusicComplete(job: JobRow, result: Record<string, unknow
   }
   if (track.asset_id) await studioDb().from("assets").update({ fetch_state: "ready", duration_seconds: num(result.duration_seconds) }).eq("id", track.asset_id);
   await studioDb().from("music_tracks").update(patch).eq("id", trackId);
+  // Phase 11: AI-made music marks the video as using AI (altered-content flag for the upload).
+  if (job.type === "music.generate") await markUsesAi(job.project_id);
 }
 
 // ---------------------------------------------------------------- "Preview this scene" (Phase 10)

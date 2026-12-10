@@ -250,6 +250,7 @@ describe("background music", () => {
     const job = db.rows("jobs")[0]!;
     await render.onMusicComplete(job as never, { duration_seconds: 42, lufs: -16 });
     expect(db.rows("music_tracks")[0]!.state).toBe("ready");
+    expect(db.rows("projects")[0]!.uses_ai).toBeUndefined(); // an uploaded track is not AI music (Phase 11)
     // The credit joins the project credits.
     const { projectCredits } = await import("@/lib/assets");
     const credits = await projectCredits(P);
@@ -262,6 +263,10 @@ describe("background music", () => {
     expect(r.ok).toBe(true);
     expect(started[0]).toMatchObject({ type: "music.generate", keys: ["elevenlabs_api_key"], spend: { meter: "paid", provider: "elevenlabs", amountUsd: 0.5 } });
     expect((started[0]!.spend as { amountInr: number }).amountInr).toBeCloseTo(0.5 * DEFAULT_SETTINGS.usd_inr_rate, 2);
+    // Phase 11: AI-made music marks the video as using AI (altered-content flag).
+    const job = db.rows("jobs")[0]!;
+    await render.onMusicComplete(job as never, { duration_seconds: 60, lufs: -16, path: `projects/${P}/music_track/12345678-1234-4123-8123-123456789012.mp3` });
+    expect(db.rows("projects")[0]!.uses_ai).toBe(true);
     elevenSaved = false;
     expect(await actions.makeMusicAction(P, "Calm lo-fi piano", 60)).toEqual({ ok: false, error: "Not connected yet — add your key in Settings" });
   });

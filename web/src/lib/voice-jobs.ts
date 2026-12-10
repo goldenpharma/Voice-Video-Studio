@@ -5,6 +5,7 @@ import { jobFolder, pathInFolder, type JobRow } from "@/lib/jobs-core";
 import { isStudioPath } from "@/lib/media-paths";
 import { loadChunks, loadTake, refreshTakeStatus } from "@/lib/voice-takes";
 import type { ChunkStatus } from "@/lib/voice-core";
+import { markUsesAi } from "@/lib/uses-ai";
 
 /** What happens in the app while and after the worker makes voices (registered in job-handlers.ts). */
 
@@ -92,6 +93,8 @@ export async function onVoiceComplete(job: JobRow, result: Record<string, unknow
   }
   await db.from("voice_takes").update(patch).eq("id", takeId);
   await refreshTakeStatus(takeId);
+  // Phase 11: a voice made by the studio for a video is an AI voice (altered-content flag for the upload).
+  if (patch.wav_path && take.project_id) await markUsesAi(take.project_id);
 }
 
 /** voice.preview finished: keep the 8-second sample on the voice (made once). */

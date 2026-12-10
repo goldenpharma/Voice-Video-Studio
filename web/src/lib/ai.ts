@@ -14,6 +14,9 @@ import { signedUrlFor } from "@/lib/voiceovers";
 import { addActivity, type Actor } from "@/lib/steps";
 import { isStudioPath } from "@/lib/media-paths";
 import type { Member } from "@/lib/members";
+import { markUsesAi } from "@/lib/uses-ai";
+
+export { markUsesAi };
 import {
   PAST_RESULTS,
   STYLE_SLUG_RE,
@@ -109,19 +112,6 @@ export async function moneyView(): Promise<MoneyView> {
   const b = await budgetStatus("paid");
   const note = budgetNote(b.level, b.percent);
   return { ...note, percent: b.percent, spentInr: b.spentInr, capInr: b.capInr, leftInr: b.capInr === null ? null : Math.max(0, b.capInr - b.spentInr) };
-}
-
-/** Altered-content flag (rule 3 / rule 10): any AI picture, clip, voice or music in a video marks it. */
-export async function markUsesAi(projectId: string | null | undefined): Promise<void> {
-  if (!projectId) return;
-  await studioDb()
-    .from("projects")
-    .update({ uses_ai: true })
-    .eq("id", projectId)
-    .then(
-      () => null,
-      () => null,
-    );
 }
 
 // ---------------------------------------------------------------- loading a scene
