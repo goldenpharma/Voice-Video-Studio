@@ -2,3 +2,6 @@
 __pycache__
 *.pyc
 .pytest_cache
+
+# Made by every build (scripts/build-record.mjs), read by the Self-test page
+web/src/lib/selftest/build-checks.json
