@@ -31,7 +31,7 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
 function Missing({ projectId, text }: { projectId: string | null; text: string }) {
   return (
     <Card className="mx-auto mt-10 flex max-w-md flex-col items-center gap-3 text-center" data-testid="editor-missing">
-      <p className="font-medium">{text}</p>
+      <h1 className="font-medium">{text}</h1>
       <Link
         href={projectId ? `/projects/${projectId}?tab=scenes` : "/"}
         className="inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500"
