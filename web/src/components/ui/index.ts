@@ -4,7 +4,7 @@ export { Pill, type PillTone } from "./Pill";
 export { Dialog } from "./Dialog";
 export { Tabs, type TabItem } from "./Tabs";
 export { Slider } from "./Slider";
-export { ToastProvider, useToast } from "./Toast";
+export { ToastProvider, useLiftToasts, useToast } from "./Toast";
 export { ProgressBar } from "./ProgressBar";
 export { EmptyState } from "./EmptyState";
 export { ErrorState } from "./ErrorState";

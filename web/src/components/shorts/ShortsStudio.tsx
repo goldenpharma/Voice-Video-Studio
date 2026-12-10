@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Clapperboard, Palette, Search, Sparkles } from "lucide-react";
-import { Button, Card, CostTag, Dialog, EmptyState, NotConnected, Tabs, useToast } from "@/components/ui";
+import { Button, Card, CostTag, Dialog, EmptyState, NotConnected, Tabs, useLiftToasts, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { askClaudeAction, findMomentsAction, makeShortsAction } from "@/app/(app)/shorts/actions";
 import { clock } from "@/lib/render-core";
@@ -40,6 +40,8 @@ const LOOK_NAME: Record<string, string> = {
 export function ShortsStudio({ data, workerOn, isOwner, initialTab }: { data: ShortsPageData; workerOn: boolean; isOwner: boolean; initialTab: "moments" | "made" }) {
   const router = useRouter();
   const toast = useToast();
+  const [makeBar, setMakeBar] = useState<HTMLDivElement | null>(null);
+  useLiftToasts(makeBar);
   const [tab, setTab] = useState<"moments" | "made">(initialTab);
   const [count, setCount] = useState(DEFAULT_COUNT);
   const [busy, setBusy] = useState<"find" | "claude" | null>(null);
@@ -224,7 +226,7 @@ export function ShortsStudio({ data, workerOn, isOwner, initialTab }: { data: Sh
                 }}
               />
             ) : null}
-            <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-white/95 p-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
+            <div ref={setMakeBar} data-testid="make-shorts-bar" className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-white/95 p-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
               <Button disabled={locked || picked.length === 0 || picked.length > MAX_PICKED || pickedBad} loading={making} onClick={make}>
                 <Clapperboard className="h-4 w-4" aria-hidden /> Make Shorts ({picked.length})
               </Button>
