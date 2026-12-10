@@ -217,3 +217,14 @@ to the job scratch folders).
   pan right, still with sway); in the doodle look it sits in a photo card unless the scene says full screen. An AI
   clip plays once, then holds its last frame with a 3% push-in. The AI-painted look is `render/engines/painted.py`.
 - Tests: `pytest tests/test_ai_adapters.py tests/test_ai_jobs.py` (a mock-made painted film renders and passes QC).
+
+## Timeline editor (Phase 12)
+
+- `audio.peaks` (cpu, free): the waveform file the editor draws (JSON, 20 points a second) for a voiceover or music
+  track; `voice.intake` now writes the voice peaks too, so the browser never downloads the WAV just to draw it.
+- Render jobs also return `scene_hashes` (the app's per-scene `edit_hash` echoed back) and one small late frame per
+  scene (`scene_thumb`, 320×180 JPEG).
+- `render.remix` (cpu): when only the sound changed (music, sound effects, levels), the earlier video's picture is
+  copied as-is (`-c:v copy`) and only the sound is mixed and mastered again (−14 LUFS, −1.5 dBTP); it refuses if the
+  timing changed.
+- Tests: `pytest tests/test_audio_peaks.py tests/test_render_jobs.py`.
