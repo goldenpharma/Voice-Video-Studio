@@ -424,7 +424,7 @@ export async function editorData(member: Member, editId: string): Promise<Editor
         videoUrl: x.status === "ready" ? await signedUrlFor(x.video_path, `${(row.name || "edited").replace(/[^\w .-]+/g, "").slice(0, 80) || "edited"} (edited).mp4`) : null,
         srtUrl: x.status === "ready" ? await signedUrlFor(x.srt_path, `${(row.name || "edited").replace(/[^\w .-]+/g, "").slice(0, 80) || "edited"} (edited).srt`) : null,
         expiresAt: f?.expires_at ?? null,
-        job: x.status === "exporting" ? await jobViewOf(x.job_id) : null,
+        job: x.status !== "ready" ? await jobViewOf(x.job_id) : null,
       };
     }),
   );

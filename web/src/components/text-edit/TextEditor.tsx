@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Captions, Eraser, Mic, PencilLine, Play, Redo2, RotateCcw, Scissors, Search, TimerReset, Undo2 } from "lucide-react";
+import { ArrowLeft, Captions, Eraser, FileDown, Mic, PencilLine, Play, Redo2, RotateCcw, Scissors, Search, TimerReset, Undo2 } from "lucide-react";
 import { Button, Card, NotConnected, Pill, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { useIsWide } from "@/components/editor/EditorScreen";
@@ -15,6 +15,7 @@ import { Transcript, blocksOf, scrollToWord, type WordMarks } from "./Transcript
 import { Player, type PlayerHandle } from "./Player";
 import { CaptionsDialog, FillersDialog, FindBar, FixWordDialog, PausesDialog } from "./Dialogs";
 import { RevoiceDialog } from "./RevoiceDialog";
+import { ExportDialog, ExportResult, Reattach } from "./ExportPanel";
 
 /**
  * Phase 13 — the Edit by text editor. Left: the transcript (select words, Delete to cut, Restore to bring back).
@@ -73,7 +74,7 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
   }, [state.revoices]);
   const lines = useMemo(() => Object.fromEntries(data.revoices.map((r) => [r.id, r.audioUrl])), [data.revoices]);
   const [found, setFound] = useState<Set<number>>(() => new Set());
-  const [dialog, setDialog] = useState<null | "fillers" | "pauses" | "fix" | "captions" | "revoice">(null);
+  const [dialog, setDialog] = useState<null | "fillers" | "pauses" | "fix" | "captions" | "revoice" | "export">(null);
   const [finding, setFinding] = useState(false);
   const marks: WordMarks = { cut: mask, selected: sel, current, revoiced, found };
 
@@ -196,6 +197,8 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
         </Card>
       ) : null}
 
+      {data.sourceExpired && data.status !== "reading" ? <Reattach data={data} onDone={() => startNav(() => router.refresh())} /> : null}
+
       {wide && editable ? (
         <div className="sticky top-0 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 bg-white/90 px-1 py-2 backdrop-blur dark:bg-zinc-950/90" role="toolbar" aria-label="Edit tools">
           <Button variant="secondary" className="min-w-11" aria-label={hist.undo ? `Undo ${hist.undo}` : "Undo"} disabled={!hist.undo || saving > 0} onClick={() => void history("undo")}>
@@ -215,6 +218,9 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
           </Button>
           <Button variant="secondary" onClick={() => setDialog("captions")}>
             <Captions className="h-4 w-4" aria-hidden /> Captions{data.captions.burn ? " (burned in)" : ""}
+          </Button>
+          <Button className="ml-auto" onClick={() => setDialog("export")} disabled={data.sourceExpired || data.status === "exporting"} data-testid="export-open">
+            <FileDown className="h-4 w-4" aria-hidden /> Export video
           </Button>
           {finding ? (
             <div className="basis-full">
@@ -279,6 +285,7 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
                 {summaryLine(duration, keep.total, keep.cuts)}
               </p>
             ) : null}
+            <ExportResult data={data} onDone={() => startNav(() => router.refresh())} />
           </div>
         </aside>
       </div>
@@ -294,6 +301,13 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
             styles={data.captions.styles}
             initial={{ styleId: data.captions.styleId, options: data.captions.options, burn: data.captions.burn }}
             onSaved={() => startNav(() => router.refresh())}
+          />
+          <ExportDialog
+            open={dialog === "export"}
+            onClose={() => setDialog(null)}
+            data={data}
+            summary={summaryLine(duration, keep.total, keep.cuts)}
+            onStarted={() => startNav(() => router.refresh())}
           />
           <RevoiceDialog
             open={dialog === "revoice"}
