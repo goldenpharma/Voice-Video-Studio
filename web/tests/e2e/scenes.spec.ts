@@ -130,7 +130,7 @@ test("owner reads the summary, filters the scenes and approves STOP 1", async ({
   await expect(page.getByText("Needs photo")).toBeVisible();
   await expectNoSideScroll(page);
   // Tapping a "Needs …" label opens that scene's edit panel (phones have no hover).
-  await page.getByRole("button", { name: /^Needs photo — edit scene \d+$/ }).click();
+  await page.getByRole("button", { name: /^Needs photo — fix scene \d+$/ }).click();
   const panel = page.getByRole("dialog", { name: /^Scene \d+$/ });
   await expect(panel).toBeVisible();
   await page.keyboard.press("Escape");

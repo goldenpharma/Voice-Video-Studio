@@ -331,7 +331,7 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
               type="button"
               disabled={readOnly}
               onClick={() => setEditing(s)}
-              aria-label={`${NEED_LABELS[nd as Need] ?? nd} — edit scene ${s.idx}`}
+              aria-label={`${NEED_LABELS[nd as Need] ?? nd} — fix scene ${s.idx}`}
               className="inline-flex min-h-11 items-center disabled:cursor-default"
             >
               <Pill tone={nd === "attention" ? "red" : "amber"}>{NEED_LABELS[nd as Need] ?? nd}</Pill>
