@@ -334,6 +334,22 @@ describe("a built video", () => {
     expect(again.ok && again.data!.editId).toBe(r.ok ? r.data!.editId : "");
   });
 
+  it("exporting a built video carries the Phase 12 caption word fixes into its captions and SRT (an edit's own fix wins)", async () => {
+    seed();
+    const r = await te.openBuiltVideo(OWNER as never, P);
+    const id = r.ok ? r.data!.editId : "";
+    await te.onEditIngestComplete(db.rows("jobs").at(-1) as never, { ...ingestResult(), words: null, pauses: null, keep_words: true, proxy_path: null, poster_path: null, peaks_path: null });
+    db.rows("caption_overrides").push(
+      { project_id: P, word_index: 1, word: "Nextel", text: "NEXTEL", new_cue: false },
+      { project_id: P, word_index: 4, word: "sold", text: "sowed", new_cue: false },
+      { project_id: P, word_index: 5, word: "stale", text: "ignored", new_cue: false },
+    );
+    await te.applyChange(OWNER as never, id, { fixes: { "4": "sold!" } }, "x");
+    expect((await te.startExport(OWNER as never, id, { srt: true, privateChecked: false })).ok).toBe(true);
+    const job = started.find((s) => s.type === "edit.export")!;
+    expect((job.input.words as { w: string }[]).map((w) => w.w)).toEqual(["The", "NEXTEL", "phone.", "It", "sold!", "badly."]);
+  });
+
   it("a re-voiced sentence goes into the project voiceover through the Phase 5 splice", async () => {
     seed();
     const r = await te.openBuiltVideo(OWNER as never, P);

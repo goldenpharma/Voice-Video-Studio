@@ -11,7 +11,8 @@ import { getSettings } from "@/lib/settings";
 import { addActivity } from "@/lib/steps";
 import { effectiveSentences } from "@/lib/timings-core";
 import { fileGone, fileState, getAlignment, getCurrentVoiceover, signedUrlFor, startSplice, storageHas } from "@/lib/voiceovers";
-import { listCaptionStyles } from "@/lib/captions";
+import { captionFixesOf, listCaptionStyles } from "@/lib/captions";
+import { fixedWords } from "@/lib/editor-core";
 import { readOptions, toStored, validOptions, type CaptionOptions } from "@/lib/captions-core";
 import { voiceMoney, voiceMoneyInfo } from "@/lib/voice-money";
 import { getVoiceRow, listVoiceCards, providerConnections, usableVoices } from "@/lib/voices";
@@ -697,6 +698,17 @@ export async function putRevoiceIn(member: Member, editId: string, revoiceId: st
 
 // ---------------------------------------------------------------- export
 
+/**
+ * A built video's words in the same order as the voiceover timings, so the Phase 12 caption word fixes (keyed by
+ * word number) reach its burned captions and SRT too; a fix made in this edit still wins. Stale fixes are ignored.
+ */
+async function withCaptionFixes(row: TextEditRow): Promise<TextWord[]> {
+  if (row.source_kind !== "render" || !row.project_id) return row.words;
+  const fixes = await captionFixesOf(row.project_id);
+  if (!Object.keys(fixes).length) return row.words;
+  return fixedWords(row.words, fixes).map(({ w, s, e }) => ({ w, s, e }));
+}
+
 export async function startExport(member: Member, editId: string, o: { srt: boolean; privateChecked: boolean }): Promise<Ok<{ exportId: string; jobId: string }> | Fail> {
   const row = await getEdit(editId);
   if (!row) return NOT_HERE;
@@ -740,7 +752,7 @@ export async function startExport(member: Member, editId: string, o: { srt: bool
     input: {
       edit_id: row.id,
       export_id: exportId,
-      words: fixedText(row.words, state.fixes).map(({ w, s, e }) => ({ w, s, e })),
+      words: fixedText(await withCaptionFixes(row), state.fixes).map(({ w, s, e }) => ({ w, s, e })),
       pauses: row.pauses,
       state: { cut: state.cut, short: state.short, revoices },
       duration: Number(row.duration_seconds) || 0,
