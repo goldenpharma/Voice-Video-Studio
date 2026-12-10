@@ -300,6 +300,68 @@ describe("after approval", () => {
   });
 });
 
+describe("rule 11 when a failed upload is switched back on (tidy-up)", () => {
+  async function failDirect(pid: string, at: Date) {
+    audit = true;
+    connected = true;
+    expect(await up.approveSchedule(OWNER, pid, at.toISOString(), fetch, NOW)).toMatchObject({ ok: true });
+    const u = db.rows("uploads").find((x) => x.project_id === pid)!;
+    await up.onYoutubeUploadFailed({ id: u.job_id, input: { upload_id: u.id } } as never, "yt_quota");
+    expect(u).toMatchObject({ status: "failed" });
+    return u;
+  }
+  /** P failed (no slot held); P2 then takes a time 2 hours away. */
+  async function slotTaken() {
+    const u = await failDirect(P, ist(12, 0));
+    audit = false;
+    expect(await up.approveSchedule(OWNER, P2, ist(12, 2).toISOString(), fetch, NOW)).toMatchObject({ ok: true });
+    return u;
+  }
+
+  it("hand-off switch: a slot taken by another video sends it back to the owner to re-pick", async () => {
+    const u = await slotTaken();
+    const r = await up.switchToHandoff(OWNER, P, fetch, NOW);
+    expect(r).toMatchObject({ ok: false, reason: "clash" });
+    expect((r as { error: string }).error).toContain("Next free slot");
+    expect(u).toMatchObject({ status: "awaiting_owner" });
+    expect(stepCalls.at(-1)).toMatchObject({ no: 11, state: "needs_owner" });
+    expect(started.filter((s) => s.type === "upload.pack_zip")).toHaveLength(1); // only P2's
+  });
+
+  it("direct retry: a slot taken by another video sends it back to the owner; nothing is uploaded", async () => {
+    const u = await slotTaken();
+    audit = true;
+    const before = started.filter((s) => s.type === "youtube.upload").length;
+    expect(await up.retryDirectUpload(OWNER, P, fetch, NOW)).toMatchObject({ ok: false, reason: "clash" });
+    expect(u).toMatchObject({ status: "awaiting_owner" });
+    expect(started.filter((s) => s.type === "youtube.upload")).toHaveLength(before);
+  });
+
+  it("a time that has passed is never re-activated, for either way back", async () => {
+    const u = await failDirect(P, ist(10, 12));
+    const later = ist(10, 13);
+    expect(await up.retryDirectUpload(OWNER, P, fetch, later)).toMatchObject({ ok: false, error: expect.stringContaining("That time has passed") });
+    expect(u).toMatchObject({ status: "awaiting_owner" });
+    Object.assign(u, { status: "failed" });
+    expect(await up.switchToHandoff(OWNER, P, fetch, later)).toMatchObject({ ok: false, error: expect.stringContaining("That time has passed") });
+    expect(u).toMatchObject({ status: "awaiting_owner" });
+    expect(db.rpcCalls.filter((c) => c.fn === "claim_publish_slot")).toHaveLength(1);
+  });
+
+  it("a free slot is claimed again through the database and keeps the failure count", async () => {
+    const u = await failDirect(P, ist(12, 0));
+    expect(await up.retryDirectUpload(OWNER, P, fetch, NOW)).toMatchObject({ ok: true });
+    const claims = db.rpcCalls.filter((c) => c.fn === "claim_publish_slot");
+    expect(claims).toHaveLength(2);
+    expect(claims[1]!.args).toMatchObject({ p_project: P, p_status: "uploading", p_mode: "api" });
+    expect(u).toMatchObject({ status: "uploading", fail_count: 1 });
+    await up.onYoutubeUploadFailed({ id: u.job_id, input: { upload_id: u.id } } as never, "yt_quota");
+    expect(await up.retryDirectUpload(OWNER, P, fetch, NOW)).toMatchObject({ ok: false, error: expect.stringContaining("twice") });
+    expect(await up.switchToHandoff(OWNER, P, fetch, NOW)).toMatchObject({ ok: true });
+    expect(db.rpcCalls.filter((c) => c.fn === "claim_publish_slot").at(-1)!.args).toMatchObject({ p_status: "approved_handoff", p_mode: "handoff" });
+  });
+});
+
 describe("Home reminder (A16.5)", () => {
   it("shows from 30 minutes after the publish time until step 12 is done", async () => {
     await up.approveSchedule(OWNER, P, ist(12, 0).toISOString(), fetch, NOW);

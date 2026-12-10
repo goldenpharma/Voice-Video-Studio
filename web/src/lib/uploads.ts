@@ -660,12 +660,64 @@ export async function markScheduled(member: Member, projectId: string, link: str
   return { ok: true, data: undefined, message: "Marked as scheduled." };
 }
 
-/** Owner, after a direct upload failed: switch this video to the hand-off pack. */
-export async function switchToHandoff(member: Member, projectId: string): Promise<Ok | Fail> {
+/**
+ * A `failed` upload does not hold its slot on the channel (rule 11), so another video may have taken it since.
+ * Before a failed upload is switched back on (hand-off or a direct retry) its time is checked again: a time that has
+ * passed (or is under 30 minutes away) sends it back to the owner to pick a new time; otherwise the slot is claimed
+ * again in the database (race-safe, 6-hour rule), and a clash also sends it back to the owner.
+ */
+async function reclaimFailedSlot(
+  member: Member,
+  u: UploadRow,
+  channel: Channel,
+  mode: "handoff" | "api",
+  fetchImpl: Fetch,
+  now: Date,
+): Promise<Ok | Fail> {
+  const at = u.publish_at ? new Date(u.publish_at) : null;
+  const actor = actorOf(member);
+  const backToOwner = async (why: string): Promise<Fail> => {
+    await patchUpload(u.id, { status: "awaiting_owner", error_code: null });
+    await studioDb().from("projects").update({ planned_publish_at: null, updated_at: new Date().toISOString() }).eq("id", u.project_id);
+    await setStep(u.project_id, 11, "needs_owner", why, { actor, activity: `Upload sent back to the owner to pick a new time: ${why}` }).catch(() => null);
+    return { ok: false, error: `${why} Pick a new time and approve it again.`, reason: "clash" };
+  };
+  const problem = at ? timeProblem(at, now) : "Pick a date and time.";
+  if (problem || !at) return backToOwner(problem ?? "Pick a date and time.");
+  const busy = await busyTimes(channel.id, u.project_id, fetchImpl, now);
+  const clash = clashInfo(at, busy, now, channel.name, u.project_id);
+  if (clash) return backToOwner(clash.text);
+  const { error } = await studioDb().rpc("claim_publish_slot", {
+    p_project: u.project_id,
+    p_channel: channel.id,
+    p_publish_at: at.toISOString(),
+    p_mode: mode,
+    p_status: mode === "api" ? "uploading" : "approved_handoff",
+    p_summary: u.summary_lines ?? [],
+    p_user: member.id,
+    p_busy: busy.filter((b) => b.source === "youtube").map((b) => b.at.toISOString()),
+  });
+  if (error) {
+    if (/slot_clash/.test(String(error.message ?? ""))) {
+      const fresh = await busyTimes(channel.id, u.project_id, fetchImpl, now);
+      const c = clashInfo(at, fresh, now, channel.name, u.project_id);
+      return backToOwner(c?.text ?? "Another video on this channel is less than 6 hours away.");
+    }
+    throw new Error("Could not save the upload");
+  }
+  // The claim resets the failure count; keep the real one so "twice failed → hand-off" still holds.
+  if (u.fail_count) await patchUpload(u.id, { fail_count: u.fail_count });
+  return { ok: true, data: undefined };
+}
+
+/** Owner, after a direct upload failed: switch this video to the hand-off pack (its time is checked again first). */
+export async function switchToHandoff(member: Member, projectId: string, fetchImpl: Fetch = fetch, now = new Date()): Promise<Ok | Fail> {
   if (member.role !== "owner") return { ok: false, error: "Only the owner can change this." };
+  const ctx = await context(projectId);
   const u = await readUpload(projectId);
-  if (!u || u.status !== "failed") return { ok: false, error: "This upload has not failed." };
-  await patchUpload(u.id, { mode: "handoff", status: "approved_handoff", error_code: null });
+  if (!ctx || !u || u.status !== "failed") return { ok: false, error: "This upload has not failed." };
+  const claimed = await reclaimFailedSlot(member, u, ctx.channel, "handoff", fetchImpl, now);
+  if (!claimed.ok) return claimed;
   const actor = actorOf(member);
   await setStep(projectId, 11, "running", `Approved for ${istLine(new Date(u.publish_at!))} — upload it in YouTube Studio.`, {
     actor,
@@ -676,7 +728,7 @@ export async function switchToHandoff(member: Member, projectId: string): Promis
 }
 
 /** Owner: try the direct upload again after a failure (refused when "Audit approved" is off — lib/jobs). */
-export async function retryDirectUpload(member: Member, projectId: string): Promise<Ok | Fail> {
+export async function retryDirectUpload(member: Member, projectId: string, fetchImpl: Fetch = fetch, now = new Date()): Promise<Ok | Fail> {
   if (member.role !== "owner") return { ok: false, error: "Only the owner can do this." };
   const ctx = await context(projectId);
   const u = await readUpload(projectId);
@@ -686,8 +738,9 @@ export async function retryDirectUpload(member: Member, projectId: string): Prom
   const video = await finalVideo(projectId);
   if (!pack || !video || video.gone) return { ok: false, error: "The video was deleted after 24 hours. Rebuild it (only takes a few minutes) and come back." };
   const desc = await loadDescription(projectId);
+  const claimed = await reclaimFailedSlot(member, u, ctx.channel, "api", fetchImpl, now);
+  if (!claimed.ok) return claimed;
   await setStep(projectId, 11, "todo", null, { actor: actorOf(member), activity: null }).catch(() => null);
-  await patchUpload(u.id, { status: "uploading", error_code: null });
   const r = await startYoutubeUpload(member, projectId, u, pack, video, ctx.channel, desc);
   if (!r.ok) {
     await patchUpload(u.id, { status: "failed", error_code: r.code, fail_count: u.fail_count + 1 });
