@@ -60,6 +60,11 @@ export function clipSeconds(v: unknown): number {
   return Math.min(CLIP_SECONDS.max, Math.max(CLIP_SECONDS.min, n));
 }
 
+/** Pictures an AI-painted video needs before it is planned: about one every 6 seconds (scenes run 3–12 s). */
+export function estimatePictures(durationSeconds: number): number {
+  return durationSeconds > 0 ? Math.max(1, Math.ceil(durationSeconds / 6)) : 0;
+}
+
 /** "About 120 pictures × ₹0.50 = ₹60. This month's budget left: ₹940." */
 export function paintedEstimate(pictures: number, unitInr: number, leftInr: number | null): string {
   const n = Math.max(0, Math.round(pictures));

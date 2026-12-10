@@ -46,6 +46,7 @@ function planOpts(o: unknown): PlanOptions {
     musicOn: v.musicOn === true,
     notes: typeof v.notes === "string" ? v.notes.slice(0, 2000) : "",
     chapterNo: Number.isInteger(v.chapterNo) ? (v.chapterNo as number) : null,
+    paintedStyle: typeof v.paintedStyle === "string" ? v.paintedStyle.slice(0, 40) : null,
   };
 }
 

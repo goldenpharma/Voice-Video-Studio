@@ -4,7 +4,10 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Download, Film, Lock, Music, Send, ThumbsUp, Trash2, Wand2, XCircle } from "lucide-react";
-import { Button, Card, CardHint, CardTitle, CostTag, NotConnected, Pill, inputClass, useToast } from "@/components/ui";
+import { Button, Card, CardHint, CardTitle, CostTag, Dialog, NotConnected, Pill, inputClass, useToast } from "@/components/ui";
+import { paintAllAction } from "@/app/(app)/projects/[id]/ai-actions";
+import { paintedLine } from "@/lib/ai-core";
+import { formatINR } from "@/lib/format";
 import { cn } from "@/components/ui/cn";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { UploadDrop } from "@/components/voiceover/UploadDrop";
@@ -97,7 +100,102 @@ function Player({ url, error, testId }: { url: string | null; error: string | nu
 
 // ---------------------------------------------------------------- readiness
 
-function ReadinessCard({ projectId, data }: { projectId: string; data: BuildView }) {
+/** "AI pictures: 96 of 120 painted" + Paint all missing (one confirm with the total; stops at the budget by itself). */
+function PaintAllLine({ projectId, data, isOwner, readOnly }: { projectId: string; data: BuildView; isOwner: boolean; readOnly: boolean }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const r = data.readiness;
+  const clipsMissing = r.ai.missing.filter((m) => m.need === "ai_clip");
+  const q = r.paint;
+  const allPainted = r.aiPictures.ready >= r.aiPictures.needed;
+  const take = q ? Math.min(q.fits, q.missing) : 0;
+  return (
+    <>
+      {r.aiPictures.needed > 0 ? (
+        <Tick ok={allPainted} testId="ready-ai">
+          {paintedLine(r.aiPictures.ready, r.aiPictures.needed)}
+          {!allPainted ? <span className="block text-xs text-zinc-500 dark:text-zinc-400">The sample shows a quiet card for scenes not painted yet; the full video needs every picture.</span> : null}
+          {!allPainted && q ? (
+            <span className="mt-2 flex flex-wrap items-center gap-2">
+              {q.connected ? (
+                <>
+                  <Button size="sm" variant="secondary" disabled={readOnly || busy || Boolean(jobId) || q.missing === 0 || q.fits === 0} onClick={() => setConfirm(true)}>
+                    Paint all missing
+                  </Button>
+                  <CostTag inr={q.totalInr} />
+                  {q.fits < q.missing ? <span className="text-xs text-amber-700 dark:text-amber-400">Only {q.fits} of {q.missing} fit in this month&apos;s budget.</span> : null}
+                </>
+              ) : (
+                <NotConnected isOwner={isOwner} what="RunPod" />
+              )}
+            </span>
+          ) : null}
+          {jobId ? (
+            <span className="mt-2 block">
+              <JobProgress
+                jobId={jobId}
+                onFinished={() => {
+                  setJobId(null);
+                  router.refresh();
+                }}
+              />
+            </span>
+          ) : null}
+        </Tick>
+      ) : null}
+      {clipsMissing.length ? (
+        <Tick ok={false} testId="ready-ai-clips">
+          AI clip not chosen yet in scene{clipsMissing.length > 1 ? "s" : ""} {clipsMissing.map((m) => m.idx).join(", ")} — make it and press Use on the Scenes tab.
+        </Tick>
+      ) : null}
+      {q && confirm ? (
+        <li className="list-none">
+        <Dialog
+          open={confirm}
+          onClose={() => setConfirm(false)}
+          title="Paint all missing pictures?"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setConfirm(false)}>
+                Cancel
+              </Button>
+              <Button
+                loading={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const res = await paintAllAction(projectId);
+                    if (!res.ok || !res.data) toast(res.ok ? "Could not start painting." : res.error, "error");
+                    else {
+                      setJobId(res.data.jobId);
+                      toast(res.message ?? "Painting.", "ok");
+                    }
+                  } finally {
+                    setBusy(false);
+                    setConfirm(false);
+                  }
+                }}
+              >
+                Paint {take} — about {formatINR(Math.round(take * q.unitInr * 100) / 100)}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm">
+            {q.missing} picture{q.missing === 1 ? "" : "s"} × {formatINR(q.unitInr)} = about {formatINR(q.totalInr)}.{q.leftInr !== null ? ` This month's budget left: ${formatINR(q.leftInr)}.` : ""}
+          </p>
+          {q.fits < q.missing ? <p className="text-sm text-amber-700 dark:text-amber-400">It stops by itself at the budget: {q.fits} will be painted and {q.missing - q.fits} left for later.</p> : null}
+        </Dialog>
+        </li>
+      ) : null}
+    </>
+  );
+}
+
+function ReadinessCard({ projectId, data, isOwner = false, readOnly = false }: { projectId: string; data: BuildView; isOwner?: boolean; readOnly?: boolean }) {
   const r = data.readiness;
   const allMedia = r.media.needed === 0 || r.media.ready === r.media.needed;
   return (
@@ -124,6 +222,7 @@ function ReadinessCard({ projectId, data }: { projectId: string; data: BuildView
             </>
           ) : null}
         </Tick>
+        {r.ai.needed > 0 ? <PaintAllLine projectId={projectId} data={data} isOwner={isOwner} readOnly={readOnly} /> : null}
         {r.look === "cards" ? (
           <Tick ok={!r.footage.length} testId="ready-recordings">
             Recordings{r.footage.length ? "" : ": every footage scene has its side and section"}
@@ -573,7 +672,7 @@ function FullCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
 export function BuildPanel(props: Props) {
   return (
     <div className="space-y-4" data-testid="build-panel">
-      <ReadinessCard projectId={props.projectId} data={props.data} />
+      <ReadinessCard projectId={props.projectId} data={props.data} isOwner={props.isOwner} readOnly={props.readOnly} />
       <SoundCard {...props} />
       <SampleCard {...props} />
       <FullCard {...props} />

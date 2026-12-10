@@ -152,23 +152,24 @@ export function workerScenes(
   slots: SlotIn[],
   assets: AssetIn[],
   fileGone: (path: string) => boolean = () => false,
-): { scenes: WorkerScene[]; files: Record<string, string>; media: MediaReadiness } {
+): { scenes: WorkerScene[]; files: Record<string, string>; media: MediaReadiness; ai: MediaReadiness } {
   const byId = new Map(assets.map((a) => [a.id, a]));
   const files: Record<string, string> = {};
   const media: MediaReadiness = { needed: 0, ready: 0, missing: [] };
+  const ai: MediaReadiness = { needed: 0, ready: 0, missing: [] };
   const out: WorkerScene[] = [];
   for (const s of [...scenes].sort((a, b) => a.t0 - b.t0)) {
     const need = mediaNeedFor(s.kind, s.spec ?? {});
     const ws: WorkerScene = { id: s.id, idx: s.idx, chapter_no: s.chapter_no || 1, t0: s.t0, t1: s.t1, kind: s.kind, spec: s.spec ?? {}, spec_hash: s.spec_hash };
     if (s.kind === "ai_picture" || s.kind === "ai_clip") {
       // Phase 11: the painted picture or the clip in use (only an asset of the same kind; never a real photo's slot).
-      media.needed += 1;
+      ai.needed += 1;
       const row = slots.find((r) => r.scene_id === s.id && r.slot === "main");
       const a = row?.asset_id ? byId.get(row.asset_id) : undefined;
       if (!a || a.kind !== s.kind || a.fetch_state !== "ready" || !a.path || fileGone(a.path)) {
-        media.missing.push({ idx: s.idx, description: s.description, need: s.kind });
+        ai.missing.push({ idx: s.idx, description: s.description, need: s.kind });
       } else {
-        media.ready += 1;
+        ai.ready += 1;
         const key = `a_${a.id.replace(/-/g, "").slice(0, 12)}_ai`;
         files[key] = a.path;
         ws.slots = { main: { asset_id: a.id, file: key, made: "", crop: null, gate: "pass" } };
@@ -196,7 +197,7 @@ export function workerScenes(
     }
     out.push(ws);
   }
-  return { scenes: out, files, media };
+  return { scenes: out, files, media, ai };
 }
 
 /** Photo scenes still missing a usable photo, and AI scenes not painted yet (Phase 11), block the full video. */

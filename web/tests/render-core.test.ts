@@ -76,11 +76,9 @@ describe("worker scene list", () => {
     expect(out.scenes[0]!.slots!.main).toMatchObject({ asset_id: A1, made: "", gate: "pass" });
     expect(out.files[out.scenes[0]!.slots!.main!.file]).toBe(`projects/p/ai_picture/${A1}.png`);
     expect(out.scenes[2]!.slots).toBeUndefined(); // rule 2: an AI picture never fills a real-photo scene
-    expect(out.media.missing.map((m) => [m.idx, m.need])).toEqual([
-      [2, "ai_clip"],
-      [3, "photo"],
-    ]);
-    expect(blocksFull(out.media)).toBe(true);
+    expect(out.ai).toEqual({ needed: 2, ready: 1, missing: [{ idx: 2, description: "Waves", need: "ai_clip" }] });
+    expect(out.media.missing.map((m) => [m.idx, m.need])).toEqual([[3, "photo"]]);
+    expect(blocksFull(out.ai)).toBe(true);
     expect(blocksFull({ needed: 1, ready: 0, missing: [{ idx: 1, description: "", need: "ai_picture" }] })).toBe(true);
   });
 

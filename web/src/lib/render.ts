@@ -20,6 +20,7 @@ import type { Member } from "@/lib/members";
 import { sidesForWorker } from "@/lib/recordings";
 import { footageProblems } from "@/lib/recordings-core";
 import { isLook, validateSpec } from "@/lib/scenes/schema";
+import { paintAllQuote, type PaintAllQuote } from "@/lib/ai";
 import {
   DEFAULT_SOUND,
   MUSIC_SECONDS,
@@ -229,6 +230,10 @@ type Readiness = {
   problem: string | null;
   /** Cards look: footage scenes whose side recording or section is missing (blocks the full video). */
   footage: string[];
+  /** Phase 11: AI pictures / clips in use (an unpainted scene blocks the full video), and "Paint all missing". */
+  ai: MediaReadiness;
+  aiPictures: { needed: number; ready: number };
+  paint: PaintAllQuote | null;
 };
 
 type Prepared = {
@@ -260,8 +265,8 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
   if (!(duration > 0)) return no("Check the voiceover first.");
   const chapters = planChapters(await getChapters(projectId), sentences, duration, project.title).map((c) => ({ no: c.no, title: c.title, t0: c.t0 }));
   const built = await mediaFor(projectId, scenes);
-  if (kind === "full" && blocksFull(built.media)) {
-    const first = built.media.missing.find((m) => m.need === "photo" || m.need === "ai_picture" || m.need === "ai_clip")!;
+  if (kind === "full" && (blocksFull(built.media) || blocksFull(built.ai))) {
+    const first = [...built.media.missing, ...built.ai.missing].sort((a, b) => a.idx - b.idx).find((m) => m.need === "photo" || m.need === "ai_picture" || m.need === "ai_clip")!;
     if (first.need === "ai_picture") return no(`Scene ${first.idx} still needs its AI picture. Paint it on the Scenes tab (or press “Paint all missing” here) — the full video cannot use a placeholder.`);
     if (first.need === "ai_clip") return no(`Scene ${first.idx} still needs its AI clip. Make it and press Use on the Scenes tab — the full video cannot use a placeholder.`);
     return no(`Scene ${first.idx} still needs a photo. Add it on the Photos tab — the full video cannot use a “Photo missing” placeholder.`);
@@ -408,6 +413,12 @@ export async function buildView(projectId: string): Promise<BuildView | null> {
     planApproved,
     voiceAccepted,
     media: built?.media ?? { needed: 0, ready: 0, missing: [] },
+    ai: built?.ai ?? { needed: 0, ready: 0, missing: [] },
+    aiPictures: (() => {
+      const needed = scenes.filter((s) => s.kind === "ai_picture").length;
+      return { needed, ready: needed - (built?.ai.missing.filter((m) => m.need === "ai_picture").length ?? 0) };
+    })(),
+    paint: scenes.some((s) => s.kind === "ai_picture") ? await paintAllQuote(projectId).catch(() => null) : null,
     look: plan?.look ?? null,
     problem: !planApproved ? "Approve the scene plan (step 4) first." : !voiceAccepted ? "Check and accept the voiceover first." : plan && !BUILT_LOOKS.includes(plan.look) ? `The ${plan.look} look is built in a later phase.` : null,
   };

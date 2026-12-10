@@ -238,6 +238,8 @@ export type ScenesView = {
   sides: SideOption[];
   /** Cards look: the timed words of the first minute (hook captions are filled from them and snap to them). */
   wordTimes: WordTime[];
+  /** AI-painted look (Phase 11): the styles to pick from, the video's style and the cost estimate. */
+  painted: { styles: { slug: string; name: string }[]; style: string | null; unitInr: number; leftInr: number | null; pictures: number };
 };
 
 export async function scenesView(projectId: string): Promise<ScenesView | null> {
@@ -293,6 +295,28 @@ export async function scenesView(projectId: string): Promise<ScenesView | null> 
     script: project.script_text ?? "",
     duration: ctx?.duration ?? 0,
     ...(await cardsExtras(look, projectId, ctx)),
+    painted: await paintedExtras(projectId, scenes, ctx?.duration ?? 0),
+  };
+}
+
+/** Styles, the video's painted style, ₹ per picture and the month's budget left, for the AI-painted look's estimate. */
+async function paintedExtras(projectId: string, scenes: SceneRow[], duration: number): Promise<ScenesView["painted"]> {
+  const { listStyles, aiPrices, moneyView } = await import("@/lib/ai");
+  const { pictureCost, pickStyle, estimatePictures } = await import("@/lib/ai-core");
+  const [styles, prices, money, row] = await Promise.all([
+    listStyles().catch(() => []),
+    aiPrices().catch(() => ({ pictureUsd: 0.005, clipUsdPerSecond: 0.06, rate: 95 })),
+    moneyView().catch(() => null),
+    studioDb().from("projects").select("painted_style_slug").eq("id", projectId).maybeSingle(),
+  ]);
+  const saved = (row.data as { painted_style_slug?: string | null } | null)?.painted_style_slug ?? null;
+  const planned = scenes.filter((s) => s.kind === "ai_picture").length;
+  return {
+    styles: styles.filter((x) => x.enabled).map((x) => ({ slug: x.slug, name: x.name })),
+    style: pickStyle(styles, saved, null)?.slug ?? null,
+    unitInr: pictureCost(prices.pictureUsd, prices.rate).inr,
+    leftInr: money?.leftInr ?? null,
+    pictures: planned || estimatePictures(duration),
   };
 }
 
@@ -318,12 +342,28 @@ async function cardsExtras(look: Look, projectId: string, ctx: Ctx | null): Prom
 
 // ---------------------------------------------------------------- planning with Claude
 
-export type PlanOptions = { look: string; characterStyle: string; musicOn: boolean; notes: string; chapterNo?: number | null };
+export type PlanOptions = { look: string; characterStyle: string; musicOn: boolean; notes: string; chapterNo?: number | null; paintedStyle?: string | null };
 
 async function planBusy(plan: PlanRow | null): Promise<boolean> {
   if (!plan?.job_id) return false;
   const j = await loadJob(plan.job_id);
   return Boolean(j && isActive(j.status));
+}
+
+/**
+ * The painted style the planner is told (Phase 11): the one picked on the plan card for the AI-painted look (saved on the
+ * video), else the video's saved style, else the first style switched on. Its slug goes in each ai_picture scene.
+ */
+async function plannerStyle(projectId: string, opts: PlanOptions): Promise<string> {
+  const { listStyles, isStyleSlug } = await import("@/lib/ai");
+  const { pickStyle } = await import("@/lib/ai-core");
+  const styles = await listStyles().catch(() => []);
+  const { data } = await studioDb().from("projects").select("painted_style_slug").eq("id", projectId).maybeSingle();
+  const saved = (data as { painted_style_slug?: string | null } | null)?.painted_style_slug ?? null;
+  const want = isStyleSlug(opts.paintedStyle) ? opts.paintedStyle : null;
+  const picked = pickStyle(styles, want, saved);
+  if (picked && opts.look === "painted" && picked.slug !== saved) await studioDb().from("projects").update({ painted_style_slug: picked.slug }).eq("id", projectId);
+  return picked?.slug ?? "cinematic illustration";
 }
 
 /** "Plan scenes with Claude" (whole video) or "Plan this chapter". Cost shown first; refused over the Claude limit. */
@@ -353,7 +393,7 @@ export async function startScenePlan(me: Member, projectId: string, opts: PlanOp
     notes,
     ai_clip_cap: ctx.settings.ai_clips_per_video,
     ai_clips_used: others.filter((s) => s.kind === "ai_clip").length,
-    style: "cinematic illustration",
+    style: await plannerStyle(projectId, opts),
     chapters,
     pauses: ctx.pauses,
     duration: ctx.duration,
@@ -655,7 +695,7 @@ export async function startSceneRedo(me: Member, projectId: string, sceneId: str
     channel: profile(e.ctx.channel),
     look: e.plan.look,
     character_style: e.plan.character_style,
-    style: "cinematic illustration",
+    style: await plannerStyle(projectId, { look: e.plan.look, characterStyle: e.plan.character_style, musicOn: e.plan.music_on, notes: "" }),
     scene: { idx: s.idx, t0: s.t0, t1: s.t1, kind: s.kind, spec: s.spec, description: s.description },
     words: wordsFor(e.ctx.sentences, s.sentence_from, s.sentence_to),
     hint: h,

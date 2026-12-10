@@ -7,6 +7,7 @@ import { Button, Card, CardHint, CardTitle, CostTag, Dialog, NotConnected, Pill,
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { ContentCheckLine } from "@/components/content/ContentCheckLine";
 import { SceneEditPanel } from "@/components/scenes/SceneEditPanel";
+import { paintedEstimate } from "@/lib/ai-core";
 import { checkContent } from "@/lib/content-check";
 import { formatDuration } from "@/lib/format";
 import { LOOK_LABELS, LOOKS } from "@/lib/channels-core";
@@ -53,6 +54,7 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
   const [pending, start] = useTransition();
   const plan = data.plan;
   const [look, setLook] = useState(data.look);
+  const [paintedStyle, setPaintedStyle] = useState<string>(data.painted.style ?? "");
   const [style, setStyle] = useState(data.characterStyle);
   const [musicOn, setMusicOn] = useState(data.musicOn);
   const [notes, setNotes] = useState(plan?.notes ?? "");
@@ -130,6 +132,24 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
             </div>
           </fieldset>
         ) : null}
+        {look === "painted" ? (
+          <div className="text-sm sm:col-span-2" data-testid="painted-style">
+            <label className="block">
+              <span className="mb-1 block font-medium">Painting style for the whole video</span>
+              <select className={inputClass} value={paintedStyle} disabled={approved || readOnly} onChange={(e) => setPaintedStyle(e.target.value)}>
+                {data.painted.styles.map((s) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="mt-1 text-zinc-600 dark:text-zinc-400" data-testid="painted-estimate">
+              {paintedEstimate(data.painted.pictures, data.painted.unitInr, data.painted.leftInr)}
+            </p>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">Real products and buildings still use real photos. Pictures are paid when they are painted, after the plan is approved.</p>
+          </div>
+        ) : null}
         <p className="text-sm">
           <span className="font-medium">AI clips allowed in this video: {data.aiClipCap}</span>
           <span className="block text-xs text-zinc-500 dark:text-zinc-400">{isOwner ? "Change it in Settings → Budget." : "Set by the owner in Settings."}</span>
@@ -158,7 +178,7 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
             <Button
               disabled={!canPlan || pending || Boolean(notesCheck.message) || data.claude.stopped || Boolean(planJob)}
               loading={pending}
-              onClick={() => act(() => planScenesAction(projectId, { look, characterStyle: style, musicOn, notes }), (d) => d?.jobId && (setPlanJob(d.jobId), setShowPlanCard(false)))}
+              onClick={() => act(() => planScenesAction(projectId, { look, characterStyle: style, musicOn, notes, paintedStyle: look === "painted" ? paintedStyle : null }), (d) => d?.jobId && (setPlanJob(d.jobId), setShowPlanCard(false)))}
             >
               Plan scenes with Claude
             </Button>
