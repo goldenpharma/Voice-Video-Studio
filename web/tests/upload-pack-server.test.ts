@@ -48,7 +48,7 @@ vi.mock("@/lib/steps", () => ({
   }),
   addActivity: vi.fn(async () => undefined),
 }));
-vi.mock("@/lib/storage", () => ({ registerFile: vi.fn(async () => undefined) }));
+vi.mock("@/lib/storage", () => ({ registerFile: vi.fn(async () => undefined), signedDownloadUrl: vi.fn(async (p: string) => `https://signed/${p}`) }));
 vi.mock("@/lib/voices", () => ({ deleteStoredFiles: vi.fn(async () => undefined) }));
 vi.mock("@/lib/voiceovers", () => ({
   getCurrentVoiceover: vi.fn(async () => ({ id: "vo1", source: "take" })),

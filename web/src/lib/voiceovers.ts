@@ -4,7 +4,7 @@ import { startJob, loadJob } from "@/lib/jobs";
 import { getChannelById } from "@/lib/channels";
 import { getProject, updateProject } from "@/lib/projects";
 import { addActivity, getSteps, setStep, type Actor } from "@/lib/steps";
-import { registerFile } from "@/lib/storage";
+import { registerFile, signedDownloadUrl } from "@/lib/storage";
 import { listPronunciations } from "@/lib/voices";
 import { jobTypeDef } from "@/lib/job-types";
 import { jobFolder, pathInFolder, toView, type JobRow, type JobView } from "@/lib/jobs-core";
@@ -87,8 +87,7 @@ export function fileGone(f: FileState, now = Date.now()): boolean {
 export async function signedUrlFor(path: string | null, downloadName?: string): Promise<string | null> {
   const f = await fileState(path);
   if (!path || fileGone(f)) return null;
-  const s = downloadName ? await studioDb().bucket().createSignedUrl(path, 3600, { download: downloadName }) : await studioDb().bucket().createSignedUrl(path, 3600);
-  return s.error || !s.data ? null : s.data.signedUrl;
+  return signedDownloadUrl(path, 3600, { who: "browser", ...(downloadName ? { download: downloadName } : {}) });
 }
 
 async function brandMap(channelId: string): Promise<Record<string, string>> {

@@ -23,6 +23,7 @@ import {
 } from "@/lib/jobs-core";
 import type { SecretName } from "@/lib/secret-names";
 import { accessTokenFor } from "@/lib/youtube-oauth";
+import { signedDownloadUrl } from "@/lib/storage";
 
 /**
  * Rule 15: job types that put a video on YouTube through the API. They are refused unless the owner has ticked
@@ -154,9 +155,9 @@ export async function sendJob(job: JobRow, cfgIn?: WorkerConfig | null): Promise
   const fileUrls: Record<string, string> = {};
   const files = (input._files ?? {}) as Record<string, string>;
   for (const [name, path] of Object.entries(files)) {
-    const s = await studioDb().bucket().createSignedUrl(path, WORKER_LINK_SECONDS);
-    if (s.error || !s.data) return { ok: false, code: "input_missing" };
-    fileUrls[name] = s.data.signedUrl;
+    const url = await signedDownloadUrl(path, WORKER_LINK_SECONDS, { who: "worker", jobId: job.id });
+    if (!url) return { ok: false, code: "input_missing" };
+    fileUrls[name] = url;
   }
 
   const body = {

@@ -1,5 +1,6 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
+import { signedDownloadUrl } from "@/lib/storage";
 import { secretStatus } from "@/lib/secrets";
 import { PROVIDERS, isVoiceProvider, type VoiceLanguage, type VoiceProvider } from "@/lib/voice-core";
 
@@ -128,8 +129,7 @@ export async function signedUrlForPath(path: string | null): Promise<string | nu
   const { data } = await db.from("media_files").select("id, deleted_at, expires_at").eq("path", path).maybeSingle();
   const row = data as { deleted_at: string | null; expires_at: string | null } | null;
   if (!row || row.deleted_at || (row.expires_at && new Date(row.expires_at).getTime() <= Date.now())) return null;
-  const s = await db.bucket().createSignedUrl(path, 3600);
-  return s.error || !s.data ? null : s.data.signedUrl;
+  return signedDownloadUrl(path, 3600, { who: "browser" });
 }
 
 /** Deletes stored files now (storage + their records). Used for a deleted take or a deleted clone. */

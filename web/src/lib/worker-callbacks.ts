@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { studioDb } from "@/lib/supabase/service";
-import { registerFile } from "@/lib/storage";
+import { registerFile, signedDownloadUrl } from "@/lib/storage";
 import { isStudioPath, mediaPath } from "@/lib/media-paths";
 import { settleSpend } from "@/lib/budget";
 import { setStep } from "@/lib/steps";
@@ -129,9 +129,9 @@ export async function handleDownloadUrl(raw: string, headers: Headers): Promise<
   if (!file || file.deleted_at || (file.expires_at && new Date(file.expires_at).getTime() <= Date.now())) {
     return reply(404, { ok: false, error: "file_gone" });
   }
-  const s = await studioDb().bucket().createSignedUrl(d.path, WORKER_LINK_SECONDS);
-  if (s.error || !s.data) return reply(502, { ok: false, error: "storage_failed" });
-  return reply(200, { ok: true, url: s.data.signedUrl });
+  const url = await signedDownloadUrl(d.path, WORKER_LINK_SECONDS, { who: "worker", jobId: job.id });
+  if (!url) return reply(502, { ok: false, error: "storage_failed" });
+  return reply(200, { ok: true, url });
 }
 
 // ---------------------------------------------------------------- complete
