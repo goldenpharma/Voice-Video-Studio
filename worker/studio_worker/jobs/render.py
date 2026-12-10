@@ -1,5 +1,8 @@
 """Phase 9 jobs: render.sample (STOP 2's 2-minute sample), render.full (the full film, or one half of a film over
 20 minutes), render.join (joins the two halves and does the sound). All on the CPU pool (Modal credit, no ₹ cost).
+Phase 12: every finished render also reports the hash each scene was built from (`scene_hashes`, for "Changed — not
+rebuilt yet") and one small late frame per scene (`thumbs`, 320×180 JPEG, for the editor's scene strip);
+render.remix re-does only the sound of a finished video (music / sound effects changed) — the picture is copied as is.
 
 All rendering runs here on the worker, never on Vercel. Rule 16: one loudness pass to −14 LUFS / −1.5 dBTP and the
 picture and sound lengths within 0.05 s (measured, reported). Rule 17: doodle look. Rule 6: everything this job makes
@@ -106,9 +109,11 @@ def _finish(ctx: Any, data: dict[str, Any], kind: str, picture: Path, frames: in
     out = encode.mux(picture, sound, ctx.scratch / ("sample.mp4" if kind == "sample" else "video.mp4"))
     ctx.progress(90, "Checking the video", force=True)
     checks = qc.run(out, scenes, spans, data, kind)
+    late = checks.pop("_late_frames", [])
     ctx.progress(95, "Saving the video", force=True)
     path = ctx.upload(out, "render_sample" if kind == "sample" else "render_full", "video/mp4")
     sheet = qc.contact_sheet(ctx, out, scenes, spans, data, upload=True)
+    thumbs = scene_thumbs(ctx, scenes, spans, late)
     return {
         "render_id": data.get("render_id"),
         "kind": kind,
@@ -118,9 +123,37 @@ def _finish(ctx: Any, data: dict[str, Any], kind: str, picture: Path, frames: in
         "frames_total": frames,
         "scenes_drawn": drawn,
         "scenes_reused": reused,
+        "scene_hashes": scene_hashes(scenes, spans),
+        "thumbs": thumbs,
         **checks,
         **sheet,
     }
+
+
+THUMB = (320, 180)
+
+
+def scene_hashes(scenes: list[dict[str, Any]], spans: list[tl.Span]) -> dict[str, str]:
+    """{scene id: the hash it was built from} for the scenes in this render (the app's edit hash, else the spec hash)."""
+    out: dict[str, str] = {}
+    for sp in spans:
+        sc = scenes[sp.index]
+        if sc.get("id"):
+            out[str(sc["id"])] = str(sc.get("edit_hash") or sc.get("spec_hash") or "")
+    return out
+
+
+def scene_thumbs(ctx: Any, scenes: list[dict[str, Any]], spans: list[tl.Span], late: list[Any]) -> list[dict[str, Any]]:
+    """One late frame per scene as a 320×180 JPEG (about 15 KB), uploaded as a 24-hour working file."""
+    out: list[dict[str, Any]] = []
+    for k, (sp, frame) in enumerate(zip(spans, late)):
+        sc = scenes[sp.index]
+        if not sc.get("id"):
+            continue
+        p = ctx.scratch / f"thumb_{k:04d}.jpg"
+        Image.fromarray(frame).resize(THUMB, Image.LANCZOS).save(p, quality=78)
+        out.append({"scene_id": str(sc["id"]), "scene_idx": int(sc.get("idx") or 0), "path": ctx.upload(p, "scene_thumb", "image/jpeg")})
+    return out
 
 
 def _spans(data: dict[str, Any], scenes: list[dict[str, Any]]) -> tuple[list[tl.Span], float]:
@@ -237,3 +270,43 @@ def scene_stills(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         Image.fromarray(eng.frame(prep, i)).resize((960, 540), Image.LANCZOS).save(p, quality=85)
         out.append({"at": name, "t": round(i / tl.FPS, 3), "path": ctx.upload(p, "scene_still", "image/jpeg")})
     return {"scene_id": sc.get("id"), "look": args.look, "stills": out}
+
+
+def remix(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Phase 12: only the sound changed (music on/off, its level or fades, sound effects). The finished video's picture
+    is copied untouched (stream copy), the sound is made again in the one audio pass and mastered to −14 LUFS /
+    −1.5 dBTP (rule 16), and the automatic checks run again on the new file."""
+    scenes = _scenes(data)
+    spans, duration = _spans(data, scenes)
+    kind = "sample" if data.get("kind") == "sample" else "full"
+    t_end = duration
+    if kind == "sample":
+        t_end = float(data.get("t_end") or 0)
+        if t_end <= 0:
+            raise JobError("bad_input", "no sample end")
+        spans = tl.cut_at(spans, tl.frame_of(t_end))
+    ctx.progress(5, "Getting the finished video", force=True)
+    video = _fetcher(ctx, data)(["video"]).get("video")
+    if not video:
+        raise JobError("asset_missing", "the video was deleted")
+    picture = encode.copy_picture(Path(video), ctx.scratch / "picture.mp4")
+    frames = sum(s.frames for s in spans)
+    have = encode.frame_count(picture)
+    if have and abs(have - frames) > 1:
+        raise JobError("bad_input", "the scenes changed since this video was built")
+    ctx.progress(30, "Making the sound again", force=True)
+    out = _finish_sound_only(ctx, data, kind, picture, frames, scenes, spans)
+    return {"render_id": data.get("render_id"), "kind": kind, "t_end": round(t_end, 3), "remix": True, "scene_hashes": scene_hashes(scenes, spans), **out}
+
+
+def _finish_sound_only(ctx: Any, data: dict[str, Any], kind: str, picture: Path, frames: int, scenes: list[dict[str, Any]], spans: list[tl.Span]) -> dict[str, Any]:
+    seconds = frames / tl.FPS
+    sound = _sound(ctx, data, seconds, scenes, spans)
+    ctx.progress(70, "Joining the picture and the new sound", force=True)
+    out = encode.mux(picture, sound, ctx.scratch / ("sample.mp4" if kind == "sample" else "video.mp4"))
+    ctx.progress(85, "Checking the video", force=True)
+    checks = qc.run(out, scenes, spans, data, kind)
+    checks.pop("_late_frames", None)
+    ctx.progress(95, "Saving the video", force=True)
+    path = ctx.upload(out, "render_sample" if kind == "sample" else "render_full", "video/mp4")
+    return {"video_path": path, "bytes": out.stat().st_size, "frames_total": frames, "scenes_drawn": 0, "scenes_reused": len(spans), **checks}

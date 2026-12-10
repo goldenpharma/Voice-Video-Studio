@@ -85,7 +85,26 @@ function normalise(r: RenderRow): RenderRow {
     more_frames: Array.isArray(r.more_frames) ? r.more_frames : [],
     parts: Array.isArray(r.parts) ? r.parts : [],
     sound: r.sound && typeof r.sound === "object" ? r.sound : {},
+    scene_hashes: hashesFrom(r.scene_hashes),
   };
+}
+
+/** { scene id: hash } from the database or a worker result; anything else is dropped. */
+export function hashesFrom(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [k, h] of Object.entries(v as Record<string, unknown>)) if (typeof h === "string" && h.length <= 80 && k.length <= 64) out[k] = h;
+  return out;
+}
+
+/** Phase 12: each scene's small late frame (320×180) from a build, shown on the editor's timeline. */
+async function saveThumbs(projectId: string, v: unknown): Promise<void> {
+  if (!Array.isArray(v)) return;
+  const db = studioDb();
+  for (const t of v.slice(0, 500) as { scene_id?: unknown; path?: unknown }[]) {
+    if (typeof t?.scene_id !== "string" || typeof t.path !== "string" || !isStudioPath(t.path) || !t.path.startsWith(`projects/${projectId}/`)) continue;
+    await db.from("scenes").update({ thumb_path: t.path }).eq("id", t.scene_id).eq("project_id", projectId);
+  }
 }
 
 export async function getRender(id: string): Promise<RenderRow | null> {
@@ -970,6 +989,7 @@ export async function onRenderComplete(job: JobRow, result: Record<string, unkno
   }
 
   if (render.status !== "building") return;
+  if (job.type === "render.remix") return onRemixComplete(job, render, result);
   const checks = checksFrom(result.auto_checks);
   if (!checks.some((c) => c.key === "spelling")) checks.push(await spellingFor(job.project_id, { ...input, t_end: render.kind === "sample" ? result.t_end : 0 }));
   await patchRender(render.id, {
@@ -987,11 +1007,74 @@ export async function onRenderComplete(job: JobRow, result: Record<string, unkno
     scenes_drawn: num(result.scenes_drawn),
     scenes_reused: num(result.scenes_reused),
     failed_scene: null,
+    scene_hashes: { ...render.scene_hashes, ...hashesFrom(result.scene_hashes) },
   });
+  await saveThumbs(job.project_id, result.thumbs);
+  await afterRebuild(render);
   if (render.kind === "full") {
     // A new full video needs its own quality check: step 7 starts again.
     const steps = await getSteps(job.project_id);
     if (steps.find((s) => s.step_no === 7)?.state === "done") await setStep(job.project_id, 7, "todo", null, { activity: "A new full video was built — check it again." }).catch(() => null);
+  }
+}
+
+/**
+ * Phase 12 — a sound-only rebuild: the picture is the earlier build's, bit for bit, so its frames, contact sheet and
+ * scene hashes carry over; only the sound numbers and checks are new.
+ */
+async function onRemixComplete(job: JobRow, render: RenderRow, result: Record<string, unknown>): Promise<void> {
+  const input = (job.input ?? {}) as Record<string, unknown>;
+  const from = typeof input.from_render_id === "string" ? await getRender(input.from_render_id) : null;
+  const same = from && from.project_id === render.project_id ? from : null;
+  const checks = checksFrom(result.auto_checks);
+  if (!checks.some((c) => c.key === "spelling")) checks.push(await spellingFor(render.project_id, { ...input, t_end: render.kind === "sample" ? render.t_end : 0 }));
+  await patchRender(render.id, {
+    status: "ready",
+    video_path: typeof result.video_path === "string" && isStudioPath(result.video_path) ? result.video_path : null,
+    sheet_path: same?.sheet_path ?? null,
+    t_end: same?.t_end ?? render.t_end,
+    duration_video: num(result.duration_video),
+    duration_audio: num(result.duration_audio),
+    lufs: num(result.lufs),
+    true_peak_db: num(result.true_peak_db),
+    bytes: num(result.bytes),
+    auto_checks: checks,
+    frames: same?.frames ?? [],
+    more_frames: same?.more_frames ?? [],
+    scenes_drawn: 0,
+    scenes_reused: num(result.scenes_reused),
+    failed_scene: null,
+    scene_hashes: { ...(same?.scene_hashes ?? {}), ...render.scene_hashes },
+  });
+  await afterRebuild(render);
+  if (render.kind === "full") {
+    const steps = await getSteps(render.project_id);
+    if (steps.find((s) => s.step_no === 7)?.state === "done") await setStep(render.project_id, 7, "todo", null, { activity: "The sound was changed — check the full video again." }).catch(() => null);
+  }
+}
+
+/**
+ * Phase 12 — after an editor rebuild ("Rebuild changes"): small edits keep the owner's approval of the sample
+ * (`sound.carry_approval`, set when the rebuild started), and the earlier build's video file is deleted at once
+ * (rule 6 — nothing kept that is not needed).
+ */
+async function afterRebuild(render: RenderRow): Promise<void> {
+  const fresh = await getRender(render.id);
+  if (!fresh) return;
+  const sound = fresh.sound as Record<string, unknown>;
+  if (sound.carry_approval && typeof sound.carry_approval === "object") {
+    const c = sound.carry_approval as { by?: unknown; at?: unknown };
+    await patchRender(render.id, { status: "approved", approved_by: typeof c.by === "string" ? c.by : null, approved_at: typeof c.at === "string" ? c.at : new Date().toISOString() });
+  }
+  const prev = typeof sound.replaces === "string" ? await getRender(sound.replaces) : null;
+  if (prev && prev.project_id === render.project_id && prev.id !== render.id && prev.video_path) {
+    try {
+      await studioDb().bucket().remove([prev.video_path]);
+      await studioDb().from("media_files").update({ deleted_at: new Date().toISOString() }).eq("path", prev.video_path);
+      await patchRender(prev.id, { video_path: null });
+    } catch {
+      // The hourly cleaner removes it at 24 hours anyway.
+    }
   }
 }
 
@@ -1036,6 +1119,18 @@ export async function onMusicComplete(job: JobRow, result: Record<string, unknow
   await studioDb().from("music_tracks").update(patch).eq("id", trackId);
   // Phase 11: AI-made music marks the video as using AI (altered-content flag for the upload).
   if (job.type === "music.generate") await markUsesAi(job.project_id);
+}
+
+/** Phase 12 — `audio.peaks`: the waveform files the editor draws (voiceover and music, 20 points a second). */
+export async function onPeaksComplete(job: JobRow, result: Record<string, unknown>): Promise<void> {
+  const input = (job.input ?? {}) as Record<string, unknown>;
+  if (!job.project_id) return;
+  const mine = (p: unknown) => (typeof p === "string" && isStudioPath(p) && p.startsWith(`projects/${job.project_id}/`) ? p : null);
+  const db = studioDb();
+  const voice = mine(result.voice_peaks_path);
+  if (voice && typeof input.voiceover_id === "string") await db.from("voiceovers").update({ peaks_path: voice }).eq("id", input.voiceover_id).eq("project_id", job.project_id);
+  const music = mine(result.music_peaks_path);
+  if (music && typeof input.track_id === "string") await db.from("music_tracks").update({ peaks_path: music }).eq("id", input.track_id).eq("project_id", job.project_id);
 }
 
 // ---------------------------------------------------------------- "Preview this scene" (Phase 10)

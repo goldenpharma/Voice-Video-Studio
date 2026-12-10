@@ -36,6 +36,8 @@ export type RenderRow = {
   scenes_drawn: number | null;
   scenes_reused: number | null;
   failed_scene: number | null;
+  /** Phase 12: { scene id: the hash each scene was built from } — the editor marks scenes whose hash moved as "changed". */
+  scene_hashes: Record<string, string>;
   job_id: string | null;
   approved_by: string | null;
   approved_at: string | null;
@@ -46,7 +48,7 @@ export type RenderRow = {
 };
 
 export const RENDER_COLUMNS =
-  "id, project_id, kind, look, plan_id, status, t_end, video_path, sheet_path, duration_video, duration_audio, lufs, true_peak_db, bytes, auto_checks, frames, more_frames, parts, sound, scenes_drawn, scenes_reused, failed_scene, job_id, approved_by, approved_at, change_comment, created_by, created_at, updated_at";
+  "id, project_id, kind, look, plan_id, status, t_end, video_path, sheet_path, duration_video, duration_audio, lufs, true_peak_db, bytes, auto_checks, frames, more_frames, parts, sound, scenes_drawn, scenes_reused, failed_scene, scene_hashes, job_id, approved_by, approved_at, change_comment, created_by, created_at, updated_at";
 
 // ---------------------------------------------------------------- sound settings
 

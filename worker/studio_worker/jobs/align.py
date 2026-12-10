@@ -51,6 +51,10 @@ def voice_intake(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     clips = measure.clip_points(samples, audio.RATE)
     ctx.progress(25, "Listening to the voiceover — 25%", force=True)
     wav_path = ctx.upload(wav, "voiceover_wav", "audio/wav")
+    # Phase 12: the editor's waveform (20 points a second) as a small file, so the browser never downloads the WAV to draw it.
+    from .peaks import write_peaks
+
+    peaks_path = write_peaks(ctx, samples, "voice-peaks", "voice_peaks")
 
     def heard(frac: float) -> None:
         pct = 30 + 65 * frac
@@ -73,6 +77,7 @@ def voice_intake(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "long_silences": longs,
         "clip_points": clips,
         "peaks": audio.peaks(samples, 400),
+        "peaks_path": peaks_path,
         "words": words,
         "text": " ".join(w["w"] for w in words),
         "language": language,

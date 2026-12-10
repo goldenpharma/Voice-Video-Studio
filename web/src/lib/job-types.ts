@@ -101,7 +101,7 @@ export const JOB_TYPES = {
   "voice.intake": {
     compute: "gpu",
     keys: [],
-    uploads: { voiceover_wav: "working" },
+    uploads: { voiceover_wav: "working", voice_peaks: "working" },
     tool: "voice",
     browserStartable: false,
     stepOnDone: "done",
@@ -267,7 +267,7 @@ export const JOB_TYPES = {
   "render.sample": {
     compute: "cpu",
     keys: [],
-    uploads: { render_sample: "working", render_frame: "working", render_sheet: "working" },
+    uploads: { render_sample: "working", render_frame: "working", render_sheet: "working", scene_thumb: "working" },
     tool: "render",
     browserStartable: false,
     stepOnDone: "needs_owner",
@@ -276,7 +276,7 @@ export const JOB_TYPES = {
   "render.full": {
     compute: "cpu",
     keys: [],
-    uploads: { render_full: "final", render_part: "working", render_frame: "working", render_sheet: "working" },
+    uploads: { render_full: "final", render_part: "working", render_frame: "working", render_sheet: "working", scene_thumb: "working" },
     tool: "render",
     browserStartable: false,
     stepOnDone: "done",
@@ -285,7 +285,7 @@ export const JOB_TYPES = {
   "render.join": {
     compute: "cpu",
     keys: [],
-    uploads: { render_full: "final", render_frame: "working", render_sheet: "working" },
+    uploads: { render_full: "final", render_frame: "working", render_sheet: "working", scene_thumb: "working" },
     tool: "render",
     browserStartable: false,
     stepOnDone: "done",
@@ -299,6 +299,26 @@ export const JOB_TYPES = {
     browserStartable: false,
     stepOnDone: "done",
     defaultTitle: "Making more frames",
+  },
+  // Phase 12 — the editor. "Rebuild changes" when only the sound changed: the picture is copied bit for bit,
+  // the sound mixed again and checked (rule 16). Waveform files for the timeline (20 points a second).
+  "render.remix": {
+    compute: "cpu",
+    keys: [],
+    uploads: { render_sample: "working", render_full: "final" },
+    tool: "render",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Mixing the sound again",
+  },
+  "audio.peaks": {
+    compute: "cpu",
+    keys: [],
+    uploads: { voice_peaks: "working", music_peaks: "working" },
+    tool: "render",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Drawing the waveform",
   },
   // Phase 10 — "Preview this scene": three stills of one scene, any look (worker CPU pool, no ₹ cost).
   "render.scene_stills": {

@@ -44,6 +44,8 @@ export type VoiceoverRow = {
   long_silences: LongSilence[];
   pauses: Pause[];
   peaks: number[] | null;
+  /** Phase 12: the editor's waveform file (20 points a second), 24 hours like the WAV. */
+  peaks_path?: string | null;
   intake_status: IntakeStatus;
   intake_report: IntakeReport;
   job_id: string | null;
@@ -55,7 +57,7 @@ export type VoiceoverRow = {
 };
 
 export const VOICEOVER_COLUMNS =
-  "id, project_id, source, take_id, name, original_path, wav_path, duration_seconds, lufs, true_peak_db, clip_points, long_silences, pauses, peaks, intake_status, intake_report, job_id, accepted_by, accepted_at, is_current, created_by, created_at";
+  "id, project_id, source, take_id, name, original_path, wav_path, duration_seconds, lufs, true_peak_db, clip_points, long_silences, pauses, peaks, peaks_path, intake_status, intake_report, job_id, accepted_by, accepted_at, is_current, created_by, created_at";
 
 export type RowLevel = "ok" | "warn" | "bad" | "wait" | "info";
 export type RowItem = { label: string; at: number };

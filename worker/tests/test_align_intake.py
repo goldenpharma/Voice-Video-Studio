@@ -61,7 +61,7 @@ def test_clean_file_passes(tmp_path):
     assert len(inner) == len(SENTENCES) - 1
     assert r["lufs"] is not None and -40 < r["lufs"] < 0
     assert r["true_peak_db"] is not None and r["true_peak_db"] < 0
-    assert [f["kind"] for f in body["files"]] == ["voiceover_wav"]
+    assert [f["kind"] for f in body["files"]] == ["voiceover_wav", "voice_peaks"]
     assert len(r["peaks"]) == 400
     msgs = [b["message"] for route, b in app.calls if route == "progress"]
     assert any(m.startswith("Listening to the voiceover — ") and m.endswith("%") for m in msgs)

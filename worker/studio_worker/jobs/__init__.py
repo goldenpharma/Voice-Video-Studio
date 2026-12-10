@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import ai, align, assets, llm, music, render, research, scenes, system, voice
+from . import ai, align, assets, llm, music, peaks, render, research, scenes, system, voice
 
 Handler = Callable[[Any, dict[str, Any]], dict[str, Any]]
 
@@ -40,6 +40,8 @@ REGISTRY: dict[str, Handler] = {
     "render.join": render.join,
     "render.contact_sheet": render.contact_sheet,
     "render.scene_stills": render.scene_stills,
+    "render.remix": render.remix,
+    "audio.peaks": peaks.audio_peaks,
     "music.generate": music.generate,
     "music.ingest": music.ingest,
     "ai.picture": ai.picture,
@@ -81,6 +83,8 @@ COMPUTE: dict[str, str] = {
     "render.join": "cpu",
     "render.contact_sheet": "cpu",
     "render.scene_stills": "cpu",
+    "render.remix": "cpu",
+    "audio.peaks": "cpu",
     "music.generate": "cpu",
     "music.ingest": "cpu",
     "ai.picture": "cpu",

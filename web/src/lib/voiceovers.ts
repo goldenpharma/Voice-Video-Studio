@@ -251,6 +251,7 @@ export async function onIntakeComplete(job: JobRow, result: Record<string, unkno
     long_silences: (Array.isArray(result.long_silences) ? result.long_silences : []) as VoiceoverRow["long_silences"],
     pauses: (Array.isArray(result.pauses) ? result.pauses : []) as VoiceoverRow["pauses"],
     peaks: Array.isArray(result.peaks) ? (result.peaks as unknown[]).slice(0, 400).map((p) => Math.max(0, Math.min(1, Number(p) || 0))) : null,
+    peaks_path: ownPath(job, result.peaks_path) ?? null,
     intake_report: report,
   };
   patch.intake_status = statusOf(checkRows({ ...vo, ...patch } as VoiceoverRow));

@@ -169,7 +169,9 @@ def run(video: Path, scenes: list[dict[str, Any]], spans: list[Any], data: dict[
 
     checks += look_checks(scenes, spans, data)
 
-    return {"duration_video": round(v, 3) if v is not None else None, "duration_audio": round(a, 3) if a is not None else None, "lufs": loud.lufs, "true_peak_db": loud.true_peak_db, "auto_checks": checks}
+    # `_late_frames` (one late frame per scene, 480×270) is reused by the caller for the scene thumbnails (Phase 12);
+    # it is taken out of the result before anything is sent to the app.
+    return {"duration_video": round(v, 3) if v is not None else None, "duration_audio": round(a, 3) if a is not None else None, "lufs": loud.lufs, "true_peak_db": loud.true_peak_db, "auto_checks": checks, "_late_frames": frames}
 
 
 def sheet_times(spans: list[Any], count: int = SHEET_FRAMES) -> list[float]:

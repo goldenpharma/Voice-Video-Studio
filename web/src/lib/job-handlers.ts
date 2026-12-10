@@ -9,7 +9,7 @@ import { onResearchJobComplete } from "@/lib/research";
 import { onFactJobComplete } from "@/lib/facts";
 import { onScenePlanComplete, onSceneRedoComplete } from "@/lib/scenes";
 import { onAssetJobComplete } from "@/lib/assets";
-import { onMusicComplete, onRenderComplete, onRenderProgress } from "@/lib/render";
+import { onMusicComplete, onPeaksComplete, onRenderComplete, onRenderProgress } from "@/lib/render";
 import { onAiComplete } from "@/lib/ai";
 
 /**
@@ -44,6 +44,8 @@ export const JOB_COMPLETE_HANDLERS: Record<string, (job: JobRow, result: Record<
   "render.full": onRenderComplete,
   "render.join": onRenderComplete,
   "render.contact_sheet": onRenderComplete,
+  "render.remix": onRenderComplete,
+  "audio.peaks": onPeaksComplete,
   "music.generate": onMusicComplete,
   "music.ingest": onMusicComplete,
   "ai.picture": onAiComplete,

@@ -384,3 +384,44 @@ describe("cards and maps looks (Phase 10)", () => {
     expect(await render.scenePreviewStills("11111111-1111-4111-8111-000000000000", jobId)).toBeNull();
   });
 });
+
+describe("Phase 12 — what a build records for the editor", () => {
+  it("stores each scene's hash and its small frame", async () => {
+    seed();
+    const id = jobOf(await actions.buildSampleAction(P));
+    const S0 = "55555550-0000-4000-8000-000000000000";
+    await finish(id, {
+      ...RESULT,
+      scene_hashes: { [S0]: "e0", "55555551-0000-4000-8000-000000000000": "e1" },
+      thumbs: [
+        { scene_id: S0, scene_idx: 1, path: `projects/${P}/scene_thumb/99999999-9999-4999-8999-999999999999.jpg` },
+        { scene_id: S0, scene_idx: 1, path: `projects/other/scene_thumb/x.jpg` },
+      ],
+    });
+    const r = renders()[0]!;
+    expect(r.scene_hashes).toEqual({ [S0]: "e0", "55555551-0000-4000-8000-000000000000": "e1" });
+    expect(db.rows("scenes").find((s) => s.id === S0)!.thumb_path).toBe(`projects/${P}/scene_thumb/99999999-9999-4999-8999-999999999999.jpg`);
+  });
+
+  it("a sound-only rebuild keeps the earlier frames and hashes, carries the approval and deletes the earlier video", async () => {
+    seed();
+    const id = jobOf(await actions.buildSampleAction(P));
+    await finish(id, { ...RESULT, scene_hashes: { a: "h" } });
+    const first = renders()[0]!;
+    db.rows("media_files").push({ id: "f9", path: RESULT.video_path, expires_at: later(), deleted_at: null });
+    const second = { ...first, id: "99999999-0000-4000-8000-000000000001", status: "building", video_path: null, frames: [], scene_hashes: {}, sound: { replaces: first.id, carry_approval: { by: "m1", at: "2026-12-10T00:00:00Z" } } };
+    renders().push(second);
+    db.rows("jobs").push({ id: "j-remix", type: "render.remix", project_id: P, status: "done", input: { render_id: second.id, from_render_id: first.id, kind: "sample" }, result: null });
+    const out = { ...RESULT, video_path: `projects/${P}/render_sample/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.mp4`, remix: true, scenes_drawn: 0, frames: undefined, sheet_path: undefined };
+    await render.onRenderComplete(db.rows("jobs").find((j) => j.id === "j-remix") as never, out);
+    const r = renders().find((x) => x.id === second.id)!;
+    expect(r.status).toBe("approved");
+    expect(r.approved_by).toBe("m1");
+    expect(r.frames).toEqual(first.frames);
+    expect(r.sheet_path).toBe(RESULT.sheet_path);
+    expect(r.scene_hashes).toEqual({ a: "h" });
+    expect(r.video_path).toBe(out.video_path);
+    expect(db.rows("media_files").find((f) => f.id === "f9")!.deleted_at).toBeTruthy();
+    expect(renders().find((x) => x.id === first.id)!.video_path).toBeNull();
+  });
+});

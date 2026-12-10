@@ -118,3 +118,11 @@ def grab_frames(video: Path, times: list[float], out_dir: Path, width: int = 960
             raise JobError("render_failed", "could not read a frame")
         out.append(p)
     return out
+
+
+def copy_picture(video: Path, out: Path) -> Path:
+    """The video stream of a finished file, copied bit for bit (no re-encode), without its sound (Phase 12 remix)."""
+    r = _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(video), "-map", "0:v:0", "-c:v", "copy", "-an", str(out)])
+    if r.returncode != 0 or not out.exists():
+        raise JobError("render_failed", "could not read the finished video")
+    return out
