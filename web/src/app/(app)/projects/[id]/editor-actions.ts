@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMember } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-result";
-import { applyEdit, type EditAnswer, type EditCommand } from "@/lib/editor";
+import { addNote, applyEdit, resolveNote, type EditAnswer, type EditCommand, type NoteView } from "@/lib/editor";
 import { renderVideoUrl, startEditorRebuild } from "@/lib/render";
 
 /** Project → Editor (Phase 12). Every member may edit; approvals stay on the Build tab (owner only). */
@@ -76,4 +76,30 @@ export async function editorVideoAction(projectId: string, renderId: string): Pr
   await requireMember();
   const r = await renderVideoUrl(projectId, renderId);
   return r ? { ok: true, data: r } : fail("The video was deleted after 24 hours. Rebuild to watch again.");
+}
+
+/** Notes drawer: a note on a scene (any member, phones too). */
+export async function addNoteAction(projectId: string, sceneId: string | null, text: string): Promise<ActionResult<NoteView[]>> {
+  if (!UUID.test(projectId) || (sceneId !== null && !UUID.test(sceneId))) return fail("That scene is not here.");
+  if (typeof text !== "string" || text.length > 2000) return fail("Notes can be up to 1,000 characters.");
+  const me = await requireMember();
+  try {
+    const r = await addNote(me, projectId, sceneId, text);
+    revalidatePath("/");
+    return r.ok ? { ok: true, data: r.data, message: r.message } : fail(r.error);
+  } catch {
+    return fail("Could not save the note. Check your internet.");
+  }
+}
+
+export async function resolveNoteAction(projectId: string, noteId: string, resolved: boolean): Promise<ActionResult<NoteView[]>> {
+  if (!UUID.test(projectId) || !UUID.test(noteId)) return fail("That note is not here.");
+  const me = await requireMember();
+  try {
+    const r = await resolveNote(me, projectId, noteId, resolved === true);
+    revalidatePath("/");
+    return r.ok ? { ok: true, data: r.data, message: r.message } : fail(r.error);
+  } catch {
+    return fail("Could not save the note. Check your internet.");
+  }
 }

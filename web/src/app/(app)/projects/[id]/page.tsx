@@ -199,7 +199,7 @@ async function ScenesTabServer({ projectId, isOwner, archived }: { projectId: st
 }
 
 /** Photos tab: real photos and recordings for every scene that needs one, with the quality gate (Phase 8). */
-async function PhotosTabServer({ projectId, isOwner, archived }: { projectId: string; isOwner: boolean; archived: boolean }) {
+async function PhotosTabServer({ projectId, isOwner, archived, scene }: { projectId: string; isOwner: boolean; archived: boolean; scene?: string }) {
   let view: PhotosView | null;
   let recordings: RecordingsView | null = null;
   let workerOn = false;
@@ -209,7 +209,7 @@ async function PhotosTabServer({ projectId, isOwner, archived }: { projectId: st
     return <RetryError reason="Could not load the photos." fix="Reload the page." />;
   }
   if (!view) return <RetryError reason="Could not load the photos." fix="Reload the page." />;
-  return <PhotosTab projectId={projectId} data={view} isOwner={isOwner} workerOn={workerOn} readOnly={archived} recordings={recordings} />;
+  return <PhotosTab projectId={projectId} data={view} isOwner={isOwner} workerOn={workerOn} readOnly={archived} recordings={recordings} initialScene={scene} />;
 }
 
 /** The project's Voice tab: the voiceover and its check (Phase 5), and Voice Studio tied to this video (Phase 4). */
@@ -268,10 +268,10 @@ async function VoiceTab({
   );
 }
 
-export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; make?: string }> }) {
+export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; make?: string; scene?: string }> }) {
   const member = await requireMember();
   const { id } = await params;
-  const { tab: rawTab, make } = await searchParams;
+  const { tab: rawTab, make, scene: sceneParam } = await searchParams;
   const tab: TabId = TABS.some((t) => t.id === rawTab) ? (rawTab as TabId) : "overview";
 
   let project: Project | null;
@@ -339,7 +339,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       ) : tab === "scenes" ? (
         <ScenesTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
       ) : tab === "photos" ? (
-        <PhotosTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
+        <PhotosTabServer projectId={project.id} isOwner={isOwner} archived={archived} scene={typeof sceneParam === "string" ? sceneParam.slice(0, 40) : undefined} />
       ) : tab === "check" ? (
         <CheckTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
       ) : tab === "voice" ? (

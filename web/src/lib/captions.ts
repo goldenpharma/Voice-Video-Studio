@@ -1,4 +1,5 @@
 import "server-only";
+import { fixedWords, srtFromWords } from "@/lib/editor-core";
 import { studioDb } from "@/lib/supabase/service";
 import { startJob } from "@/lib/jobs";
 import { updateProject } from "@/lib/projects";
@@ -91,7 +92,17 @@ export async function saveCaptionChoice(member: Member, projectId: string, choic
 /** The subtitle file made with the timings (rule 14: a download only; never pushed to YouTube). */
 export async function srtFor(projectId: string): Promise<string | null> {
   const r = await readyFor(projectId);
-  return r && r.align.srt ? r.align.srt : null;
+  if (!r) return null;
+  // Phase 12: caption words fixed by hand in the editor — the file is made again from the timed words.
+  const { data } = await studioDb().from("caption_overrides").select("word_index, word, text, new_cue").eq("project_id", projectId);
+  const rows = (data ?? []) as { word_index: number; word: string; text: string; new_cue: boolean }[];
+  if (rows.length) {
+    const fixes = Object.fromEntries(rows.map((x) => [String(x.word_index), { word: x.word, text: x.text, new_cue: Boolean(x.new_cue) }]));
+    const words = effectiveSentences(r.align.sentences, r.align.overrides).flatMap((x) => (x.words ?? []).map(([w, a, b]) => ({ w: String(w), s: Number(a) || 0, e: Number(b) || 0 })));
+    const out = srtFromWords(fixedWords(words, fixes));
+    if (out) return out;
+  }
+  return r.align.srt ? r.align.srt : null;
 }
 
 export async function plainTextFor(projectId: string): Promise<string | null> {

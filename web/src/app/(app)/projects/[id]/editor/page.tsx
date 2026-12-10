@@ -14,12 +14,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Phase 12 — the timeline editor. Every member; phones get watch-and-comment only. */
 export default async function EditorPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireMember();
+  const me = await requireMember();
   const { id } = await params;
   if (!UUID.test(id)) return <Missing projectId={null} text="That video is not here." />;
   let view: Awaited<ReturnType<typeof editorView>>;
   try {
-    view = await editorView(id);
+    view = await editorView(id, me);
   } catch {
     return <RetryError reason="Could not load the editor." fix="Reload the page." />;
   }

@@ -240,3 +240,20 @@ describe("changed scenes and the rebuild", () => {
     ]);
   });
 });
+
+describe("captions with hand fixes", () => {
+  it("the subtitle file uses the fixed word and starts a caption where marked", async () => {
+    const { srtFromWords } = await import("@/lib/editor-core");
+    const words = fixedWords(
+      [
+        { w: "The", s: 0, e: 0.3 },
+        { w: "Nextle", s: 0.3, e: 0.9 },
+        { w: "phone", s: 0.9, e: 1.3 },
+        { w: "sold.", s: 1.3, e: 1.8 },
+        { w: "Then", s: 2.0, e: 2.3 },
+      ],
+      { "1": { word: "Nextle", text: "Nextel", new_cue: false }, "2": { word: "phone", text: "phone", new_cue: true } },
+    );
+    expect(srtFromWords(words)).toBe("1\n00:00:00,000 --> 00:00:00,900\nThe Nextel\n\n2\n00:00:00,900 --> 00:00:01,800\nphone sold.\n\n3\n00:00:02,000 --> 00:00:02,300\nThen\n");
+  });
+});

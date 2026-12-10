@@ -8,7 +8,7 @@ import { cn } from "@/components/ui/cn";
 import { splitInParts, wordCount, type TranscriptIssue } from "@/lib/transcript-core";
 import { markStep3Action, saveTranscriptAction } from "@/app/(app)/projects/[id]/timings-actions";
 
-export type TranscriptData = { text: string; issues: TranscriptIssue[]; edited: boolean; updatedAt: string; stepDone: boolean };
+export type TranscriptData = { text: string; issues: TranscriptIssue[]; edited: boolean; updatedAt: string; stepDone: boolean; fixedWords?: number };
 
 const ISSUE_ICON = {
   fixed: { Icon: CheckCircle2, cls: "text-green-600" },
@@ -89,6 +89,12 @@ export function TranscriptPanel({ projectId, fileStem, data, readOnly }: { proje
         </div>
         {data.stepDone ? <Pill tone="green">Step 3 done</Pill> : left ? <Pill tone="amber">{left} to check</Pill> : <Pill tone="grey">Ready</Pill>}
       </div>
+
+      {data.fixedWords ? (
+        <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200" data-testid="caption-fixes-note">
+          {data.fixedWords} caption word{data.fixedWords === 1 ? " was" : "s were"} fixed by hand in the editor. They change the captions and the subtitle file only — check this text has them too.
+        </p>
+      ) : null}
 
       {data.issues.length ? (
         <ul className="mb-3 space-y-1 text-sm" aria-label="What was fixed" data-testid="transcript-issues">

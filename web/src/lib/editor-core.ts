@@ -498,3 +498,40 @@ export function fixedWords(words: { w: string; s: number; e: number }[], caption
     return { ...x, w: ok ? f.text : x.w, fixed: Boolean(ok && f.text !== x.w), newCue: Boolean(ok && f.new_cue) };
   });
 }
+
+// ---------------------------------------------------------------- captions with hand fixes
+
+function srtTime(t: number): string {
+  const ms = Math.max(0, Math.round(t * 1000));
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  const s = Math.floor((ms % 60_000) / 1000);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},${String(ms % 1000).padStart(3, "0")}`;
+}
+
+/**
+ * The subtitle file made again from the timed words once any caption word was fixed by hand (A12.6: captions and
+ * SRT only, never the voice). A new caption starts at a hand-marked word, after a sentence end, at a pause over
+ * 0.6 s, or after 7 words / 3.5 seconds.
+ */
+export function srtFromWords(words: { w: string; s: number; e: number; newCue?: boolean }[]): string {
+  const cues: { s: number; e: number; text: string[] }[] = [];
+  let cur: { s: number; e: number; text: string[] } | null = null;
+  let prevEnd = -1;
+  let prevWord = "";
+  for (const w of words) {
+    const text = w.w.trim();
+    if (!text) continue;
+    const brk = !cur || w.newCue || /[.?!]["”’)]?$/.test(prevWord) || w.s - prevEnd > 0.6 || cur.text.length >= 7 || w.e - cur.s > 3.5;
+    if (brk) {
+      cur = { s: w.s, e: w.e, text: [text] };
+      cues.push(cur);
+    } else {
+      cur!.text.push(text);
+      cur!.e = w.e;
+    }
+    prevEnd = w.e;
+    prevWord = text;
+  }
+  return cues.map((c, k) => `${k + 1}\n${srtTime(c.s)} --> ${srtTime(Math.max(c.e, c.s + 0.3))}\n${c.text.join(" ")}\n`).join("\n");
+}

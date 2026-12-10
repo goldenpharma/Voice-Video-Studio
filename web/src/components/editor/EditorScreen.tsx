@@ -15,6 +15,8 @@ import { makeEditorStore } from "./store";
 import { Timeline } from "./Timeline";
 import { pxToZoom, sceneAt, timeText, zoomToPx } from "./timeline-core";
 import { ScenePanel } from "./ScenePanel";
+import { EditorPopovers, WordFixDialog, type Popover } from "./Popovers";
+import { NotesDrawer, useUnresolved } from "./Notes";
 
 /**
  * Phase 12 — the timeline editor (`/projects/[id]/editor`). Top bar with the status line and "Rebuild changes",
@@ -22,7 +24,6 @@ import { ScenePanel } from "./ScenePanel";
  * Every member may edit; approvals stay on the Build tab (owner only).
  */
 
-type Popover = "captions" | "music" | "sfx" | "media" | null;
 
 function useIsWide(): boolean | null {
   const [wide, setWide] = useState<boolean | null>(null);
@@ -41,7 +42,7 @@ export function EditorScreen({ view }: { view: EditorView }) {
   const store = useMemo(
     () =>
       makeEditorStore(
-        { state: view.state, history: view.history, pxPerSec: 8 },
+        { state: view.state, history: view.history, pxPerSec: 8, notes: view.notes },
         { look: view.look, pauses: view.pauses, sentences: view.sentences, words: view.words, approved: [] },
         (cmd) => applyEditAction(view.projectId, cmd),
       ),
@@ -50,8 +51,8 @@ export function EditorScreen({ view }: { view: EditorView }) {
     [view.projectId],
   );
   useEffect(() => {
-    if (store.getState().saving === 0) store.setState({ state: view.state, history: view.history });
-  }, [store, view.state, view.history]);
+    if (store.getState().saving === 0) store.setState({ state: view.state, history: view.history, notes: view.notes });
+  }, [store, view.state, view.history, view.notes]);
   const editable = Boolean(wide) && !view.archived;
   return (
     <EditorContext.Provider value={{ store, view, editable }}>
@@ -108,7 +109,8 @@ function EditorBody({ wide }: { wide: boolean }) {
   const canRebuild = editable && !r.building && Boolean(r.base) && (mode.mode !== "none" || !r.video);
   const selected = state.scenes.find((s) => s.id === selectedId) ?? null;
   const current = sceneAt(state.scenes, time);
-  const unresolved = view.notes.filter((n) => !n.resolved).length;
+  const unresolved = useUnresolved();
+  const [wordEdit, setWordEdit] = useState<number | null>(null);
 
   const seek = useCallback(
     (t: number) => {
@@ -336,11 +338,21 @@ function EditorBody({ wide }: { wide: boolean }) {
           </div>
           <EditorPopovers which={popover} onClose={() => setPopover(null)} runCmd={runCmd} />
 
-          <Timeline onSeek={seek} changed={changed} problems={problems} onWord={wide ? undefined : undefined} />
+          <Timeline
+            onSeek={seek}
+            changed={changed}
+            problems={problems}
+            onWord={(i, _rect, newCue) => {
+              if (!newCue) return setWordEdit(i);
+              const cur = api.getState().state.captions[String(i)];
+              void runCmd({ op: "caption", wordIndex: i, text: cur?.text ?? null, newCue: !cur?.new_cue });
+            }}
+          />
         </div>
         {selected ? <ScenePanel scene={selected} changed={changed.has(selected.id)} problem={problems.get(selected.id) ?? null} runCmd={runCmd} splitHere={splitHere} onClose={() => api.getState().select(null)} phone={!wide} /> : null}
       </div>
-      <NotesSlot open={notesOpen} onClose={() => setNotesOpen(false)} />
+      <NotesDrawer open={notesOpen} onClose={() => setNotesOpen(false)} />
+      {wordEdit !== null ? <WordFixDialog key={wordEdit} index={wordEdit} onClose={() => setWordEdit(null)} runCmd={runCmd} /> : null}
     </div>
   );
 }
@@ -387,10 +399,3 @@ function useProblems(state: EditState): Map<string, string> {
   }, [state.scenes, view]);
 }
 
-// Filled in by the next tasks (popovers, notes drawer).
-function EditorPopovers(props: { which: Popover; onClose: () => void; runCmd: (cmd: EditCommand) => Promise<boolean> }) {
-  return props.which ? null : null;
-}
-function NotesSlot(props: { open: boolean; onClose: () => void }) {
-  return props.open ? null : null;
-}

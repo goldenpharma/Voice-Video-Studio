@@ -2,7 +2,7 @@
 
 import { createStore, type StoreApi } from "zustand";
 import { applyPatch, buildPatch, type EditOp, type EditState, type OpContext } from "@/lib/editor-core";
-import type { EditAnswer, EditCommand, HistoryView } from "@/lib/editor";
+import type { EditAnswer, EditCommand, HistoryView, NoteView } from "@/lib/editor";
 
 /**
  * Phase 12 — the editor's state in the browser (zustand). Every command is shown at once (the same pure patch the
@@ -23,6 +23,8 @@ export type EditorStore = {
   saving: number;
   /** Set when an edit re-opened the owner's stop. */
   reopened: boolean;
+  notes: NoteView[];
+  setNotes: (n: NoteView[]) => void;
   select: (id: string | null) => void;
   setTime: (t: number) => void;
   setPlaying: (p: boolean) => void;
@@ -30,7 +32,7 @@ export type EditorStore = {
   run: (cmd: EditCommand) => Promise<{ ok: boolean; message: string }>;
 };
 
-export function makeEditorStore(init: { state: EditState; history: HistoryView; pxPerSec: number }, ctx: Omit<OpContext, "newId">, send: Send): StoreApi<EditorStore> {
+export function makeEditorStore(init: { state: EditState; history: HistoryView; pxPerSec: number; notes?: NoteView[] }, ctx: Omit<OpContext, "newId">, send: Send): StoreApi<EditorStore> {
   let chain: Promise<unknown> = Promise.resolve();
   return createStore<EditorStore>((set, get) => ({
     state: init.state,
@@ -41,6 +43,8 @@ export function makeEditorStore(init: { state: EditState; history: HistoryView; 
     pxPerSec: init.pxPerSec,
     saving: 0,
     reopened: false,
+    notes: init.notes ?? [],
+    setNotes: (notes) => set({ notes }),
     select: (id) => set({ selectedId: id }),
     setTime: (t) => set({ time: Math.max(0, t) }),
     setPlaying: (p) => set({ playing: p }),

@@ -8,6 +8,9 @@ import { guardContent } from "@/lib/content-check-server";
 import { buildView, editorRenderInfo, projectSound, saveSound, type BuildView, type EditorRenderInfo } from "@/lib/render";
 import { getProject } from "@/lib/projects";
 import { getSteps } from "@/lib/steps";
+import { workerConnected } from "@/lib/worker-config";
+import { captionsView, type CaptionsView } from "@/lib/captions";
+import { fileStem } from "@/lib/transcript-core";
 import { signedUrlFor } from "@/lib/voiceovers";
 import type { Issue, IssueCode } from "@/lib/scenes/validate";
 import type { Member } from "@/lib/members";
@@ -246,6 +249,13 @@ export type EditorView = {
   notes: NoteView[];
   step4: string | null;
   step5: string | null;
+  workerOn: boolean;
+  isOwner: boolean;
+  /** Scenes that have an approved version to go back to ("Reset this scene"). */
+  approvedIds: string[];
+  /** The Phase 5 caption style card (Captions popover). */
+  captions: CaptionsView | null;
+  fileStem: string;
 };
 
 const NOTE_COLUMNS = "id, project_id, scene_id, scene_idx, text, resolved, created_by, created_at, resolved_by, resolved_at";
@@ -265,13 +275,13 @@ export async function listNotes(projectId: string): Promise<NoteView[]> {
 }
 
 /** Everything the editor screen shows. Null when there is no scene plan to edit yet (the page says why). */
-export async function editorView(projectId: string): Promise<EditorView | { missing: string } | null> {
+export async function editorView(projectId: string, me: Pick<Member, "role">): Promise<EditorView | { missing: string } | null> {
   const project = await getProject(projectId);
   if (!project) return null;
   const e = await editorBase(projectId);
   if (!("ctx" in e)) return { missing: e.error };
   if (!e.scenes.length) return { missing: "There are no scenes yet. Plan them on the Scenes tab first." };
-  const [state, history, render, scenes, build, notes, steps] = await Promise.all([stateOf(e), historyOf(projectId), editorRenderInfo(projectId), scenesView(projectId), buildView(projectId), listNotes(projectId), getSteps(projectId)]);
+  const [state, history, render, scenes, build, notes, steps, workerOn, approved, captions] = await Promise.all([stateOf(e), historyOf(projectId), editorRenderInfo(projectId), scenesView(projectId), buildView(projectId), listNotes(projectId), getSteps(projectId), workerConnected(), approvedScenes(e.plan.id), captionsView(projectId).catch(() => null)]);
   if (!render || !scenes || !build) return null;
   return {
     projectId,
@@ -293,6 +303,11 @@ export async function editorView(projectId: string): Promise<EditorView | { miss
     notes,
     step4: steps.find((s) => s.step_no === 4)?.state ?? null,
     step5: steps.find((s) => s.step_no === 5)?.state ?? null,
+    workerOn,
+    isOwner: me.role === "owner",
+    approvedIds: approved.map((a) => a.id),
+    captions,
+    fileStem: fileStem(project.title),
   };
 }
 
@@ -302,4 +317,46 @@ export async function sceneThumbUrl(projectId: string, sceneId: string): Promise
   const row = data as { thumb_path: string | null; project_id: string } | null;
   if (!row || row.project_id !== projectId || !row.thumb_path) return null;
   return signedUrlFor(row.thumb_path);
+}
+
+// ---------------------------------------------------------------- notes (per-scene comments)
+
+/** A note on a scene (or on the whole video): name and time kept; any member, on a phone too. */
+export async function addNote(me: Member, projectId: string, sceneId: string | null, textIn: string): Promise<Ok<NoteView[]> | Fail> {
+  const text = textIn.trim().replace(/\s+\n/g, "\n").slice(0, 1000);
+  if (!text) return no("Write the note first.");
+  const project = await getProject(projectId);
+  if (!project) return no("That video is not here.");
+  let sceneIdx: number | null = null;
+  if (sceneId) {
+    const { data } = await studioDb().from("scenes").select("idx, project_id").eq("id", sceneId).maybeSingle();
+    const row = data as { idx: number; project_id: string } | null;
+    if (!row || row.project_id !== projectId) return no("That scene is not here.");
+    sceneIdx = row.idx;
+  }
+  const guard = await guardContent({ projectId, memberId: me.id, fields: [{ where: "the note", text }], products: [] });
+  if (!guard.ok) return no(guard.error);
+  const { error } = await studioDb().from("scene_notes").insert({ project_id: projectId, scene_id: sceneId, scene_idx: sceneIdx, text, created_by: me.id });
+  if (error) throw new Error("note not saved");
+  return { ok: true, data: await listNotes(projectId), message: "Note saved." };
+}
+
+export async function resolveNote(me: Member, projectId: string, noteId: string, resolved: boolean): Promise<Ok<NoteView[]> | Fail> {
+  const { data } = await studioDb().from("scene_notes").select("id, project_id").eq("id", noteId).maybeSingle();
+  if (!data || (data as { project_id: string }).project_id !== projectId) return no("That note is not here.");
+  const { error } = await studioDb()
+    .from("scene_notes")
+    .update(resolved ? { resolved: true, resolved_by: me.id, resolved_at: new Date().toISOString() } : { resolved: false, resolved_by: null, resolved_at: null })
+    .eq("id", noteId);
+  if (error) throw new Error("note not saved");
+  return { ok: true, data: await listNotes(projectId), message: resolved ? "Resolved." : "Opened again." };
+}
+
+/** Unresolved notes per project (the count on each project card). */
+export async function unresolvedNoteCounts(projectIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!projectIds.length) return out;
+  const { data } = await studioDb().from("scene_notes").select("project_id").in("project_id", projectIds).eq("resolved", false);
+  for (const r of (data ?? []) as { project_id: string }[]) out.set(r.project_id, (out.get(r.project_id) ?? 0) + 1);
+  return out;
 }

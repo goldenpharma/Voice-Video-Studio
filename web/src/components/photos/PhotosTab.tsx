@@ -45,6 +45,7 @@ export function PhotosTab({
   workerOn,
   readOnly,
   recordings = null,
+  initialScene,
 }: {
   projectId: string;
   data: PhotosView;
@@ -53,11 +54,13 @@ export function PhotosTab({
   readOnly: boolean;
   /** Cards look only (Phase 10): the sides and their screen recordings. */
   recordings?: RecordingsView | null;
+  /** Phase 12: "Add media" in the editor opens the Photos panel on its selected scene. */
+  initialScene?: string;
 }) {
   const router = useRouter();
   const toast = useToast();
   const firstOpen = data.scenes.find((s) => !sceneDone(s)) ?? data.scenes[0];
-  const [selected, setSelected] = useState<string | null>(firstOpen?.id ?? null);
+  const [selected, setSelected] = useState<string | null>((initialScene && data.scenes.some((s) => s.id === initialScene) ? initialScene : null) ?? firstOpen?.id ?? null);
   const [slotPick, setSlotPick] = useState<Record<string, "main" | "a" | "b">>({});
   const [using, setUsing] = useState<string | null>(null);
   const [autoJobId, setAutoJobId] = useState<string | null>(data.autoJob?.id ?? null);

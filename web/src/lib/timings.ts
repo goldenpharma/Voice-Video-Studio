@@ -142,6 +142,8 @@ export type TranscriptView = {
   edited: boolean;
   updatedAt: string;
   stepDone: boolean;
+  /** Phase 12: caption words fixed by hand in the editor (captions and SRT only). */
+  fixedWords: number;
 };
 
 export async function transcriptView(projectId: string): Promise<TranscriptView | null> {
@@ -149,8 +151,9 @@ export async function transcriptView(projectId: string): Promise<TranscriptView 
   if (error) throw new Error("Could not read the transcript");
   if (!data) return null;
   const row = data as { clean_text: string; issues: TranscriptIssue[]; edited_by: string | null; updated_at: string };
-  const steps = await getSteps(projectId);
-  return { text: row.clean_text, issues: Array.isArray(row.issues) ? row.issues : [], edited: Boolean(row.edited_by), updatedAt: row.updated_at, stepDone: steps.find((s) => s.step_no === 3)?.state === "done" };
+  const [steps, fixes] = await Promise.all([getSteps(projectId), studioDb().from("caption_overrides").select("word_index, word, text").eq("project_id", projectId)]);
+  const fixedWords = ((fixes.data ?? []) as { word: string; text: string }[]).filter((f) => f.text !== f.word).length;
+  return { text: row.clean_text, issues: Array.isArray(row.issues) ? row.issues : [], edited: Boolean(row.edited_by), updatedAt: row.updated_at, stepDone: steps.find((s) => s.step_no === 3)?.state === "done", fixedWords };
 }
 
 export async function saveTranscript(member: Member, projectId: string, raw: string): Promise<(Ok & { left: number }) | Fail> {
