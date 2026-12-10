@@ -11,6 +11,7 @@ let jobSeq = 0;
 let claudeOn = true;
 let alteredRule: "yes" | "if_ai_narration" = "yes";
 let realSize: { w: number; h: number } | null = { w: 1280, h: 720 };
+let realBytes = 300_000;
 const started: { type: string; input: Record<string, unknown>; files?: Record<string, string> }[] = [];
 const stepCalls: { no: number; state: string; summary: string }[] = [];
 
@@ -117,6 +118,7 @@ beforeEach(() => {
   claudeOn = true;
   alteredRule = "yes";
   realSize = { w: 1280, h: 720 };
+  realBytes = 300_000;
   started.length = 0;
   stepCalls.length = 0;
   for (const no of [7, 8, 9, 10, 11]) db.rows("project_steps").push({ project_id: P, step_no: no, state: no === 7 ? "done" : "todo", summary: "" });
@@ -124,7 +126,9 @@ beforeEach(() => {
   db.rows("projects").push({ id: P, uses_ai: false });
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => (realSize ? new Response(pngHeader(realSize.w, realSize.h), { status: 206 }) : new Response("nope", { status: 404 }))),
+    vi.fn(async () =>
+      realSize ? new Response(pngHeader(realSize.w, realSize.h), { status: 206, headers: { "content-range": `bytes 0-32/${realBytes}` } }) : new Response("nope", { status: 404 }),
+    ),
   );
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -144,6 +148,36 @@ describe("thumbnails", () => {
     expect(r.ok && r.data.problem).toBe("1024 × 576 — must be exactly 1280 × 720");
     expect(started).toHaveLength(0);
     expect(db.rows("thumbnails")[0]).toMatchObject({ ok: false, width: 1024 });
+  });
+
+  it("never trusts the browser's size: when the server cannot read it, the thumbnail is not OK and not checked", async () => {
+    realSize = null;
+    const r = await addA(1, 1280, 720);
+    expect(r.ok && r.data.problem).toBe("Size not read yet — try again");
+    expect(started).toHaveLength(0);
+    expect(db.rows("thumbnails")[0]).toMatchObject({ ok: false, width: null, height: null });
+    expect(stepCalls.filter((s) => s.no === 8 && s.state === "done")).toHaveLength(0);
+  });
+
+  it("uses the stored file's real byte size, and refuses and deletes a file over 2 MB whatever the browser said", async () => {
+    const { deleteStoredFiles } = await import("@/lib/voices");
+    const { registerFile } = await import("@/lib/storage");
+    realBytes = 412_345;
+    await addA();
+    expect(db.rows("thumbnails")[0]).toMatchObject({ bytes: 412_345 });
+    expect(vi.mocked(registerFile).mock.calls.at(-1)![0]).toMatchObject({ bytes: 412_345 });
+    realBytes = 3 * 1024 * 1024;
+    const r = await up.addThumbnail(OWNER, P, { slot: "B", path: thumbPath(2), bytes: 1000, fileName: "a.png", madeWith: "chatgpt", width: 1280, height: 720 });
+    expect(r).toMatchObject({ ok: false, error: "Too big for YouTube (3.0 MB). Save it as JPG and upload again." });
+    expect(vi.mocked(deleteStoredFiles).mock.calls.at(-1)![0]).toEqual([thumbPath(2)]);
+    expect(db.rows("thumbnails").some((t) => t.slot === "B")).toBe(false);
+  });
+
+  it("a thumb.check that fails for good clears the OK and says the check did not finish", async () => {
+    await addA();
+    const job = db.rows("jobs")[0]!;
+    await up.onThumbCheckFailed(job as never);
+    expect(db.rows("thumbnails")[0]).toMatchObject({ ok: false, problem: "The check did not finish — upload it again." });
   });
 
   it("refuses a path outside this project's thumbnail folder", async () => {
@@ -227,5 +261,14 @@ describe("altered content (rule 10)", () => {
     alteredRule = "yes";
     expect((await up.setAltered(OWNER, P, false, "")).ok).toBe(false);
     expect((await up.packView(P))!.settings.altered.text).toBe("Yes");
+  });
+
+  it("an editor may tick 'narration is AI' on, but only the owner can untick it", async () => {
+    alteredRule = "if_ai_narration";
+    expect(await up.savePack(EDITOR, P, { narrationIsAi: true })).toMatchObject({ ok: true });
+    expect(await up.savePack(EDITOR, P, { narrationIsAi: false })).toMatchObject({ ok: false, error: "Only the owner can untick this (it changes altered content to No)." });
+    expect(db.rows("upload_packs")[0]).toMatchObject({ narration_is_ai: true });
+    expect(await up.savePack(OWNER, P, { narrationIsAi: false })).toMatchObject({ ok: true });
+    expect(db.rows("upload_packs")[0]).toMatchObject({ narration_is_ai: false });
   });
 });

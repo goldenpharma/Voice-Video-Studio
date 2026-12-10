@@ -233,7 +233,19 @@ export async function handleFailure(
   }
   job = { ...job, status: "failed" };
   await stepAfter(job, "failed", { what: text.what, tryText: text.try });
+  await runFailedHandler(job, code);
   return "failed";
+}
+
+/** The job type's "on failed" handler (loaded lazily: the handlers import modules that import this one). Never throws. */
+async function runFailedHandler(job: JobRow, code: string): Promise<void> {
+  try {
+    const { JOB_FAILED_HANDLERS } = await import("@/lib/job-handlers");
+    const h = JOB_FAILED_HANDLERS[job.type];
+    if (h) await h(job, code);
+  } catch {
+    // A follow-up that fails never changes the job record.
+  }
 }
 
 /** Creates a job, reserves money if it is a paid action, marks its step Working and sends it to the worker. */

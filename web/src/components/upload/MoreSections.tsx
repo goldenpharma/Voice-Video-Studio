@@ -65,7 +65,7 @@ export function TagsSection({ data, isOwner, readOnly, bits, setBits }: Common &
           <span key={t} className="inline-flex max-w-full items-center gap-1 rounded-full bg-zinc-100 py-1 pl-3 pr-1 text-sm dark:bg-zinc-800" data-testid="tag-chip">
             <span className="break-all">{t}</span>
             {!readOnly ? (
-              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-zinc-200 dark:hover:bg-zinc-700" aria-label={`Remove tag ${t}`} onClick={() => setTags((x) => x.filter((y) => y !== t))}>
+              <button type="button" className="-my-1.5 inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-zinc-200 dark:hover:bg-zinc-700" aria-label={`Remove tag ${t}`} onClick={() => setTags((x) => x.filter((y) => y !== t))}>
                 <X className="h-4 w-4" aria-hidden />
               </button>
             ) : null}
@@ -222,8 +222,9 @@ export function SettingsSection({ data, isOwner, readOnly }: Common) {
       <p className="text-xs text-zinc-500 dark:text-zinc-400">The video is declared as AI-made here when it is uploaded; nothing is written on the frames.</p>
       {s.altered.switchable && s.voiceSource === "upload" ? (
         <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" className="h-5 w-5" checked={s.narrationIsAi} disabled={readOnly || pending} onChange={(e) => markAi(e.target.checked)} data-testid="narration-is-ai" />
+          <input type="checkbox" className="h-5 w-5" checked={s.narrationIsAi} disabled={readOnly || pending || (s.narrationIsAi && !isOwner)} onChange={(e) => markAi(e.target.checked)} data-testid="narration-is-ai" />
           The uploaded narration is an AI voice
+          {s.narrationIsAi && !isOwner ? <span className="text-xs text-zinc-500 dark:text-zinc-400">(only the owner can untick this)</span> : null}
         </label>
       ) : null}
       {s.altered.switchable && isOwner ? (

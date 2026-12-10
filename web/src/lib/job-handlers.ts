@@ -13,7 +13,7 @@ import { onMusicComplete, onPeaksComplete, onRenderComplete, onRenderProgress } 
 import { onAiComplete } from "@/lib/ai";
 import { onEditExportComplete, onEditIngestComplete, onEditRevoiceComplete } from "@/lib/text-edits";
 import { onShortsFindComplete, onShortsPickComplete, onShortsRenderComplete, onShortsZipComplete } from "@/lib/shorts";
-import { onBitsComplete, onThumbCheckComplete, onTitlesJobComplete } from "@/lib/upload-pack";
+import { onBitsComplete, onThumbCheckComplete, onThumbCheckFailed, onTitlesJobComplete } from "@/lib/upload-pack";
 
 /**
  * "On complete" handlers, one per job type that needs extra work when it finishes well
@@ -71,4 +71,9 @@ export const JOB_PROGRESS_HANDLERS: Record<string, (job: JobRow, detail: Record<
   "voice.redo_chunk": onVoiceProgress,
   "render.sample": onRenderProgress,
   "render.full": onRenderProgress,
+};
+
+/** "On failed" handlers: run once when a job ends Failed for good (after its one automatic retry, if any). */
+export const JOB_FAILED_HANDLERS: Record<string, (job: JobRow, code: string) => Promise<void>> = {
+  "thumb.check": onThumbCheckFailed,
 };

@@ -572,7 +572,13 @@ export async function savePack(member: Member, projectId: string, p: PackPatch):
   if (p.tags !== undefined) patch.tags = cleanTags(arr(p.tags)).slice(0, 30);
   if (p.pinned !== undefined) patch.pinned_comment = cleanText(p.pinned, 10000);
   if (p.mustInclude !== undefined) patch.title_must_include = mustWords([], arr(p.mustInclude).map((w) => w.slice(0, 40))).slice(0, 10);
-  if (p.narrationIsAi !== undefined) patch.narration_is_ai = p.narrationIsAi === true;
+  if (p.narrationIsAi !== undefined) {
+    // Unticking turns a Tamil channel's altered-content answer to No (rule 10): owner only. Editors may only tick it on.
+    if (p.narrationIsAi !== true && member.role !== "owner" && (await readPack(projectId))?.narration_is_ai) {
+      return { ok: false, error: "Only the owner can untick this (it changes altered content to No)." };
+    }
+    patch.narration_is_ai = p.narrationIsAi === true;
+  }
   await upsertPack(projectId, patch, member.id);
   await syncPack(projectId, actorOf(member));
   return { ok: true, data: undefined, message: "Saved." };
@@ -634,22 +640,40 @@ export function thumbPathOk(projectId: string, path: string): boolean {
   return new RegExp(`^projects/${projectId}/thumbnail/[0-9a-f-]{36}\\.(jpg|png)$`).test(path);
 }
 
-/** Reads the real width and height from the stored file's first bytes (no decoding on Vercel; at most 2 MB). */
-async function serverSize(path: string): Promise<{ width: number; height: number; format: ImageFormat } | null> {
+/** "1234-5678/300000" → 300000 (the whole file's size from a ranged answer). */
+function totalFromRange(h: string | null): number | null {
+  const m = /\/(\d+)\s*$/.exec(h ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Reads the real width, height and byte size from the stored file (no decoding on Vercel). The browser's numbers are
+ * never trusted (rule 13): the size comes from the ranged answer's Content-Range total, or Content-Length on a 200.
+ */
+async function serverSize(path: string): Promise<{ width: number; height: number; format: ImageFormat; bytes: number | null } | null> {
   try {
     const s = await studioDb().bucket().createSignedUrl(path, 120);
     if (s.error || !s.data) return null;
     const head = await fetch(s.data.signedUrl, { headers: { Range: "bytes=0-65535" }, cache: "no-store" });
     if (!head.ok) return null;
     const buf = new Uint8Array(await head.arrayBuffer());
+    const lenHeader = Number(head.headers.get("content-length"));
+    const bytes = head.status === 206 ? totalFromRange(head.headers.get("content-range")) : Number.isFinite(lenHeader) && lenHeader > 0 ? lenHeader : buf.length;
     const found = readImageSize(buf.slice(0, THUMB_MAX_BYTES + 1));
-    if (found || buf.length < 65536 || head.status === 200) return found;
+    if (found) return { ...found, bytes };
+    if (buf.length < 65536 || head.status === 200) return null;
+    if (bytes !== null && bytes > THUMB_MAX_BYTES) return null;
     const all = await fetch(s.data.signedUrl, { cache: "no-store" });
-    return all.ok ? readImageSize(new Uint8Array(await all.arrayBuffer())) : null;
+    if (!all.ok) return null;
+    const whole = new Uint8Array(await all.arrayBuffer());
+    const f2 = readImageSize(whole);
+    return f2 ? { ...f2, bytes: whole.length } : null;
   } catch {
     return null;
   }
 }
+
+export const SIZE_NOT_READ = "Size not read yet — try again";
 
 export async function addThumbnail(
   member: Member,
@@ -658,12 +682,19 @@ export async function addThumbnail(
 ): Promise<Ok<{ jobId: string | null; problem: string | null }> | Fail> {
   const ext = thumbExt(input.fileName);
   if (!ext || !thumbPathOk(projectId, input.path) || !input.path.endsWith(`.${ext}`)) return { ok: false, error: "Upload the file again." };
-  await registerFile({ path: input.path, kind: "thumbnail", retention: "working", projectId, bytes: input.bytes, contentType: ext === "png" ? "image/png" : "image/jpeg", userId: member.id });
   const real = await serverSize(input.path);
+  // The real byte size from storage wins; a file over YouTube's 2 MB limit is deleted at once.
+  if (real?.bytes != null && real.bytes > THUMB_MAX_BYTES) {
+    await deleteStoredFiles([input.path]);
+    return { ok: false, error: `Too big for YouTube (${(real.bytes / (1024 * 1024)).toFixed(1)} MB). Save it as JPG and upload again.` };
+  }
+  const bytes = real?.bytes ?? null;
+  await registerFile({ path: input.path, kind: "thumbnail", retention: "working", projectId, bytes: bytes ?? 0, contentType: ext === "png" ? "image/png" : "image/jpeg", userId: member.id });
+  // Rule 13: never trust the browser's width and height. Without the server's reading the thumbnail is not OK.
   const facts = real
-    ? { width: real.width, height: real.height, bytes: input.bytes, format: real.format }
-    : { width: input.width || null, height: input.height || null, bytes: input.bytes, format: (ext === "png" ? "png" : "jpeg") as ImageFormat };
-  const problem = thumbProblem(facts);
+    ? { width: real.width, height: real.height, bytes, format: real.format }
+    : { width: null, height: null, bytes, format: (ext === "png" ? "png" : "jpeg") as ImageFormat };
+  const problem = real ? thumbProblem(facts) : SIZE_NOT_READ;
   const db = studioDb();
   const { data: old } = await db.from("thumbnails").select("id, path, preview_path, words_on_image").eq("project_id", projectId).eq("slot", input.slot).maybeSingle();
   const prev = old as { id: string; path: string | null; preview_path: string | null; words_on_image: string } | null;
@@ -747,6 +778,20 @@ export async function onThumbCheckComplete(job: JobRow, result: Record<string, u
     .from("thumbnails")
     .update({ ...facts, phash, preview_path: preview, ok: problem === null, problem, checked_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq("id", id);
+  await syncPack(row.project_id, null);
+}
+
+export const CHECK_NOT_FINISHED = "The check did not finish — upload it again.";
+
+/** thumb.check failed for good: the thumbnail is not OK until it is checked (step 8 goes back to To do). */
+export async function onThumbCheckFailed(job: JobRow): Promise<void> {
+  const id = String(job.input?.thumbnail_id ?? "");
+  if (!id) return;
+  const db = studioDb();
+  const { data } = await db.from("thumbnails").select("id, project_id, job_id").eq("id", id).maybeSingle();
+  const row = data as { id: string; project_id: string; job_id: string | null } | null;
+  if (!row || row.job_id !== job.id) return;
+  await db.from("thumbnails").update({ ok: false, problem: CHECK_NOT_FINISHED, updated_at: new Date().toISOString() }).eq("id", id);
   await syncPack(row.project_id, null);
 }
 
