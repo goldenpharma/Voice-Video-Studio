@@ -100,6 +100,25 @@ const tables = {
   competitor_videos: [],
   fact_items: [],
   project_titles: [],
+  // Phase 11: the 11 house styles for AI pictures (the real seeds are in the migration), prices and AI requests.
+  style_presets: [
+    { id: "40000000-0000-4000-8000-000000000001", slug: "paper-marker", name: "Paper Marker", wording: "clean black marker drawing on off-white paper, even line weight, simple shapes, one red accent, lots of empty space", seed_wording: "clean black marker drawing on off-white paper, even line weight, simple shapes, one red accent, lots of empty space", sample_path: null, enabled: true, sort: 1 },
+    { id: "40000000-0000-4000-8000-000000000002", slug: "quick-scribble", name: "Quick Scribble", wording: "loose fast pen scribble, sketchy overlapping lines, unfinished edges, white background, playful", seed_wording: "loose fast pen scribble, sketchy overlapping lines, unfinished edges, white background, playful", sample_path: null, enabled: true, sort: 2 },
+    { id: "40000000-0000-4000-8000-000000000003", slug: "cafe-ballpoint", name: "Cafe Ballpoint", wording: "blue ballpoint pen sketch on a textured paper napkin, light creases, casual hand-drawn diagram feel", seed_wording: "blue ballpoint pen sketch on a textured paper napkin, light creases, casual hand-drawn diagram feel", sample_path: null, enabled: true, sort: 3 },
+    { id: "40000000-0000-4000-8000-000000000004", slug: "wax-pastel", name: "Wax Pastel", wording: "soft wax crayon texture, warm muted colours, visible paper grain, gentle rounded shapes", seed_wording: "soft wax crayon texture, warm muted colours, visible paper grain, gentle rounded shapes", sample_path: null, enabled: true, sort: 4 },
+    { id: "40000000-0000-4000-8000-000000000005", slug: "flat-poster", name: "Flat Poster", wording: "flat vector illustration, limited palette, crisp geometric shapes, dry understated composition, no gradients", seed_wording: "flat vector illustration, limited palette, crisp geometric shapes, dry understated composition, no gradients", sample_path: null, enabled: true, sort: 5 },
+    { id: "40000000-0000-4000-8000-000000000006", slug: "inside-view", name: "Inside View", wording: "technical cutaway illustration showing inner parts in layers, thin outlines, labelled-diagram feel without any text", seed_wording: "technical cutaway illustration showing inner parts in layers, thin outlines, labelled-diagram feel without any text", sample_path: null, enabled: true, sort: 6 },
+    { id: "40000000-0000-4000-8000-000000000007", slug: "explorers-notebook", name: "Explorer's Notebook", wording: "naturalist field-notebook page, ink and watercolour wash, aged paper, careful observational drawing", seed_wording: "naturalist field-notebook page, ink and watercolour wash, aged paper, careful observational drawing", sample_path: null, enabled: true, sort: 7 },
+    { id: "40000000-0000-4000-8000-000000000008", slug: "gouache-stage", name: "Gouache Stage", wording: "painted theatre backdrop in gouache, bold flat brush strokes, deep perspective, dramatic simple lighting", seed_wording: "painted theatre backdrop in gouache, bold flat brush strokes, deep perspective, dramatic simple lighting", sample_path: null, enabled: true, sort: 8 },
+    { id: "40000000-0000-4000-8000-000000000009", slug: "dusk-cinema", name: "Dusk Cinema", wording: "cinematic digital painting, wide shot, moody dusk light, rich atmosphere, film-still composition", seed_wording: "cinematic digital painting, wide shot, moody dusk light, rich atmosphere, film-still composition", sample_path: null, enabled: true, sort: 9 },
+    { id: "40000000-0000-4000-8000-000000000010", slug: "bold-panel", name: "Bold Panel", wording: "graphic-novel panel, heavy black inks, strong shadows, halftone dots, dynamic angle", seed_wording: "graphic-novel panel, heavy black inks, strong shadows, halftone dots, dynamic angle", sample_path: null, enabled: true, sort: 10 },
+    { id: "40000000-0000-4000-8000-000000000011", slug: "toy-block", name: "Toy Block", wording: "chunky rounded cartoon, thick outlines, bright saturated colours, simple toy-like forms", seed_wording: "chunky rounded cartoon, thick outlines, bright saturated colours, simple toy-like forms", sample_path: null, enabled: true, sort: 11 },
+  ],
+  price_table: [
+    { key: "runpod.image", meter: "paid", price_usd: 0.005, price_inr: null, unit: "picture" },
+    { key: "runpod.video_second", meter: "paid", price_usd: 0.06, price_inr: null, unit: "second" },
+  ],
+  ai_generations: [],
   caption_styles: [
     captionStyle("30000000-0000-4000-8000-000000000001", "clean-bar", "Clean bar", { mode: "line", sizes: { S: 40, M: 50, L: 62 }, color: "#FFFFFF", highlight: null, box: { color: "#18181C", opacity: 0.62 }, position: "bottom", words_per_cue: 8, uppercase: false }, 1),
     captionStyle("30000000-0000-4000-8000-000000000002", "bold-pop", "Bold pop", { mode: "pop", sizes: { S: 58, M: 72, L: 90 }, color: "#FFFFFF", highlight: "#D03F2D", outline: { color: "#000000", width: 6 }, position: "middle", words_per_cue: 3, uppercase: true }, 2),
