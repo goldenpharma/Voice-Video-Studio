@@ -115,8 +115,8 @@ const tables = {
     { id: "40000000-0000-4000-8000-000000000011", slug: "toy-block", name: "Toy Block", wording: "chunky rounded cartoon, thick outlines, bright saturated colours, simple toy-like forms", seed_wording: "chunky rounded cartoon, thick outlines, bright saturated colours, simple toy-like forms", sample_path: null, enabled: true, sort: 11 },
   ],
   price_table: [
-    { key: "runpod.image", meter: "paid", price_usd: 0.005, price_inr: null, unit: "picture" },
-    { key: "runpod.video_second", meter: "paid", price_usd: 0.06, price_inr: null, unit: "second" },
+    { key: "runpod.image", label: "RunPod AI picture", unit_label: "picture", meter: "paid", price_usd: 0.005, price_inr: null, free_units_per_month: 0, unit: "picture", updated_at: "2026-12-09T00:00:00.000Z", updated_by: null },
+    { key: "runpod.video_second", label: "RunPod AI clip", unit_label: "second", meter: "paid", price_usd: 0.06, price_inr: null, free_units_per_month: 0, unit: "second", updated_at: "2026-12-09T00:00:00.000Z", updated_by: null },
   ],
   ai_generations: [],
   caption_styles: [

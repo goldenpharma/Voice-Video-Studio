@@ -174,6 +174,9 @@ export async function listPrices(): Promise<PriceRow[]> {
   const who = new Map(((m.data ?? []) as { id: string; display_name: string; email: string }[]).map((x) => [x.id, x.display_name || x.email]));
   return rows.map((r) => ({
     ...r,
+    label: r.label || r.key,
+    unit_label: r.unit_label || "unit",
+    updated_at: r.updated_at && !Number.isNaN(new Date(r.updated_at).getTime()) ? r.updated_at : "",
     price_usd: r.price_usd === null ? null : Number(r.price_usd),
     price_inr: r.price_inr === null ? null : Number(r.price_inr),
     free_units_per_month: Number(r.free_units_per_month ?? 0),
