@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Play, Redo2, RotateCcw, Scissors, Undo2 } from "lucide-react";
+import { ArrowLeft, Captions, Eraser, PencilLine, Play, Redo2, RotateCcw, Scissors, Search, TimerReset, Undo2 } from "lucide-react";
 import { Button, Card, NotConnected, Pill, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { useIsWide } from "@/components/editor/EditorScreen";
@@ -13,6 +13,7 @@ import { addRange, cutMask, keepRanges, removeRange, type TextEditState } from "
 import { PHONE_LINE, STATUS_TEXT, paragraphs, sentences, summaryLine, textOf, wholeSentence, type StatePatch } from "@/lib/text-edits-core";
 import { Transcript, blocksOf, scrollToWord, type WordMarks } from "./Transcript";
 import { Player, type PlayerHandle } from "./Player";
+import { CaptionsDialog, FillersDialog, FindBar, FixWordDialog, PausesDialog } from "./Dialogs";
 
 /**
  * Phase 13 — the Edit by text editor. Left: the transcript (select words, Delete to cut, Restore to bring back).
@@ -71,6 +72,8 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
   }, [state.revoices]);
   const lines = useMemo(() => Object.fromEntries(data.revoices.map((r) => [r.id, r.audioUrl])), [data.revoices]);
   const [found, setFound] = useState<Set<number>>(() => new Set());
+  const [dialog, setDialog] = useState<null | "fillers" | "pauses" | "fix" | "captions">(null);
+  const [finding, setFinding] = useState(false);
   const marks: WordMarks = { cut: mask, selected: sel, current, revoiced, found };
 
   const change = useCallback(
@@ -200,6 +203,31 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
           <Button variant="secondary" className="min-w-11" aria-label={hist.redo ? `Redo ${hist.redo}` : "Redo"} disabled={!hist.redo || saving > 0} onClick={() => void history("redo")}>
             <Redo2 className="h-4 w-4" aria-hidden />
           </Button>
+          <Button variant="secondary" onClick={() => setDialog("fillers")}>
+            <Eraser className="h-4 w-4" aria-hidden /> Remove filler words
+          </Button>
+          <Button variant="secondary" onClick={() => setDialog("pauses")}>
+            <TimerReset className="h-4 w-4" aria-hidden /> Shorten pauses
+          </Button>
+          <Button variant="secondary" aria-pressed={finding} onClick={() => setFinding((v) => !v)}>
+            <Search className="h-4 w-4" aria-hidden /> Find
+          </Button>
+          <Button variant="secondary" onClick={() => setDialog("captions")}>
+            <Captions className="h-4 w-4" aria-hidden /> Captions{data.captions.burn ? " (burned in)" : ""}
+          </Button>
+          {finding ? (
+            <div className="basis-full">
+              <FindBar
+                words={words}
+                goTo={goTo}
+                onFound={(hits) => setFound(hits)}
+                onClose={() => {
+                  setFinding(false);
+                  setFound(new Set());
+                }}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -224,6 +252,11 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
               <Button size="sm" variant="secondary" onClick={() => player.current?.playFrom(words[range[0]]!.s)}>
                 <Play className="h-4 w-4" aria-hidden /> Play from here
               </Button>
+              {range[0] === range[1] ? (
+                <Button size="sm" variant="secondary" onClick={() => setDialog("fix")}>
+                  <PencilLine className="h-4 w-4" aria-hidden /> Fix word
+                </Button>
+              ) : null}
               {sentence ? <span className="sr-only">One whole sentence selected</span> : null}
             </div>
           ) : null}
@@ -244,6 +277,21 @@ export function TextEditor({ data, workerOn, isOwner }: { data: EditorData; work
           </div>
         </aside>
       </div>
+      {editable ? (
+        <>
+          <FillersDialog open={dialog === "fillers"} onClose={() => setDialog(null)} words={words} state={state} language={data.edit.language} change={change} />
+          <PausesDialog open={dialog === "pauses"} onClose={() => setDialog(null)} words={words} pauses={pauses} duration={duration} state={state} change={change} />
+          <FixWordDialog open={dialog === "fix"} onClose={() => setDialog(null)} index={range ? range[0] : null} words={words} state={state} change={change} />
+          <CaptionsDialog
+            open={dialog === "captions"}
+            onClose={() => setDialog(null)}
+            editId={data.edit.id}
+            styles={data.captions.styles}
+            initial={{ styleId: data.captions.styleId, options: data.captions.options, burn: data.captions.burn }}
+            onSaved={() => startNav(() => router.refresh())}
+          />
+        </>
+      ) : null}
     </div>
   );
 }
