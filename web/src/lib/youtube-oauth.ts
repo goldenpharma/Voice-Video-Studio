@@ -65,6 +65,12 @@ export function signState(p: Omit<StatePayload, "nonce" | "exp">, now = Date.now
   return `${body}.${sig}`;
 }
 
+function timingSafeEqualText(a: string, b: string): boolean {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
 export function verifyState(state: string, now = Date.now(), key = stateKey()): StatePayload | null {
   const [body, sig] = String(state ?? "").split(".");
   if (!body || !sig) return null;
@@ -87,7 +93,10 @@ export function verifyState(state: string, now = Date.now(), key = stateKey()): 
 
 // ---------------------------------------------------------------- connect, callback, disconnect (owner only)
 
-export type ConnectResult = { ok: true; url: string } | { ok: false; error: string; reason?: "not_connected" };
+export type ConnectResult = { ok: true; url: string; nonce: string } | { ok: false; error: string; reason?: "not_connected" };
+
+/** The state's nonce is also kept in this short-lived, http-only cookie; the callback needs both to match (single use). */
+export const STATE_NONCE_COOKIE = "yt_oauth_nonce";
 
 export async function connectUrl(member: Member, slug: string): Promise<ConnectResult> {
   if (member.role !== "owner") return { ok: false, error: "Only the owner can connect channels." };
@@ -95,7 +104,8 @@ export async function connectUrl(member: Member, slug: string): Promise<ConnectR
   if (!channel) return { ok: false, error: "That channel is not here." };
   const client = await oauthClient();
   if (!client) return { ok: false, error: NOT_CONNECTED_KEY, reason: "not_connected" };
-  return { ok: true, url: authUrl(client.id, redirectUri(), signState({ slug: channel.slug, member: member.id })) };
+  const state = signState({ slug: channel.slug, member: member.id });
+  return { ok: true, url: authUrl(client.id, redirectUri(), state), nonce: verifyState(state)!.nonce };
 }
 
 async function post(url: string, form: Record<string, string>, fetchImpl: Fetch): Promise<{ status: number; json: unknown } | null> {
@@ -129,8 +139,14 @@ export type CallbackResult =
   | { ok: false; slug: string | null; code: ConnectCode; error: string };
 
 /** Google sends the owner back here with a one-time code: swap it for a refresh token and store it sealed. */
-export async function handleCallback(member: Member, q: { code?: string | null; state?: string | null; error?: string | null }, fetchImpl: Fetch = fetch): Promise<CallbackResult> {
-  const st = q.state ? verifyState(q.state) : null;
+export async function handleCallback(
+  member: Member,
+  q: { code?: string | null; state?: string | null; error?: string | null; cookieNonce?: string | null },
+  fetchImpl: Fetch = fetch,
+): Promise<CallbackResult> {
+  const signed = q.state ? verifyState(q.state) : null;
+  // Single use: the nonce cookie set at "Connect" must match, and the route clears it on every callback.
+  const st = signed && q.cookieNonce && timingSafeEqualText(signed.nonce, q.cookieNonce) ? signed : null;
   if (!st) return { ok: false, slug: null, code: "expired", error: CONNECT_MESSAGES.expired };
   if (member.role !== "owner" || st.member !== member.id) return { ok: false, slug: st.slug, code: "owner_only", error: CONNECT_MESSAGES.owner_only };
   if (q.error || !q.code) return { ok: false, slug: st.slug, code: "cancelled", error: CONNECT_MESSAGES.cancelled };
