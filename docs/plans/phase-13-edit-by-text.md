@@ -95,3 +95,15 @@ Migration: `supabase/migrations/20261209001300_studio_text_edit.sql` (not applie
 - A13.7 (Assumed) Tamil recordings can be cut by text, but automatic filler removal starts with English only.
 
 ## Decided during build
+- Cut edges sit in the middle of a pause, then snap to the quietest 5 ms within ±80 ms; only silence-confirmed pauses count as pauses (rule 17).
+- Joins use a 10 ms length-preserving crossfade so cuts never click and the sound stays exactly the planned length.
+- Same-file re-attach uses a fingerprint (file size + hash of the first 1 MiB) and keeps the old words without listening again.
+- Built project videos use the voiceover's own word timings (no second listen); their export runs its own loudness and sync checks and is not fed to the project's Check tab.
+- Re-voicing a sentence of a built video goes through the Phase 4 splice and adds an activity note naming the scenes to re-time; scenes are rebuilt by the normal new-voiceover flow (A13.4).
+- In the browser preview the picture holds still while a re-voiced line plays; the export does the real stretch/hold/trim.
+- Burned captions are drawn as picture overlays, one per caption state; the Phase 12 caption word fixes now reach burned-in captions and SRT for full renders and text-edit exports. A sound-only remix keeps the old burned captions until the next rebuild.
+- "Send to Shorts" is shown but switched off until Phase 14.
+- Uploaded source recordings follow the normal working-file setting (deleted after 24 hours); only the cut list and words are kept.
+- Export decodes the whole sound track in memory; fine for recordings up to about an hour, may need chunking for very long files.
+- Undo/redo history is capped at 200 steps per recording; a new edit after undo drops the redo branch.
+- Phase 12 review fixes made at the start of this phase: approvals compare against hashes since the owner's approval; a full build is refused when more than 1 in 10 scenes changed ("build a new 2-minute sample"); phone scene tiles are at least 44 px; Undo/Redo/Play buttons are at least 44 px; undo/redo run the same hard plan checks as edits.

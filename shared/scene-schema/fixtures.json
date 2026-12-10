@@ -1,0 +1,879 @@
+{
+  "note": "Valid and invalid scene specs per kind; both the web and worker validators must agree.",
+  "cases": [
+    {
+      "look": "doodle",
+      "kind": "doodle",
+      "spec": {
+        "layout": "left_right",
+        "items": [
+          {
+            "type": "photo_card",
+            "name": "old CRT monitor",
+            "slot": 0,
+            "anim": "pop"
+          },
+          {
+            "type": "text",
+            "text": "worst possible moment",
+            "slot": 1,
+            "emphasis": "red"
+          },
+          {
+            "type": "sprite",
+            "name": "xmark",
+            "slot": 2,
+            "delay": 0.6,
+            "bob": true
+          }
+        ],
+        "sfx": [
+          {
+            "name": "pop",
+            "at": 0.2
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "doodle",
+      "kind": "doodle",
+      "spec": {
+        "layout": "left_right",
+        "items": [
+          {
+            "type": "character",
+            "name": "engineer",
+            "slot": 0
+          },
+          {
+            "type": "crowd",
+            "name": "a man and his dog",
+            "slot": 1
+          }
+        ]
+      },
+      "valid": true,
+      "why": "people and animals are allowed"
+    },
+    {
+      "look": "doodle",
+      "kind": "doodle",
+      "spec": {
+        "layout": "diagonal",
+        "items": [
+          {
+            "type": "sprite",
+            "name": "phone"
+          }
+        ]
+      },
+      "valid": false,
+      "why": "unknown layout"
+    },
+    {
+      "look": "doodle",
+      "kind": "doodle",
+      "spec": {
+        "layout": "single",
+        "items": [
+          {
+            "type": "sprite",
+            "name": "spaceship"
+          }
+        ]
+      },
+      "valid": false,
+      "why": "unknown sprite"
+    },
+    {
+      "look": "doodle",
+      "kind": "doodle",
+      "spec": {
+        "layout": "single",
+        "items": []
+      },
+      "valid": false,
+      "why": "no items"
+    },
+    {
+      "look": "doodle",
+      "kind": "photo_full",
+      "spec": {
+        "photo_query": "Nokia N-Gage phone",
+        "move": "push_in"
+      },
+      "valid": true
+    },
+    {
+      "look": "doodle",
+      "kind": "photo_full",
+      "spec": {
+        "move": "push_in"
+      },
+      "valid": false,
+      "why": "no photo words"
+    },
+    {
+      "look": "doodle",
+      "kind": "text_card",
+      "spec": {
+        "text": [
+          {
+            "text": "Then it all went wrong",
+            "role": "big",
+            "emphasis": "red"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "doodle",
+      "kind": "text_card",
+      "spec": {
+        "text": [
+          {
+            "text": "x",
+            "role": "shout"
+          }
+        ]
+      },
+      "valid": false,
+      "why": "unknown role"
+    },
+    {
+      "look": "doodle",
+      "kind": "timeline",
+      "spec": {
+        "points": [
+          {
+            "date": "2003",
+            "label": "Launch"
+          },
+          {
+            "date": "2005",
+            "label": "Gone"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "doodle",
+      "kind": "timeline",
+      "spec": {
+        "points": [
+          {
+            "date": "2003",
+            "label": "Launch"
+          }
+        ]
+      },
+      "valid": false,
+      "why": "one point"
+    },
+    {
+      "look": "doodle",
+      "kind": "money_photo",
+      "spec": {
+        "amount": "$6.5 billion",
+        "photo_query": "stack of dollar bills"
+      },
+      "valid": true
+    },
+    {
+      "look": "doodle",
+      "kind": "money_photo",
+      "spec": {
+        "photo_query": "cash"
+      },
+      "valid": false,
+      "why": "no amount"
+    },
+    {
+      "look": "doodle",
+      "kind": "doodle",
+      "spec": {
+        "layout": "single",
+        "items": [
+          {
+            "type": "sprite",
+            "name": "phone"
+          }
+        ],
+        "sfx": [
+          {
+            "name": "airhorn",
+            "at": 0
+          }
+        ]
+      },
+      "valid": false,
+      "why": "unknown sound"
+    },
+    {
+      "look": "doodle",
+      "kind": "doodle",
+      "spec": {
+        "layout": "single",
+        "items": [
+          {
+            "type": "sprite",
+            "name": "phone"
+          }
+        ],
+        "colour": "pink"
+      },
+      "valid": false,
+      "why": "unknown field"
+    },
+    {
+      "look": "doodle",
+      "kind": "map_route",
+      "spec": {
+        "places": [
+          "Paris",
+          "Rome"
+        ]
+      },
+      "valid": false,
+      "why": "kind from another look"
+    },
+    {
+      "look": "painted",
+      "kind": "photo_full",
+      "spec": {
+        "photo_query": "Motorola Razr V3"
+      },
+      "valid": true
+    },
+    {
+      "look": "painted",
+      "kind": "text_card",
+      "spec": {
+        "text": [
+          {
+            "text": "The end"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "painted",
+      "kind": "title_card",
+      "spec": {
+        "big": "Part one"
+      },
+      "valid": true
+    },
+    {
+      "look": "painted",
+      "kind": "ai_picture",
+      "spec": {
+        "style": "soft-crayon",
+        "prompt": "a fisherman and his dog on a pier at sunrise"
+      },
+      "valid": true
+    },
+    {
+      "look": "painted",
+      "kind": "ai_picture",
+      "spec": {
+        "style": "soft-crayon"
+      },
+      "valid": false,
+      "why": "no prompt"
+    },
+    {
+      "look": "doodle",
+      "kind": "ai_clip",
+      "spec": {
+        "prompt": "a crowd cheering at a phone launch",
+        "seconds": 6
+      },
+      "valid": true
+    },
+    {
+      "look": "doodle",
+      "kind": "ai_clip",
+      "spec": {
+        "prompt": "a crowd cheering",
+        "seconds": 20
+      },
+      "valid": false,
+      "why": "too long"
+    },
+    {
+      "look": "cards",
+      "kind": "clip",
+      "spec": {
+        "side": "A",
+        "section": "Step 3",
+        "speed": 2,
+        "crop": "anchor close-up",
+        "arrows": [
+          {
+            "text": "gears turn here",
+            "x": 0.4,
+            "y": 0.5
+          }
+        ],
+        "title": "Run A",
+        "finished": true
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "clip",
+      "spec": {
+        "side": "A",
+        "section": "Step 3",
+        "speed": 20
+      },
+      "valid": false,
+      "why": "speed too high"
+    },
+    {
+      "look": "cards",
+      "kind": "clip",
+      "spec": {
+        "side": "D",
+        "section": "x"
+      },
+      "valid": false,
+      "why": "no side D"
+    },
+    {
+      "look": "cards",
+      "kind": "split",
+      "spec": {
+        "a": {
+          "side": "A",
+          "section": "Step 1"
+        },
+        "b": {
+          "side": "B",
+          "section": "Step 1"
+        },
+        "hi": "a",
+        "badges": [
+          "7/10",
+          "9/10"
+        ],
+        "top": "Same prompt"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "split",
+      "spec": {
+        "a": {
+          "side": "A",
+          "section": "Step 1"
+        }
+      },
+      "valid": false,
+      "why": "no b side"
+    },
+    {
+      "look": "cards",
+      "kind": "chat",
+      "spec": {
+        "style": "light",
+        "user": "Make a logo",
+        "msgs": [
+          {
+            "kind": "normal",
+            "text": "Here it is"
+          },
+          {
+            "kind": "tool",
+            "text": "Reading files"
+          },
+          {
+            "kind": "images",
+            "side": "A",
+            "section": "Step 1"
+          }
+        ],
+        "widgets": [
+          {
+            "label": "Timer",
+            "big": "9:41"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "chat",
+      "spec": {
+        "style": "light",
+        "msgs": []
+      },
+      "valid": false,
+      "why": "no messages"
+    },
+    {
+      "look": "cards",
+      "kind": "list",
+      "spec": {
+        "title": "The rules",
+        "items": [
+          "Same prompt",
+          "One try"
+        ],
+        "marks": [
+          "check",
+          "check"
+        ],
+        "quote": "No retries.",
+        "quote_by": "the test"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "list",
+      "spec": {
+        "title": "The rules"
+      },
+      "valid": false,
+      "why": "no items"
+    },
+    {
+      "look": "cards",
+      "kind": "timers",
+      "spec": {
+        "label": "One minute later",
+        "rows": [
+          {
+            "side": "A",
+            "time": "9:41",
+            "status": "done"
+          },
+          {
+            "side": "B",
+            "time": "15:00+",
+            "status": "still working"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "timers",
+      "spec": {
+        "rows": "0:42"
+      },
+      "valid": false,
+      "why": "not a list"
+    },
+    {
+      "look": "cards",
+      "kind": "bars",
+      "spec": {
+        "title": "Speed",
+        "rows": [
+          {
+            "label": "App",
+            "value": 3,
+            "colour": "blue"
+          },
+          {
+            "label": "Code",
+            "value": 5,
+            "colour": "orange",
+            "text": "5 min"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "bars",
+      "spec": {
+        "rows": [
+          {
+            "value": 3
+          }
+        ]
+      },
+      "valid": false,
+      "why": "row without label"
+    },
+    {
+      "look": "cards",
+      "kind": "meter",
+      "spec": {
+        "pct": 72,
+        "label": "Accuracy",
+        "note": "of 40 checks"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "meter",
+      "spec": {
+        "pct": 140
+      },
+      "valid": false,
+      "why": "over 100"
+    },
+    {
+      "look": "cards",
+      "kind": "counter",
+      "spec": {
+        "n": 12,
+        "label": "Prompts"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "counter",
+      "spec": {
+        "label": "Prompts"
+      },
+      "valid": false,
+      "why": "no number"
+    },
+    {
+      "look": "cards",
+      "kind": "score",
+      "spec": {
+        "side": "B",
+        "score": "8/10",
+        "rows": [
+          {
+            "kind": "good",
+            "text": "Clean code"
+          },
+          {
+            "kind": "missing",
+            "text": "No tests"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "score",
+      "spec": {
+        "rows": []
+      },
+      "valid": false,
+      "why": "no score"
+    },
+    {
+      "look": "cards",
+      "kind": "title",
+      "spec": {
+        "big": "Round 2",
+        "sub": "Claude Code",
+        "side": "B"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "title",
+      "spec": {
+        "sub": "x"
+      },
+      "valid": false,
+      "why": "no big text"
+    },
+    {
+      "look": "cards",
+      "kind": "prompt",
+      "spec": {
+        "title": "The prompt",
+        "text": "Build a to-do app",
+        "chip": "same for both"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "prompt",
+      "spec": {
+        "text": ""
+      },
+      "valid": false,
+      "why": "empty prompt"
+    },
+    {
+      "look": "cards",
+      "kind": "hook",
+      "spec": {
+        "a": {
+          "side": "A",
+          "section": "Step 1"
+        },
+        "b": {
+          "side": "B",
+          "section": "Step 1"
+        },
+        "captions": [
+          {
+            "text": "Same prompt.",
+            "at": 0
+          },
+          {
+            "text": "Two tools.",
+            "at": 1.2,
+            "big": true
+          }
+        ],
+        "labels": [
+          {
+            "side": "A",
+            "sub": "the chat",
+            "at": 0.4
+          }
+        ],
+        "badges": [
+          {
+            "side": "A",
+            "big": "7/10",
+            "small": "its own grade",
+            "at": 2
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "hook",
+      "spec": {
+        "a": 5,
+        "b": {
+          "side": "B",
+          "section": "x"
+        }
+      },
+      "valid": false,
+      "why": "a is not a side"
+    },
+    {
+      "look": "cards",
+      "kind": "recording",
+      "spec": {
+        "side": "A",
+        "section": "Step 1",
+        "label": "Run A"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "map_region",
+      "spec": {
+        "regions": [
+          "Kazakhstan",
+          "Uzbekistan"
+        ],
+        "label": "The Aral basin",
+        "view_from": "world",
+        "view_to": "fit"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "map_region",
+      "spec": {
+        "regions": []
+      },
+      "valid": false,
+      "why": "no regions"
+    },
+    {
+      "look": "maps",
+      "kind": "map_region",
+      "spec": {
+        "regions": [
+          "Italy"
+        ],
+        "view_to": "moon"
+      },
+      "valid": false,
+      "why": "unknown view"
+    },
+    {
+      "look": "maps",
+      "kind": "map_route",
+      "spec": {
+        "stops": [
+          {
+            "place": "Rome"
+          },
+          {
+            "place": "Carthage",
+            "label": "Carthage"
+          },
+          {
+            "lat": 36.8,
+            "lon": 10.2,
+            "label": "Here"
+          }
+        ],
+        "view_from": "fit"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "map_route",
+      "spec": {
+        "stops": [
+          {
+            "place": "Rome"
+          }
+        ]
+      },
+      "valid": false,
+      "why": "one stop"
+    },
+    {
+      "look": "maps",
+      "kind": "map_route",
+      "spec": {
+        "stops": [
+          {
+            "place": "Rome"
+          },
+          {
+            "lat": 120,
+            "lon": 0
+          }
+        ]
+      },
+      "valid": false,
+      "why": "latitude out of range"
+    },
+    {
+      "look": "maps",
+      "kind": "photo_full",
+      "spec": {
+        "photo_query": "Colosseum ruins at dusk",
+        "move": "pull_out"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "photo_pair",
+      "spec": {
+        "a_query": "old road",
+        "b_query": "new highway"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "photo_pair",
+      "spec": {
+        "a_query": "old road"
+      },
+      "valid": false,
+      "why": "one photo"
+    },
+    {
+      "look": "maps",
+      "kind": "date_card",
+      "spec": {
+        "date": "117 AD",
+        "label": "The empire at its largest"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "date_card",
+      "spec": {
+        "label": "x"
+      },
+      "valid": false,
+      "why": "no date"
+    },
+    {
+      "look": "maps",
+      "kind": "quote_card",
+      "spec": {
+        "quote": "I came, I saw",
+        "source": "Plutarch"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "quote_card",
+      "spec": {
+        "quote": "I came, I saw"
+      },
+      "valid": false,
+      "why": "no source"
+    },
+    {
+      "look": "maps",
+      "kind": "quote_card",
+      "spec": {
+        "quote": "I came, I saw",
+        "source": " "
+      },
+      "valid": false,
+      "why": "blank source"
+    },
+    {
+      "look": "maps",
+      "kind": "title_card",
+      "spec": {
+        "big": "Chapter 2"
+      },
+      "valid": true
+    },
+    {
+      "look": "maps",
+      "kind": "title_card",
+      "spec": {},
+      "valid": false,
+      "why": "no big text"
+    },
+    {
+      "look": "cards",
+      "kind": "recording",
+      "spec": {
+        "segment": {
+          "t0": 3,
+          "t1": 9
+        },
+        "label": "Run A"
+      },
+      "valid": true
+    },
+    {
+      "look": "cards",
+      "kind": "recording",
+      "spec": {
+        "segment": {
+          "t0": 3
+        }
+      },
+      "valid": false,
+      "why": "segment without end"
+    }
+  ]
+}

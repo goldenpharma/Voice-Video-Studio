@@ -1,0 +1,23 @@
+{
+  "note": "Sound effect names a scene may use (Phase 7). Engines draw them with their own code (Phase 9).",
+  "names": [
+    "click",
+    "pop",
+    "whoosh",
+    "tick",
+    "ding",
+    "thud",
+    "swipe",
+    "type"
+  ],
+  "labels": {
+    "click": "Click",
+    "pop": "Pop",
+    "whoosh": "Whoosh",
+    "tick": "Tick",
+    "ding": "Ding",
+    "thud": "Thud",
+    "swipe": "Swipe",
+    "type": "Typing"
+  }
+}

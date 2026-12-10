@@ -98,3 +98,17 @@ Migration: `supabase/migrations/20261209001200_studio_editor.sql` (not applied b
 - A12.6 (Assumed) Fixing a caption word changes captions and the SRT only, not the script or voice.
 
 ## Decided during build
+- Phase 11 fixes done first (coordinator request): a lost RunPod answer is never paid twice, spend is recorded per picture mid-batch, the clip/attempt cap is re-checked when a result is picked; "Paint all" shows the 80% / limit line and never paints a scene twice.
+- Edits are saved as small patches (scenes set/drop, caption fixes, sound settings); the server works out the inverse from the state before, so undo/redo go through the same checks. Undo is refused when a later edit changed the same thing ("… was changed again later, so it cannot be undone any more.").
+- History keeps the last 200 steps; a new edit drops the undone steps after it. The id of the second half of a split is made on the server.
+- "Changed" uses two hashes: a picture hash per scene (look, character style, kind, spec without sound effects, times, photo slots) and one sound hash (`_sound`: settings, music track and every sound effect). The browser recomputes them after each edit, so the changed stripes show at once.
+- Rebuild rules: sound only → `render.remix` on the same picture; a few scenes on an approved sample → redraw and the approval is carried over; more than 1 in 10 scenes on an approved sample or the full video → a new 2-minute sample for the owner (STOP 2 again); the full video needs the sample approved. The replaced video file is deleted at once (rule 6).
+- Caption fixes are keyed by word number and store the original word; a fix whose word changed is ignored. The SRT is remade on the app side with the fixes; the Transcript panel says how many words were fixed by hand. Burned-in captions of long videos do not use the fixes yet (Phase 13/14 will read them).
+- Waveform is drawn on a canvas from the peaks file (no wavesurfer.js — one dependency less, same "no WAV download" result). Scene pictures are signed one by one through `/api/projects/<id>/scene-thumb/<scene>` only when they scroll into view.
+- "Add media" opens the Photos tab on the selected scene (search / upload / paste link) instead of a copy of it inside the editor; AI pictures and clips are made from Edit scene, where the ₹ cost is shown first.
+- "Reset this scene" goes back to the scene as it was when the owner approved the plan (`scene_plans.approved_scenes`); scenes made later by a split cannot be reset.
+- "Ask Claude to redo this scene" writes the scene directly (not an undo step), and its cost is not given back by undo.
+- Tasks 5 and 6 were committed together (they share the panel and popover code); the notes components came with them.
+- Full editing from 768 px wide; narrower screens are watch-and-comment only. A merge that would make a still longer than 12 s is refused (rule 17).
+- Notes are saved with `resolved = false` written out; the project card shows "N open notes".
+- Playwright: the worker is not connected in test runs, so "Rebuild changes" is checked up to the server's "Not connected yet" answer; the remix / redraw / re-approval paths are unit-tested with a mocked worker.

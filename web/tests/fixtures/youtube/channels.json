@@ -1,0 +1,52 @@
+{
+ "kind": "youtube#channelListResponse",
+ "items": [
+  {
+   "id": "UCsticky0000000000000001",
+   "snippet": {
+    "title": "Sticky Tech",
+    "publishedAt": "2026-03-01T00:00:00Z",
+    "country": "US"
+   }
+  },
+  {
+   "id": "UCretro00000000000000002",
+   "snippet": {
+    "title": "Retro Gadgets",
+    "publishedAt": "2026-01-15T00:00:00Z"
+   }
+  },
+  {
+   "id": "UCface000000000000000003",
+   "snippet": {
+    "title": "Face Tech Reviews",
+    "publishedAt": "2026-04-01T00:00:00Z",
+    "country": "US"
+   }
+  },
+  {
+   "id": "UCold0000000000000000004",
+   "snippet": {
+    "title": "Old Channel",
+    "publishedAt": "2019-01-01T00:00:00Z",
+    "country": "US"
+   }
+  },
+  {
+   "id": "UChindi00000000000000005",
+   "snippet": {
+    "title": "Hindi Phones",
+    "publishedAt": "2026-05-01T00:00:00Z",
+    "country": "IN"
+   }
+  },
+  {
+   "id": "UCsmall00000000000000006",
+   "snippet": {
+    "title": "Small New Channel",
+    "publishedAt": "2026-09-01T00:00:00Z",
+    "country": "IN"
+   }
+  }
+ ]
+}

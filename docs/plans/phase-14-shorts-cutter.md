@@ -90,3 +90,18 @@ Migration: `supabase/migrations/20261209001400_studio_shorts.sql` (not applied b
 - A14.5 (Assumed) Shorts are downloads only; they are not uploaded or scheduled by the app.
 
 ## Decided during build
+- Cut points: a Short starts 0.25 s before the voice comes back inside a pause (or at the pause's start) and ends 0.3 s after the voice stops (or at the pause's end); the video's very start and end also count. Worker and web share `shared/shorts-vectors.json`.
+- Extra columns beyond the plan's list: `short_sources` keeps the video path, length, look, channel name, burned-captions flag, timed sentences, pauses, caption words, scene times/specs, the Look options and the find/pick/zip job ids and zip path; `shorts` keeps first/last line, caption options, true peak, auto checks and `updated_at`. `text_edit_exports` gets `words` and `pauses` on the export's own clock (the export job now returns them).
+- Sentences of a built video are stored as their spoken spans (first word to last word), not the edit's back-to-back sentence times, so the scorer can see the pauses between them.
+- Each Short is mastered with the Phase 9 two-pass master and must measure −13 to −15 LUFS with a true peak ≤ −1.4 dB (the Phase 9 tolerance); picture and sound within 50 ms.
+- A Short that fails is tried once more inside the same job; after two failures it shows the red "could not be made" card while the others still finish.
+- Fill uses a scale-to-cover crop of any source size; Fit centres the picture on the 608 px band at y=420. "Follow the action" uses the scene spec's own x / highlight hints, else the centre of what is drawn on the scene's middle frame, eased over 0.6 s.
+- The Look panel's still is framed from the finished video (job `render.scene_stills`, variant `shorts.still`), drawn a second after the last change; it uses the first ticked moment (or one picked from a list).
+- Captions are drawn as for a 1080-wide frame and centred at y=1,300 (lower third); position is fixed, size S/M/L (default L). On Fill the channel name is white with an outline.
+- Default framing: Fit for doodle, cards and maps; Fill for painted videos and recordings (A14.3).
+- Adjust shows a strip of the voice's pauses with two snapping sliders and "one pause earlier / later" buttons instead of an audio waveform (no waveform data for exports); "Add my own" takes typed times (no drag on a full waveform).
+- "Find moments" (and Claude's pick) replaces unticked suggestions; ticked, hand-added and made moments stay, and new ones that overlap them are skipped.
+- Moving the edges of a made Short sets it back to a suggestion (its old file still deletes itself after 24 hours). Titles up to 100 characters (YouTube's limit), pre-filled at 60; Claude titles that break the content rules are replaced by the first line.
+- A source video that already has burned-in captions shows an amber note (the Shorts add their own big captions).
+- "Download all" offers the zip only while it holds exactly the Shorts made now; otherwise it makes a new one.
+- Phase 13 review fixes done in this phase (commit "Phase 13 fix: …"): re-voice of a built video only for one whole, unchanged voiceover sentence; phone taps play without seeking on scroll and words are 44 px targets; cuts stay inside short pauses (exact audio cuts, picture frames rounded cumulatively, tested with a 20 ms gap); the export and Shorts loudness check use the Phase 9 peak tolerance (≤ −1.4 dB measured).

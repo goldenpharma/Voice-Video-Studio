@@ -1,0 +1,245 @@
+{
+  "note": "Scene data shared by every look (Phase 7). A scene row = timing + kind + spec. The planner fills layout presets and slots, never pixel positions; engines place things and auto-shrink text. Validated by web/src/lib/scenes/schema.ts and worker/studio_worker/scenes/schema.py (same small JSON Schema subset: type, properties, required, additionalProperties, enum, items, minItems, maxItems, minLength, maxLength, minimum, maximum, $ref to definitions). There is no rule about people, faces or animals.",
+  "definitions": {
+    "text_item": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "title",
+            "label",
+            "big",
+            "caption",
+            "quote",
+            "note"
+          ]
+        },
+        "emphasis": {
+          "type": "string",
+          "enum": [
+            "ink",
+            "red",
+            "blue"
+          ]
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "sfx": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "click",
+            "pop",
+            "whoosh",
+            "tick",
+            "ding",
+            "thud",
+            "swipe",
+            "type"
+          ]
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        }
+      },
+      "required": [
+        "name",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "src": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "seg": {
+      "type": "object",
+      "properties": {
+        "side": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "section": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "crop": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  "spec_common": {
+    "layout": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "text": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/text_item"
+      },
+      "minItems": 0,
+      "maxItems": 8
+    },
+    "sfx": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/sfx"
+      },
+      "minItems": 0,
+      "maxItems": 3
+    },
+    "source_line": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "photo_query": {
+      "type": "string",
+      "maxLength": 120
+    }
+  },
+  "shared_kinds": {
+    "ai_picture": {
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "prompt": {
+          "type": "string",
+          "maxLength": 1000,
+          "minLength": 3
+        },
+        "move": {
+          "type": "string",
+          "enum": [
+            "push_in",
+            "pull_out",
+            "pan_left",
+            "pan_right",
+            "sway"
+          ]
+        },
+        "frame": {
+          "type": "string",
+          "enum": [
+            "card",
+            "full"
+          ]
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "prompt"
+      ],
+      "additionalProperties": false
+    },
+    "ai_clip": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "maxLength": 1000,
+          "minLength": 3
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 4,
+          "maximum": 8
+        },
+        "style": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "start_asset_id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "prompt"
+      ],
+      "additionalProperties": false
+    },
+    "recording": {
+      "type": "object",
+      "properties": {
+        "segment": {
+          "type": "object",
+          "properties": {
+            "t0": {
+              "type": "number",
+              "minimum": 0
+            },
+            "t1": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "t0",
+            "t1"
+          ],
+          "additionalProperties": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "section": {
+          "type": "string",
+          "maxLength": 60
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+}

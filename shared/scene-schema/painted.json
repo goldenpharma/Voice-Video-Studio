@@ -1,0 +1,72 @@
+{
+  "look": "painted",
+  "label": "AI-painted scenes",
+  "seconds": {
+    "min": 3,
+    "max": 12
+  },
+  "kinds": {
+    "photo_full": {
+      "type": "object",
+      "properties": {
+        "photo_query": {
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 2
+        },
+        "move": {
+          "type": "string",
+          "enum": [
+            "push_in",
+            "pan_left",
+            "pan_right",
+            "still"
+          ]
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "photo_query"
+      ],
+      "additionalProperties": false
+    },
+    "text_card": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/text_item"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "title_card": {
+      "type": "object",
+      "properties": {
+        "big": {
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "sub": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "big"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

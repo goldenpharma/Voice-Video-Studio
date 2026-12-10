@@ -1,0 +1,230 @@
+{
+  "look": "doodle",
+  "label": "Whiteboard doodle",
+  "seconds": {
+    "min": 1.5,
+    "max": 6
+  },
+  "layouts": [
+    "single",
+    "left_right",
+    "two_up",
+    "three_row",
+    "big_number"
+  ],
+  "sprites": [
+    "calendar",
+    "gravestone",
+    "trophy",
+    "bars",
+    "moneybag",
+    "tag",
+    "sign",
+    "bubble",
+    "xmark",
+    "check",
+    "tower",
+    "phone",
+    "store",
+    "globe",
+    "clock",
+    "document",
+    "gear",
+    "lightbulb",
+    "battery",
+    "signal"
+  ],
+  "character_styles": [
+    "stick",
+    "round_head",
+    "none"
+  ],
+  "kinds": {
+    "doodle": {
+      "type": "object",
+      "properties": {
+        "layout": {
+          "type": "string",
+          "enum": [
+            "single",
+            "left_right",
+            "two_up",
+            "three_row",
+            "big_number"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "sprite",
+                  "text",
+                  "photo_card",
+                  "cutout",
+                  "arrow",
+                  "character",
+                  "crowd",
+                  "timeline",
+                  "bars"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "delay": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 12
+              },
+              "anim": {
+                "type": "string",
+                "enum": [
+                  "pop",
+                  "fade",
+                  "draw"
+                ]
+              },
+              "bob": {
+                "type": "boolean"
+              },
+              "turn": {
+                "type": "number",
+                "minimum": -30,
+                "maximum": 30
+              },
+              "emphasis": {
+                "type": "string",
+                "enum": [
+                  "ink",
+                  "red",
+                  "blue"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 6
+        }
+      },
+      "required": [
+        "layout",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "photo_full": {
+      "type": "object",
+      "properties": {
+        "photo_query": {
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 2
+        },
+        "move": {
+          "type": "string",
+          "enum": [
+            "push_in",
+            "pan_left",
+            "pan_right",
+            "still"
+          ]
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "photo_query"
+      ],
+      "additionalProperties": false
+    },
+    "text_card": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/text_item"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "timeline": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "date",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 2,
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "points"
+      ],
+      "additionalProperties": false
+    },
+    "money_photo": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "string",
+          "maxLength": 40,
+          "minLength": 1
+        },
+        "photo_query": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "amount"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

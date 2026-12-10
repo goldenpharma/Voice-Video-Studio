@@ -107,3 +107,29 @@ Migration: `supabase/migrations/20261209000500_studio_alignment.sql` (not applie
 - A5.7 (Assumed) A re-recorded line is spliced in at the pauses around that sentence with short crossfades.
 
 ## Decided during build
+- Extra columns beyond the plan's data list: `voiceovers.name`, `peaks` (400-point waveform), `job_id`, one current voiceover per video (unique partial index); `alignments.pauses`, `duration_seconds`, `srt`; `chapters.source` (heading/manual); `projects.caption_options` (position, size, max words) and `projects.voiceover_changed_at` (later phases compare built items against it to show "out of date").
+- The new project columns are read on their own query, not added to the shared project column list, so the rest of the app keeps working if the page is opened before migration 20261209000500 is applied.
+- A too-short voiceover is a red Length row that fails step 2 ("must be above 8:00"), not a failed job; it cannot be accepted.
+- `voice.intake` starts `align.run` by itself when it finishes, so one upload gives the full check card.
+- Row 4 ("Matches the script") shows the share of the script heard (words outside changed runs); the Timings panel shows the word-match figure. Under 40% only warns (A5.6).
+- A changed line is reported when 6 or more script words in a row were not heard.
+- Script heading lines (`#…`, `Chapter …`) are chapter titles, not spoken lines; "Chapter 3:" is taken off the title.
+- Nudges are worked out in the web app from the stored pauses and saved as overrides on the timing map. They carry over to a new timing run only when the voiceover and script version are unchanged. Chapters set by hand carry over by matching the sentence text.
+- Nudges move sentence starts only; the SRT and caption words keep the measured word times.
+- "Update script to what was said" changes the script and re-times the sentences but does not re-open step 2; editing the script by hand does (steps 1–3 open, the acceptance is cleared, the timings run again).
+- Step 3 ticks itself only when the voiceover is accepted and no "check" items are left; "Mark step 3 done" works any time (for a web address that really is spoken).
+- The transcript issues are re-checked in the web app after an edit (same web-address / placeholder rules as the worker).
+- "Copy in 3 parts" splits at sentence ends into three parts of about the same length; short texts give fewer parts.
+- "Replace this line's audio": upload a recording, or make the line with a free voice (the take's voice, else the channel default, else Kokoro Heart). Only for English videos and only free voices, so no ₹ cost; paid voices stay in Voice Studio where the cost is shown first.
+- The four caption-style cards loop a sample line in the browser (no job, no cost; static when the device asks for less motion). The real look is drawn by the worker for the 10-second preview, which is free (CPU time inside the Modal credit) and shows a "Free" tag.
+- "Max words per caption" applies to burned-in captions and the preview; the SRT follows subtitle rules (2 lines of up to 46 characters). Bold pop always shows 2–4 words.
+- The Captions card sits on the Build tab, above the "Building the video arrives in Phase 9" card; the Build tab no longer shows only the "later phase" card.
+- The UK→US spelling list (362 pairs) is kept in `shared/uk-us.json` and mirrored into a .py file because Modal ships only Python files; a test checks the two match. `fonts-inter` was added to the Modal image.
+- Test audio is made at test time (`worker/tests/audio_fixtures.py`) instead of committing audio files.
+- Tasks 7 and 8 were committed together because they share the same server file.
+
+### Blocked / switched off (outside the code)
+- Migration `20261209000500_studio_alignment.sql` is written, not applied (main session).
+- The worker is not deployed, so the voiceover check, timing, splice and caption preview were tested with the mock transcriber and synthetic audio only; faster-whisper was not run on a real voiceover here. Until the worker is connected the Voice tab and Captions card show "Not connected yet — add your key in Settings".
+- Playwright: all 8 new Phase 5 checks pass (380 px and 1280 px). Under full-suite load one or two older timing-sensitive checks (home archive, jobs page, shell) failed once each and passed when run again.
+

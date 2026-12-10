@@ -101,3 +101,21 @@ Migration: `supabase/migrations/20261209000800_studio_assets.sql` (not applied b
 - A8.8 (Assumed) "Find photos for all" auto-picks the first passing result and marks it "please check".
 
 ## Decided during build
+- Sharpness uses the owner's skill recipe unchanged (grey, 900 px wide, Pillow 3×3 Laplacian, variance). Pillow leaves the 1-px border unfiltered, which adds roughly (border brightness)² × 0.56% to the number, so a blurred photo with a light edge can still read near 295. Kept as is to match the skill; the blurred test fixture uses a dark background. Worth a look by the owner if a soft, light-edged photo ever passes. **Changed after review (Phase 8 fix, built during Phase 9):** sharpness is now measured on an inner crop (5% trimmed from each edge, filter rim dropped), so a sharp border can no longer lift a blurred photo over the gate.
+- Neither Wikimedia Commons nor Openverse needs a key, so photo search itself is never "Not connected". Every step that needs the worker (fetching, checking, cut-outs, uploads, Find photos for all) shows "Not connected yet" until the worker is set up.
+- Named-person portraits are hidden by Commons categories and description only; the `depicts` (structured data) check is not done because it needs an extra API call per result.
+- `studio.scene_assets` has no foreign key to `studio.scenes`: a Phase 7 plan rewrite replaces scene rows and would cascade-delete attached photos. Rows for scenes that no longer exist are ignored.
+- `scene_assets` carries a `state` (attached / auto_picked / owner_needed) so "Owner photo needed" can exist with no photo; a check keeps `owner_needed` and an empty photo together.
+- Extra `assets` columns: `fps`, `private_data_checked_at`, `for_scene_id`, `for_slot`, `fetch_state`, `fetch_error`, `job_id`, `proxy_key`, `updated_at` — for "Photos tried for this scene", the fetching card and recordings.
+- Test photos are generated in the tests (detailed, blurred, phone-on-paper); only the cut-out and photo-card results are stored as snapshot PNGs.
+- Treatment previews (full-screen push-in, photo card tilt, portrait pan) are live CSS previews in the browser; the cut-out and photo card files are made by the worker.
+- "Paste a link" licence list: Public domain, CC0, CC BY, CC BY-SA, I have permission.
+- An upload's raw file is deleted as soon as the clean copy (no metadata) is saved.
+- Tasks 5 and 6 share one server module (`web/src/lib/assets.ts`) and one actions file.
+- "Find photos for all" never replaces a photo attached while it ran, searches only empty photo slots (not recordings, not "Owner photo needed"), and caps one run at 200 slots.
+- The media library lives at `/assets` (as the plan names it); the old menu address `/media` redirects there. "Use in a project" can attach a photo from another video's library to this one.
+- No new paid action in this phase, so nothing touches the budget meter; buttons show the "Free" tag.
+
+### Blocked / not done live
+- Migration `20261209000800_studio_assets.sql` written, not applied (main session applies it).
+- Worker not deployed: fetching, checking, treatments and Find photos for all were tested with recorded photo-site answers and generated images only; no live call to Wikimedia or Openverse was made.

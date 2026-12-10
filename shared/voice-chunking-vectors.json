@@ -1,0 +1,149 @@
+{
+  "chunk_script": [
+    {
+      "name": "two paragraphs",
+      "script": "In 2004, Motorola sold the RAZR.\nIt was thin.\n\nThen the iPhone came.",
+      "max_chars": 1700,
+      "chunks": [
+        {
+          "idx": 0,
+          "paragraph": 0,
+          "text": "In 2004, Motorola sold the RAZR. It was thin."
+        },
+        {
+          "idx": 1,
+          "paragraph": 1,
+          "text": "Then the iPhone came."
+        }
+      ]
+    },
+    {
+      "name": "blank and messy lines",
+      "script": "\n\n  First   one.  \r\n\r\n\r\nSecond one!\n \n\nThird? Yes.\n",
+      "max_chars": 1700,
+      "chunks": [
+        {
+          "idx": 0,
+          "paragraph": 0,
+          "text": "First one."
+        },
+        {
+          "idx": 1,
+          "paragraph": 1,
+          "text": "Second one!"
+        },
+        {
+          "idx": 2,
+          "paragraph": 2,
+          "text": "Third? Yes."
+        }
+      ]
+    },
+    {
+      "name": "long paragraph split at sentences",
+      "script": "The first sentence is here. The second sentence follows it. A third one ends the paragraph. And a fourth.",
+      "max_chars": 60,
+      "chunks": [
+        {
+          "idx": 0,
+          "paragraph": 0,
+          "text": "The first sentence is here. The second sentence follows it."
+        },
+        {
+          "idx": 1,
+          "paragraph": 0,
+          "text": "A third one ends the paragraph. And a fourth."
+        }
+      ]
+    },
+    {
+      "name": "huge sentence split at commas",
+      "script": "The phone was loved by teens, hated by carriers, copied by rivals, and finally forgotten by everyone who once owned one.",
+      "max_chars": 50,
+      "chunks": [
+        {
+          "idx": 0,
+          "paragraph": 0,
+          "text": "The phone was loved by teens, hated by carriers,"
+        },
+        {
+          "idx": 1,
+          "paragraph": 0,
+          "text": "copied by rivals, and finally forgotten by"
+        },
+        {
+          "idx": 2,
+          "paragraph": 0,
+          "text": "everyone who once owned one."
+        }
+      ]
+    },
+    {
+      "name": "quotes after the full stop",
+      "script": "He said \"It works.\" Then it broke. (Nobody knew why.) The end.",
+      "max_chars": 30,
+      "chunks": [
+        {
+          "idx": 0,
+          "paragraph": 0,
+          "text": "He said \"It works.\""
+        },
+        {
+          "idx": 1,
+          "paragraph": 0,
+          "text": "Then it broke."
+        },
+        {
+          "idx": 2,
+          "paragraph": 0,
+          "text": "(Nobody knew why.) The end."
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "script": "   \n\n ",
+      "max_chars": 1700,
+      "chunks": []
+    }
+  ],
+  "split_sentences": [
+    {
+      "text": "One. Two! Three? Four… Five.",
+      "sentences": [
+        "One.",
+        "Two!",
+        "Three?",
+        "Four…",
+        "Five."
+      ]
+    },
+    {
+      "text": "No end here",
+      "sentences": [
+        "No end here"
+      ]
+    },
+    {
+      "text": "Mr. Smith arrived. He sat.",
+      "sentences": [
+        "Mr. Smith arrived.",
+        "He sat."
+      ]
+    },
+    {
+      "text": "It beat Nokia vs. Sony e.g. in sales. Then it fell.",
+      "sentences": [
+        "It beat Nokia vs. Sony e.g. in sales.",
+        "Then it fell."
+      ]
+    },
+    {
+      "text": "தமிழ் வாக்கியம். இரண்டாவது.",
+      "sentences": [
+        "தமிழ் வாக்கியம்.",
+        "இரண்டாவது."
+      ]
+    }
+  ]
+}

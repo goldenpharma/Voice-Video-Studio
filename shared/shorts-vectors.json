@@ -1,0 +1,166 @@
+{
+ "about": "Shorts cut points (Phase 14): a Short starts LEAD=0.25 s before the speech comes back in a pause and ends TAIL=0.3 s after it stops. Checked by worker/tests/test_shorts_find.py and web/tests/shorts-core.test.ts.",
+ "lead": 0.25,
+ "tail": 0.3,
+ "cases": [
+  {
+   "name": "three pauses",
+   "pauses": [
+    [
+     0,
+     0.4
+    ],
+    [
+     10.2,
+     10.9
+    ],
+    [
+     30.5,
+     30.8
+    ],
+    [
+     61.0,
+     62.5
+    ]
+   ],
+   "duration": 70.0,
+   "starts": [
+    0.0,
+    0.15,
+    10.65,
+    30.55,
+    62.25
+   ],
+   "ends": [
+    0.3,
+    10.5,
+    30.8,
+    61.3,
+    70.0
+   ],
+   "snap_start": [
+    [
+     0,
+     0.0
+    ],
+    [
+     5,
+     0.15
+    ],
+    [
+     10.5,
+     10.65
+    ],
+    [
+     20,
+     10.65
+    ],
+    [
+     31,
+     30.55
+    ],
+    [
+     65,
+     62.25
+    ]
+   ],
+   "snap_end": [
+    [
+     11,
+     10.5
+    ],
+    [
+     29.9,
+     30.8
+    ],
+    [
+     40,
+     30.8
+    ],
+    [
+     62,
+     61.3
+    ],
+    [
+     69,
+     70.0
+    ]
+   ]
+  },
+  {
+   "name": "short pause and unsorted",
+   "pauses": [
+    [
+     20.0,
+     20.1
+    ],
+    [
+     5.0,
+     6.0
+    ]
+   ],
+   "duration": 25.0,
+   "starts": [
+    0.0,
+    5.75,
+    20.0
+   ],
+   "ends": [
+    5.3,
+    20.1,
+    25.0
+   ],
+   "snap_start": [
+    [
+     4,
+     5.75
+    ],
+    [
+     19,
+     20.0
+    ],
+    [
+     24.9,
+     20.0
+    ]
+   ],
+   "snap_end": [
+    [
+     5.2,
+     5.3
+    ],
+    [
+     20.05,
+     20.1
+    ],
+    [
+     24,
+     25.0
+    ]
+   ]
+  },
+  {
+   "name": "no pauses",
+   "pauses": [],
+   "duration": 12.5,
+   "starts": [
+    0.0
+   ],
+   "ends": [
+    12.5
+   ],
+   "snap_start": [
+    [
+     3,
+     0.0
+    ]
+   ],
+   "snap_end": [
+    [
+     3,
+     12.5
+    ]
+   ]
+  }
+ ]
+}

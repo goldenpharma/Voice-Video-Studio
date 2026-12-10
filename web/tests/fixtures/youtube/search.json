@@ -1,0 +1,82 @@
+{
+ "kind": "youtube#searchListResponse",
+ "regionCode": "US",
+ "pageInfo": {
+  "totalResults": 1000000,
+  "resultsPerPage": 25
+ },
+ "items": [
+  {
+   "kind": "youtube#searchResult",
+   "id": {
+    "kind": "youtube#video",
+    "videoId": "vid00000001"
+   },
+   "snippet": {
+    "title": "Every FAILED Phone Explained in 12 Minutes",
+    "channelTitle": "Sticky Tech",
+    "channelId": "UCsticky0000000000000001"
+   }
+  },
+  {
+   "kind": "youtube#searchResult",
+   "id": {
+    "kind": "youtube#video",
+    "videoId": "vid00000002"
+   },
+   "snippet": {
+    "title": "Why the Nokia N-Gage Failed",
+    "channelTitle": "Retro Gadgets",
+    "channelId": "UCretro00000000000000002"
+   }
+  },
+  {
+   "kind": "youtube#searchResult",
+   "id": {
+    "kind": "youtube#video",
+    "videoId": "vid00000003"
+   },
+   "snippet": {
+    "title": "The Worst Phones Ever Made (Failed Phones)",
+    "channelTitle": "Face Tech Reviews",
+    "channelId": "UCface000000000000000003"
+   }
+  },
+  {
+   "kind": "youtube#searchResult",
+   "id": {
+    "kind": "youtube#video",
+    "videoId": "vid00000004"
+   },
+   "snippet": {
+    "title": "Failed phones from the casino era",
+    "channelTitle": "Old Channel",
+    "channelId": "UCold0000000000000000004"
+   }
+  },
+  {
+   "kind": "youtube#searchResult",
+   "id": {
+    "kind": "youtube#video",
+    "videoId": "vid00000005"
+   },
+   "snippet": {
+    "title": "फेल हुए फोन",
+    "channelTitle": "Hindi Phones",
+    "channelId": "UChindi00000000000000005"
+   }
+  },
+  {
+   "kind": "youtube#searchResult",
+   "id": {
+    "kind": "youtube#video",
+    "videoId": "vid00000006"
+   },
+   "snippet": {
+    "title": "Dead phone brands, a short history",
+    "channelTitle": "Small New Channel",
+    "channelId": "UCsmall00000000000000006"
+   }
+  }
+ ]
+}

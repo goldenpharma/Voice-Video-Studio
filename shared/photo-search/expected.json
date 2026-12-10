@@ -1,0 +1,69 @@
+{
+  "note": "What both the web search helper and the worker's auto-pick search must give for the recorded responses (Phase 8). Only public domain, CC0, CC BY and CC BY-SA are kept; named-person portraits on Commons are hidden; under 1,200 px wide is 'too small'. People, faces and animals are never filtered otherwise.",
+  "wikimedia-nextel.json": {
+    "order": [
+      "Old Nextel store 2004",
+      "Phone tower in Texas",
+      "Motorola i1000plus phone",
+      "Nextel flip phone tiny"
+    ],
+    "licences": [
+      "CC BY 2.0",
+      "Public domain",
+      "CC BY-SA 4.0",
+      "CC0"
+    ],
+    "authors": [
+      "Bob Lee from Chicago",
+      "Unknown author",
+      "Jane Doe",
+      "Sam"
+    ],
+    "too_small": [
+      false,
+      false,
+      false,
+      true
+    ],
+    "hidden_licence": 4,
+    "hidden_people": 2,
+    "credit_first": "Old Nextel store 2004 — photo by Bob Lee from Chicago, CC BY 2.0, commons.wikimedia.org/wiki/File:Old_Nextel_store_2004.jpg"
+  },
+  "wikimedia-empty.json": {
+    "order": [],
+    "licences": [],
+    "authors": [],
+    "too_small": [],
+    "hidden_licence": 0,
+    "hidden_people": 0
+  },
+  "openverse-phone.json": {
+    "order": [
+      "Old Nokia 3310",
+      "Phone shop window",
+      "Pager on a table",
+      "Brick phone"
+    ],
+    "licences": [
+      "CC BY 2.0",
+      "CC BY-SA 4.0",
+      "CC0",
+      "Public domain"
+    ],
+    "authors": [
+      "John Smith",
+      "Mia",
+      "",
+      "Library of Congress"
+    ],
+    "too_small": [
+      false,
+      false,
+      false,
+      true
+    ],
+    "hidden_licence": 2,
+    "hidden_people": 0,
+    "credit_first": "Old Nokia 3310 — photo by John Smith, CC BY 2.0, www.flickr.com/photos/user1/5151/"
+  }
+}

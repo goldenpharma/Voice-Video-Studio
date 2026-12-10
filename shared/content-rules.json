@@ -1,0 +1,158 @@
+{
+  "note": "Content rules still in force for generated content (scripts, titles, scene plans, AI prompts). Whole-word, case-insensitive. Phase 7 extends this list. There is NO rule about people, faces or animals.",
+  "categories": {
+    "gambling": {
+      "label": "gambling",
+      "terms": [
+        "gambling",
+        "gamble",
+        "gambler",
+        "gamblers",
+        "casino",
+        "casinos",
+        "betting",
+        "sportsbook",
+        "bookmaker",
+        "lottery",
+        "lotteries",
+        "jackpot",
+        "poker",
+        "roulette",
+        "blackjack",
+        "slot machine",
+        "slot machines",
+        "sports bet",
+        "sports bets"
+      ]
+    },
+    "alcohol": {
+      "label": "alcohol",
+      "terms": [
+        "alcohol",
+        "alcoholic",
+        "beer",
+        "beers",
+        "wine",
+        "wines",
+        "vodka",
+        "whisky",
+        "whiskey",
+        "rum",
+        "tequila",
+        "liquor",
+        "spirits",
+        "brewery",
+        "cocktail",
+        "cocktails",
+        "champagne",
+        "drunk",
+        "booze",
+        "pub crawl"
+      ]
+    },
+    "dating": {
+      "label": "dating",
+      "terms": [
+        "dating",
+        "dating app",
+        "dating apps",
+        "tinder",
+        "hookup",
+        "hook up",
+        "one night stand",
+        "speed dating"
+      ]
+    },
+    "magic": {
+      "label": "magic or fortune telling",
+      "terms": [
+        "magic",
+        "black magic",
+        "witchcraft",
+        "sorcery",
+        "spell casting",
+        "fortune telling",
+        "fortune teller",
+        "fortune-teller",
+        "fortune-telling",
+        "horoscope",
+        "horoscopes",
+        "astrology",
+        "tarot",
+        "psychic",
+        "psychics",
+        "palm reading",
+        "palmistry",
+        "occult"
+      ]
+    },
+    "idol": {
+      "label": "idol stories",
+      "terms": [
+        "idol",
+        "idols",
+        "idol worship",
+        "idolatry",
+        "deity",
+        "deities",
+        "pagan god",
+        "pagan gods"
+      ]
+    },
+    "immodest": {
+      "label": "immodest images",
+      "terms": [
+        "nude",
+        "nudes",
+        "nudity",
+        "naked",
+        "bikini",
+        "lingerie",
+        "sexy",
+        "porn",
+        "pornography",
+        "erotic",
+        "cleavage",
+        "strip club"
+      ]
+    },
+    "riba": {
+      "label": "riba (interest-based) products",
+      "terms": [
+        "riba",
+        "interest rate",
+        "interest rates",
+        "compound interest",
+        "payday loan",
+        "payday loans",
+        "credit card",
+        "credit cards",
+        "mortgage",
+        "mortgages",
+        "usury",
+        "personal loan",
+        "personal loans",
+        "fixed deposit",
+        "interest-bearing"
+      ]
+    }
+  },
+  "allow": [
+    "spirit level",
+    "team spirit",
+    "magic mouse",
+    "magic keyboard",
+    "magic trackpad",
+    "magic leap",
+    "magic number",
+    "magic numbers",
+    "carbon dating",
+    "dating back",
+    "dating from",
+    "dates back",
+    "american idol",
+    "idol hands",
+    "credit card reader",
+    "credit card readers"
+  ]
+}

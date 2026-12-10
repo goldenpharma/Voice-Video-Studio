@@ -1,0 +1,109 @@
+{
+  "note": "Content check v2 vectors (Phase 7): both the web and the worker must give these answers. People, faces and animals always pass.",
+  "brand_terms": [
+    "iDEN",
+    "Cingular",
+    "Amp'd"
+  ],
+  "script": "The Nokia N-Gage launched in 2003. Later the iPhone and the Motorola V3 took over. BlackBerry fans stayed loyal.",
+  "cases": [
+    {
+      "text": "a man and his dog walking past a phone store",
+      "ai": true,
+      "blocked": false,
+      "labels": [],
+      "products": []
+    },
+    {
+      "text": "a crowd of people with faces lit by screens, a cat on a sofa",
+      "ai": true,
+      "blocked": false,
+      "labels": [],
+      "products": []
+    },
+    {
+      "text": "casino roulette table",
+      "ai": false,
+      "blocked": true,
+      "labels": [
+        "gambling"
+      ],
+      "products": []
+    },
+    {
+      "text": "friends drinking beer at a bar",
+      "ai": true,
+      "blocked": true,
+      "labels": [
+        "alcohol"
+      ],
+      "products": []
+    },
+    {
+      "text": "a close-up of an iPhone 4 on a desk",
+      "ai": true,
+      "blocked": true,
+      "labels": [],
+      "products": [
+        "iPhone"
+      ]
+    },
+    {
+      "text": "a close-up of an iPhone 4 on a desk",
+      "ai": false,
+      "blocked": false,
+      "labels": [],
+      "products": []
+    },
+    {
+      "text": "a Cingular store at night",
+      "ai": true,
+      "blocked": true,
+      "labels": [],
+      "products": [
+        "Cingular"
+      ]
+    },
+    {
+      "text": "someone playing an N-Gage on a train",
+      "ai": true,
+      "blocked": true,
+      "labels": [],
+      "products": [
+        "N-Gage"
+      ]
+    },
+    {
+      "text": "a teenager texting on a V3",
+      "ai": true,
+      "blocked": true,
+      "labels": [],
+      "products": [
+        "V3"
+      ]
+    },
+    {
+      "text": "an apple on a wooden table in a galaxy of stars",
+      "ai": true,
+      "blocked": false,
+      "labels": [],
+      "products": []
+    },
+    {
+      "text": "a payday loan shop sign",
+      "ai": true,
+      "blocked": true,
+      "labels": [
+        "interest-based (riba) products"
+      ],
+      "products": []
+    },
+    {
+      "text": "a carpenter with a spirit level",
+      "ai": true,
+      "blocked": false,
+      "labels": [],
+      "products": []
+    }
+  ]
+}

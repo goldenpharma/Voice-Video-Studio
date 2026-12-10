@@ -1,0 +1,1013 @@
+{
+  "note": "Scene plan check vectors (Phase 7): codes each plan must produce, on both the web and the worker.",
+  "context": {
+    "look": "doodle",
+    "duration": 34.0,
+    "pauses": [
+      [
+        3.9,
+        4.3
+      ],
+      [
+        8.0,
+        8.4
+      ],
+      [
+        11.9,
+        12.3
+      ],
+      [
+        15.8,
+        16.2
+      ],
+      [
+        29.8,
+        30.2
+      ]
+    ],
+    "ai_clip_cap": 1,
+    "script": "The Nokia N-Gage was the worst possible moment for iDEN. It sold badly.",
+    "brand_terms": [
+      "iDEN",
+      "Cingular"
+    ],
+    "brand_products": [
+      "iDEN",
+      "Cingular"
+    ]
+  },
+  "cases": [
+    {
+      "name": "a clean plan passes",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.2,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": []
+    },
+    {
+      "name": "a gap between scenes",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.3,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": [
+        "gap"
+      ]
+    },
+    {
+      "name": "an overlap",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.25,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.1,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": [
+        "overlap"
+      ]
+    },
+    {
+      "name": "does not reach the end",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.2,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        }
+      ],
+      "codes": [
+        "cover"
+      ]
+    },
+    {
+      "name": "a cut off a pause",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 5.5,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 5.5,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": [
+        "pause"
+      ]
+    },
+    {
+      "name": "a still longer than 12 s",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.2,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": [
+        "too_long"
+      ]
+    },
+    {
+      "name": "too many AI clips",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.2,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a busy street at night",
+            "seconds": 4
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": [
+        "clip_cap"
+      ]
+    },
+    {
+      "name": "a content rule in on-screen text",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "The casino of phones"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.2,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": [
+        "content",
+        "spelling"
+      ]
+    },
+    {
+      "name": "an AI picture of a real product",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.2,
+          "kind": "ai_picture",
+          "spec": {
+            "prompt": "a shiny Nokia N-Gage on a desk"
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.2,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": [
+        "product"
+      ]
+    },
+    {
+      "name": "a kind from another look",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.2,
+          "kind": "map_route",
+          "spec": {
+            "places": [
+              "Rome",
+              "Paris"
+            ]
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.2,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": [
+        "schema",
+        "spelling"
+      ]
+    },
+    {
+      "name": "a misspelled brand on screen",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "The IDen network"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.2,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": [
+        "spelling"
+      ]
+    },
+    {
+      "name": "people, faces and animals pass",
+      "scenes": [
+        {
+          "idx": 1,
+          "t0": 0,
+          "t1": 4.2,
+          "kind": "ai_picture",
+          "spec": {
+            "prompt": "a crowd of smiling faces and a horse"
+          }
+        },
+        {
+          "idx": 2,
+          "t0": 4.2,
+          "t1": 8.3,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 3,
+          "t0": 8.3,
+          "t1": 12.2,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 4,
+          "t0": 12.2,
+          "t1": 16.1,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        },
+        {
+          "idx": 5,
+          "t0": 16.1,
+          "t1": 30.0,
+          "kind": "ai_clip",
+          "spec": {
+            "prompt": "a man and his dog at a launch party",
+            "seconds": 6
+          }
+        },
+        {
+          "idx": 6,
+          "t0": 30.0,
+          "t1": 34.0,
+          "kind": "text_card",
+          "spec": {
+            "text": [
+              {
+                "text": "It sold badly"
+              }
+            ]
+          }
+        }
+      ],
+      "codes": []
+    }
+  ]
+}

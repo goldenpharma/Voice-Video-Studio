@@ -1,0 +1,17 @@
+{
+  "_note": "Filler words for Edit by text (Phase 13). Words are matched after lower-casing and dropping punctuation. `patterns` catch stretched spellings (umm, uhhh). `ticked` are removed by default; the others are offered unticked (A13.1). Tamil starts empty (A13.7). Read by the app (web/src/lib/shared/fillers.json) and the worker (studio_worker/edit/fillers_data.py, made by `python -m studio_worker.edit.build_data`).",
+  "languages": {
+    "en-US": [
+      { "name": "um", "words": ["um"], "patterns": ["^u+m+$", "^u+h+m+$"], "ticked": true },
+      { "name": "uh", "words": ["uh"], "patterns": ["^u+h+$"], "ticked": true },
+      { "name": "er", "words": ["er"], "patterns": ["^e+r+m*$"], "ticked": true },
+      { "name": "ah", "words": ["ah"], "patterns": ["^a+h+$"], "ticked": true },
+      { "name": "hmm", "words": ["hmm"], "patterns": ["^h+m+$", "^m{2,}$"], "ticked": true },
+      { "name": "you know", "words": ["you", "know"], "patterns": [], "ticked": true },
+      { "name": "I mean", "words": ["i", "mean"], "patterns": [], "ticked": true },
+      { "name": "like", "words": ["like"], "patterns": [], "ticked": false },
+      { "name": "sort of", "words": ["sort", "of"], "patterns": [], "ticked": false }
+    ],
+    "ta": []
+  }
+}

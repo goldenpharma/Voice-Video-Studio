@@ -114,6 +114,28 @@ Migration: `supabase/migrations/20261209000600_studio_research.sql` (not applied
 - A6.8 (Assumed) Members may mark a fact "right" by hand with a note.
 
 ## Decided during build
+- Claude is called through the official `anthropic` Python SDK (pinned `>=2.19`); tests replay recorded API answers through the SDK's own mock transport, so no real call is made.
+- Prompts are written as `worker/studio_worker/llm/prompts/*.md` and copied into `prompts_data.py` (Modal ships `.py` files only); the shared content-rule terms get a `.py` copy too. Tests fail if a copy differs.
+- The owner's competitor rules replace A6.2. YouTube cannot tell whether a channel shows a face, so each channel profile has a "channels that show a person on camera" list (owner edits it on the channel page with the other rules) and those channels are dropped. Channel age comes from the channel's creation date. "English for a US audience" means the video's language is English (or, when unset, the title is in Latin letters) and the channel's country is the US or not set.
+- "Covers this closely" = the video title holds at least 60% of the topic's key words.
+- "Search first": a search counts for 24 hours for the same topic text (case, spacing and end punctuation ignored). The worker also refuses angles, titles and script parts sent without search results.
+- The web-search tool version is chosen by model name (the newer one for 4.6 and later models). A fact-check batch whose answer cannot be read is marked Unclear ("Press Check again") instead of failing the whole run.
+- Settling uses the dollar cost the worker reports from the real token and search counts. The YouTube quota counter is stored as {day, used} by Pacific date (YouTube's quota day).
+- Research is one step card at a time on every screen (step list on the left on desktop, a sideways chip strip on a phone).
+- A research session that made a video reopens read-only with "Open the video"; others show Continue. Create video always makes a new video (it is opened from New video → Research a topic), so "fill the open one" is not offered.
+- A finished job's result is saved by the worker callback and again by the page when its progress card finishes; the second save does nothing. A job started again with Try again gets its own run row.
+- Similarity runs again after each script part, each rewrite, Save script, and when a Research-made video's script is saved or a fact fix is applied.
+- Fact jobs are not tied to step 1, so the step only ticks through "Mark fact check done". Re-record detection runs when the check result arrives (against the accepted voiceover's timings) and is stored, because applying the fix changes the script afterwards.
+- Content-rule hits in titles and angles show as amber lines; script lines that hit them get Rewrite (same rewrite job, reason "content").
+- Small extra: a fact row can be removed ("Remove").
+- Settings → Claude → Test shows "Costs under ₹1" as fixed text (about ₹0.02 at the default prices). Saving Claude prices writes an audit row under the existing budget-change action.
+- The shell's "coming later" Playwright check now opens `/media`, since Research is built.
+
+## Blocked (outside the code)
+- Migration `20261209000600_studio_research.sql` is written, not applied (main session applies it).
+- The worker is not deployed; `anthropic` and `youtube-transcript-api` were added to `requirements-cpu.txt` for the next deploy.
+- No Claude key and no Google key are saved, so Research and Fact check show "Not connected yet — add your key in Settings". Everything was tested against recorded answers only.
+- YouTube may block caption fetching from cloud addresses; the paste box covers it.
 
 ## Owner rules that replace assumption A6.2 (added at approval, 09/12/2026)
 Competitor picking in Research uses the owner's saved rules, not the planner's guess:

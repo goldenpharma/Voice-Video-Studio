@@ -109,3 +109,25 @@ Migration: `supabase/migrations/20261209000900_studio_renders.sql` (not applied 
 - A9.10 (Assumed) The doodle sprite set starts with 20 sprites plus characters; more can be added later.
 
 ## Decided during build
+- Fonts: Permanent Marker (Apache 2.0) and Patrick Hand (OFL) are bundled in `worker/assets/fonts/` with their licences; Inter and DejaVu Sans Mono come from the worker image's apt fonts (`fonts-inter`, `fonts-dejavu-core`) instead of being bundled.
+- `worker/assets/` (fonts, 8 sound effects) ships to Modal with `add_local_dir` → `/worker-assets` (`WORKER_ASSETS_DIR`); the scene cache is `/cache/render-scenes`, cleared by the existing hourly 24-hour purge of `/cache` (rule 6). A reused cache file is not touched, so it still goes 24 hours after it was first made.
+- Sprite fills use only palette tints (light blue, light grey, light red made from the rule 17 colours) — no gold, skin or brown — so every pixel stays in the rule 17 family.
+- Every non-photo scene fades in from the paper over 4 frames; photo scenes cut straight in.
+- Screen recordings (and AI pictures / AI clips) render as a neutral placeholder card until Phases 10 and 11; they do not block the full video. Only a missing *photo* blocks it.
+- A film of 2:15 or shorter is sampled whole; otherwise the sample ends at a scene start inside a pause nearest 2:05 (110–135 s), else a pause middle, else the nearest scene start.
+- Mastering: two-pass loudnorm (−14 LUFS, −1.5 dBTP, LRA 11, linear). On a quiet voice with effects loudnorm left the true peak at −1.2 dB, so a measure → gain → 4× oversampled limiter loop (limit −2.0 dBTP) runs until the peak is ≤ −1.7 dB and loudness within 0.5 LU. Measured in tests on the final MP4 (after AAC), not assumed.
+- Music level is set after ducking and fades, so the stem's integrated loudness really sits the chosen 18–22 dB under the voice (measured on stems in the tests).
+- Extra `studio.renders` columns: `frames`, `more_frames`, `parts`, `sound`, `scenes_drawn`, `scenes_reused`, `failed_scene`, `updated_at`. Extra `studio.music_tracks` columns: `state`, `job_id`, `created_by`. Track files are `studio.assets` rows of kind `music` (licence, credit and path live there too).
+- The app drops a failed job's worker detail, so the worker reports the scene it stopped at in a progress `detail` ({failed_scene}); the Build tab then says "The video could not be built at scene N ('…')".
+- On-screen spelling is checked by the app when a render finishes (same list as the scene plan check: script words, brand spellings, common words) and added to the render's automatic checks as `spelling`.
+- A new full video sends step 7 back to "To do" (its quality check starts again). Ticks and overrides belong to one render.
+- Films over 20 minutes: two `render.full` part jobs (no step link), then `render.join` linked to step 6; step 6 is set Working by hand at the start.
+- The look must be Doodle to build; Cards, Maps and Painted say "built in a later phase" (Phases 10–11).
+- Worker tasks 6–8 were committed together and web tasks 9–11 together: their files depend on each other (the render job imports the sound pass and the checks; the Build tab, Check tab and retention share one server module).
+- Music uploads: MP3/WAV/M4A up to 50 MB, kept as `working` files; Make a track is 30–120 s, priced from `price_table` `elevenlabs.music` (default $0.50/min), reserved on the paid meter before the job; the prompt goes through the content check in the app and again on the worker.
+- The Check tab's ticks show at once and are saved in the background; a refused tick goes back.
+
+### Blocked / not done live
+- Migration `20261209000900_studio_renders.sql` written, not applied (main session applies it).
+- Worker not deployed: renders were made with the real local ffmpeg 6.1.1 in tests (20-second fixture, and a 12-second sample + full video through the real local worker from the web code). ElevenLabs Music was tested with a mock transport and the mock tune only — no live call.
+
