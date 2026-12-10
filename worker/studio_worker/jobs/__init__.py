@@ -49,6 +49,7 @@ REGISTRY: dict[str, Handler] = {
     "ai.key_test": ai.key_test,
     "edit.ingest": edit.ingest,
     "edit.export": edit.export,
+    "edit.revoice": edit.revoice,
 }
 
 # Which pool each job runs on (matches web/src/lib/job-types.ts). Voice jobs for paid providers are sent to
@@ -94,4 +95,5 @@ COMPUTE: dict[str, str] = {
     "ai.key_test": "cpu",
     "edit.ingest": "gpu",
     "edit.export": "cpu",
+    "edit.revoice": "gpu",
 }

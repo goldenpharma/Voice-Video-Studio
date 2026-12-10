@@ -394,6 +394,16 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Exporting the edited video",
   },
+  // Paid voices run on the CPU pool and name their key per job (startJob `compute`/`keys`), as for voice.generate.
+  "edit.revoice": {
+    compute: "gpu",
+    keys: [],
+    uploads: { revoice_audio: "working" },
+    tool: "edit",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Re-voicing a sentence",
+  },
 } as const satisfies Record<string, JobTypeDef>;
 
 export type JobType = keyof typeof JOB_TYPES;

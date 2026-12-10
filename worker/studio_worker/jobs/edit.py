@@ -357,3 +357,119 @@ def export(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "joins": [round(sum(p["n"] for p in pieces[: j + 1]) / fps, 3) for j in range(len(pieces) - 1)],
         "summary": f"Exported {int(total // 60)}:{int(total % 60):02d} with {k['cuts']} cuts.",
     }
+
+
+# ---------------------------------------------------------------- re-voice one sentence
+
+AROUND = 5.0  # seconds of the recording either side the new line is matched to
+MAX_GAIN_DB = 24.0
+
+
+def load_window(src: Path, start: float, seconds: float) -> np.ndarray:
+    """Only part of the recording's sound (a long recording is never decoded whole for one sentence)."""
+    from ..render import audio as raudio
+
+    if seconds <= 0:
+        return np.zeros(0, dtype=np.float32)
+    r = raudio._ff(["-loglevel", "error", "-ss", f"{max(0.0, start):.3f}", "-t", f"{seconds:.3f}", "-i", str(src), "-vn", "-ac", "1", "-ar", str(raudio.RATE), "-f", "f32le", "pipe:1"])
+    if r.returncode != 0:
+        raise JobError("audio_unreadable", "could not read the recording's sound")
+    return np.frombuffer(r.stdout, dtype="<f4").astype(np.float32).copy()
+
+
+def match_level(line: np.ndarray, around: np.ndarray) -> tuple[np.ndarray, float]:
+    """Gain so the new line's speech level equals the surrounding speech (rule: within ±1 dB). Returns the line and the
+    remaining difference in dB (a peak that would clip is the only thing that leaves a difference)."""
+    from ..render.audio import speech_rms
+
+    want, have = speech_rms(around), speech_rms(line)
+    if want <= 1e-6 or have <= 1e-6:
+        return line, 0.0
+    gain_db = max(-MAX_GAIN_DB, min(MAX_GAIN_DB, 20 * float(np.log10(want / have))))
+    out = (line * (10 ** (gain_db / 20))).astype(np.float32)
+    peak = float(np.max(np.abs(out))) if len(out) else 0.0
+    if peak > 0.99:
+        out = (out * (0.99 / peak)).astype(np.float32)
+    got = speech_rms(out)
+    return out, round(20 * float(np.log10(got / want)), 2) if got > 0 else 0.0
+
+
+def line_words(text: str, heard: list[dict[str, Any]], seconds: float) -> list[dict[str, Any]]:
+    """Caption words for the new line: the typed words, on the heard timings when the counts agree, else spread evenly."""
+    typed = text.split()
+    if not typed:
+        return []
+    if len(heard) == len(typed):
+        return [{"w": w, "s": round(float(h["s"]), 3), "e": round(min(seconds, float(h["e"])), 3)} for w, h in zip(typed, heard)]
+    step = seconds / len(typed)
+    return [{"w": w, "s": round(k * step, 3), "e": round((k + 0.85) * step, 3)} for k, w in enumerate(typed)]
+
+
+def revoice(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """One sentence made again with a voice (Phase 4 provider interface and speech check, one automatic redo), trimmed,
+    matched to the loudness of the 5 seconds of speech around it, and returned with its words."""
+    from ..align.transcribe import transcribe
+    from ..voice import audio as vaudio
+    from ..voice.base import VoiceSettings
+    from ..voice.verify import compare, get_transcriber
+    from .align import _trim_silence
+    from .voice import FATAL_PROVIDER_CODES, Meter, _provider, synth_text
+
+    text = str(data.get("text") or "").strip()
+    if not text:
+        raise JobError("bad_input", "no text for the line")
+    urls = data.get("file_urls") or {}
+    if not urls.get("source"):
+        raise JobError("input_missing", "no recording")
+    language = "ta" if data.get("language") == "ta" else "en-US"
+    meter = Meter(data)
+    provider = _provider(ctx, data)
+    hear = get_transcriber(str(data.get("provider") or ""))
+    voice = str(data.get("voice") or "")
+    settings = VoiceSettings.from_input(data.get("settings"))
+    line: np.ndarray | None = None
+    check = None
+    for attempt in (1, 2):
+        ctx.progress(10 + 30 * (attempt - 1), "Making the new line" if attempt == 1 else "Making the new line again", force=True)
+        try:
+            made = synth_text(provider, text, voice, settings, language, meter)
+        except JobError as exc:
+            if exc.code in FATAL_PROVIDER_CODES or attempt == 2:
+                raise
+            continue
+        ctx.progress(35 + 30 * (attempt - 1), "Checking the new line", force=True)
+        check = compare(text, hear(made, language), language)
+        line = made
+        if check.ok or not meter.can_spend(len(text)):
+            break
+    ctx.usage = meter.usage()
+    if line is None:
+        raise JobError("provider_5xx", "the voice service did not answer")
+    line = _trim_silence(line)
+    if len(line) == 0:
+        raise JobError("no_speech", "the new line is silent")
+
+    ctx.progress(75, "Matching the loudness", force=True)
+    src = Path(ctx.download(str(urls["source"]), "source" + _ext_of(str(urls["source"]))))
+    a, b = float(data.get("s") or 0), float(data.get("e") or 0)
+    before = load_window(src, max(0.0, a - AROUND), min(AROUND, a))
+    after = load_window(src, b, AROUND)
+    line, diff_db = match_level(line, np.concatenate([before, after]))
+    seconds = round(vaudio.duration(line), 3)
+    heard, _model = transcribe(line, language)
+    wav = vaudio.write_wav(ctx.scratch / "revoice.wav", line)
+    ctx.progress(92, "Saving the new line", force=True)
+    path = ctx.upload(wav, "revoice_audio", "audio/wav")
+    return {
+        "edit_id": data.get("edit_id"),
+        "revoice_id": data.get("revoice_id"),
+        "audio_path": path,
+        "duration": seconds,
+        "words": line_words(text, heard, seconds),
+        "level_diff_db": diff_db,
+        "heard": check.heard[:1000] if check else "",
+        "match_percent": check.match_percent if check else None,
+        "check_ok": bool(check and check.ok),
+        "cost_inr": meter.cost_inr(),
+        "summary": f"New line made — {seconds:.1f} s.",
+    }
