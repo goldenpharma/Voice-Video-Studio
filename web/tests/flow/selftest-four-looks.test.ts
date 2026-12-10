@@ -123,6 +123,13 @@ function seed() {
   db.rows("style_presets").push({ slug: "dusk-cinema", name: "Dusk Cinema", wording: "cinematic digital painting, moody dusk light", seed_wording: "cinematic digital painting, moody dusk light", sample_path: null, enabled: true, sort: 1 });
 }
 
+/**
+ * How long each look's self-test may run. The maps look has film grain and a moving camera on every map, so each frame
+ * costs more to draw and to encode than the other looks (about 1.6× on the same machine, after the speed-ups in
+ * engines/maps.py). On GitHub's 2-core runner that is about 9–10 minutes, close to the 10 minutes the others are given.
+ */
+const RUN_BUDGET_MS: Record<"doodle" | "cards" | "maps" | "painted", number> = { doodle: 600_000, cards: 600_000, maps: 900_000, painted: 600_000 };
+
 async function waitRun(runId: string, ms: number) {
   const until = Date.now() + ms;
   for (;;) {
@@ -240,7 +247,7 @@ describe("Self-test: four looks, script to hand-off pack (local worker, mock pro
       const started = await runner.startSelfTest(OWNER as never, look, { size: "quick" });
       expect(started.ok, JSON.stringify(started)).toBe(true);
       if (!started.ok) return;
-      const run = await waitRun(started.data.runId, 600_000);
+      const run = await waitRun(started.data.runId, RUN_BUDGET_MS[look]);
       const why = JSON.stringify(run?.steps.filter((s) => s.state !== "done" && s.state !== "skipped"));
       expect(run?.status, why).toBe("passed");
       const pid = started.data.projectId;
@@ -295,6 +302,6 @@ describe("Self-test: four looks, script to hand-off pack (local worker, mock pro
       expect(checkPackChapters(spans).ok, JSON.stringify(spans)).toBe(true);
       expect(unzipText(zip, names.find((n) => n.endsWith("titles.txt"))!)).toContain(FIXTURES[look].titles[0]);
     },
-    660_000,
+    Math.max(...Object.values(RUN_BUDGET_MS)) + 60_000,
   );
 });

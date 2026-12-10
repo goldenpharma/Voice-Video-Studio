@@ -40,7 +40,11 @@ def procs() -> int:
     env = os.environ.get("WORKER_RENDER_PROCS")
     if env and env.isdigit():
         return max(1, int(env))
-    return max(1, min(8, os.cpu_count() or 1))
+    try:  # the CPUs this process may use (a container or taskset can allow fewer than the machine has)
+        n = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        n = os.cpu_count() or 1
+    return max(1, min(8, n))
 
 
 @dataclass

@@ -30,7 +30,7 @@ from .. import photo
 from ..timeline import FPS, H, W
 from .doodle import AssetMissing, chapter_label
 
-ENGINE_VERSION = "maps-2"
+ENGINE_VERSION = "maps-3"  # 3: grain on fours (same drawing, smaller files)
 S = 2
 
 BG = (14, 16, 22)
@@ -43,6 +43,9 @@ HIGHLIGHT_ALPHA = 0.7
 PUSH = 0.04
 SAFE = 60
 GRAIN = 4.0
+# The grain pattern changes every 4th frame (7.5 times a second), like film grain "on fours". A new noise pattern on
+# every frame made each frame unlike the last, so the encoder spent most of its time (and bits) on noise.
+GRAIN_EVERY = 4
 
 VIEWS: dict[str, tuple[float, float, float, float]] = {  # lon0, lat0, lon1, lat1
     "world": (-170.0, -58.0, 190.0, 82.0),
@@ -254,11 +257,45 @@ def grain_tiles() -> np.ndarray:
     return rng.normal(0, GRAIN, size=(4, H // 2, W // 2, 1)).astype(np.float32)
 
 
+@lru_cache(maxsize=1)
+def grain_full() -> np.ndarray:
+    """The four grain tiles at full size with the +0.5 rounding folded in (made once per process, not per frame)."""
+    return np.repeat(np.repeat(grain_tiles(), 2, axis=1), 2, axis=2) + np.float32(0.5)
+
+
 def finish(img: np.ndarray, i: int) -> np.ndarray:
-    f = img.astype(np.float32) * vignette()
-    g = grain_tiles()[i % 4]
-    f += np.repeat(np.repeat(g, 2, axis=0), 2, axis=1)
-    return np.clip(f + 0.5, 0, 255).astype(np.uint8)
+    f = img.astype(np.float32)
+    f *= vignette()
+    f += grain_full()[(i // GRAIN_EVERY) % 4]
+    np.clip(f, 0, 255, out=f)
+    return f.astype(np.uint8)
+
+
+@lru_cache(maxsize=1)
+def caption_shade() -> Image.Image:
+    return Image.linear_gradient("L").resize((W, 360)).point(lambda v: int(v * 0.85))
+
+
+def _box(pts: list[tuple[float, float]], margin: float) -> tuple[int, int, int, int]:
+    """The frame area around some points, `margin` px wider on every side (clipped to the frame)."""
+    xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+    return (max(0, int(min(xs) - margin)), max(0, int(min(ys) - margin)), min(W, int(max(xs) + margin) + 1), min(H, int(max(ys) + margin) + 1))
+
+
+def glow_over(img: Image.Image, box: tuple[int, int, int, int], draw: Any, blur: float, colour: Col, scale: float = 1.0) -> Image.Image:
+    """A blurred glow of whatever `draw(d, dx, dy)` paints, worked out only inside `box` (the rest of the mask is empty,
+    so blurring the whole frame gave the same picture at many times the cost)."""
+    x0, y0, x1, y1 = box
+    if x1 <= x0 or y1 <= y0:
+        return img
+    m = Image.new("L", (x1 - x0, y1 - y0), 0)
+    draw(ImageDraw.Draw(m), -x0, -y0)
+    m = m.filter(ImageFilter.GaussianBlur(blur))
+    if scale != 1.0:
+        m = m.point(lambda v: int(v * scale))
+    part = Image.composite(Image.new("RGB", m.size, colour), img.crop(box), m)
+    img.paste(part, box[:2])
+    return img
 
 
 # ---------------------------------------------------------------- prepared scenes
@@ -293,6 +330,12 @@ class MapsEngine:
         self.footage_dirs = dict(project.footage or {})
         self.allow_missing = bool(project.allow_missing)
         self._proj_cache: dict[tuple[int, bool], list[tuple[np.ndarray, tuple[float, float, float, float]]]] = {}
+        # Last drawn map / region frame / scaled photo: the camera stops for the last 15% of a scene (and a route whose
+        # start and end views match never moves), so those frames reuse one drawing instead of redrawing every country.
+        self._base: tuple[Any, Image.Image] | None = None
+        self._region: tuple[Any, Image.Image] | None = None
+        self._covers: dict[int, tuple[Any, np.ndarray]] = {}
+        self._finished: tuple[int, np.ndarray, np.ndarray] | None = None  # (grain pattern, picture, finished frame)
 
     def draw_step(self, prep: Prep) -> int:
         return 1
@@ -374,8 +417,10 @@ class MapsEngine:
         out[:, 1] = (y1 - p[:, 1]) * k
         return out
 
-    def _poly(self, d: ImageDraw.ImageDraw, p: np.ndarray, view: tuple[float, float, float, float], fill: Any, outline: Any, width: int) -> None:
+    def _poly(self, d: ImageDraw.ImageDraw, p: np.ndarray, view: tuple[float, float, float, float], fill: Any, outline: Any, width: int, off: tuple[float, float] = (0.0, 0.0)) -> None:
         px = self._to_px(p, view)
+        if off != (0.0, 0.0):
+            px -= off
         # drop points closer than ~1.5 px to the last kept one (cheap level of detail)
         keep = np.ones(len(px), bool)
         if len(px) > 16:
@@ -388,48 +433,64 @@ class MapsEngine:
                 else:
                     acc = 0.0
             keep[-1] = True
-        pts = [tuple(v) for v in px[keep]]
-        if len(pts) >= 3:
+        flat = px[keep].ravel().tolist()  # x0, y0, x1, y1, … (Pillow takes a flat list; no tuple per point)
+        if len(flat) >= 6:
             # Pillow's wide polygon outline paints a full-size mask per call; a fill plus a line is far cheaper.
-            d.polygon(pts, fill=fill)
+            d.polygon(flat, fill=fill)
             if outline is not None and width > 0:
-                d.line(pts + [pts[0]], fill=outline, width=width)
+                d.line(flat + flat[:2], fill=outline, width=width)
 
     def _visible(self, bb: tuple[float, float, float, float], view: tuple[float, float, float, float]) -> bool:
         return not (bb[2] < view[0] or bb[0] > view[2] or bb[3] < view[1] or bb[1] > view[3])
 
     def map_base(self, view: tuple[float, float, float, float], mercator: bool) -> Image.Image:
-        big = Image.new("RGB", (W * S, H * S), BG)
-        d = ImageDraw.Draw(big)
-        for p, bb in self._shapes(mercator):
-            if self._visible(bb, view):
-                self._poly(d, p, view, LAND, BORDER, 2 * S if (view[2] - view[0]) < 120 else S)
-        return big
+        """The land and borders for a view at 1×: drawn at ×S and averaged down (smooth edges). A copy, safe to draw on."""
+        key = (tuple(view), mercator)
+        if self._base is None or self._base[0] != key:
+            big = Image.new("RGB", (W * S, H * S), BG)
+            d = ImageDraw.Draw(big)
+            for p, bb in self._shapes(mercator):
+                if self._visible(bb, view):
+                    self._poly(d, p, view, LAND, BORDER, 2 * S if (view[2] - view[0]) < 120 else S)
+            self._base = (key, big.reduce(S))
+        return self._base[1].copy()
 
     def _highlight(self, img: Image.Image, regions: list[dict[str, Any]], view: tuple[float, float, float, float], mercator: bool, a: float) -> Image.Image:
         """Red at 70% with a soft glow over the 1× frame; the shape mask is drawn at ×2 and scaled down (smooth edges)."""
         if a <= 0 or not regions:
             return img
-        mask2 = Image.new("L", (W * S, H * S), 0)
-        d = ImageDraw.Draw(mask2)
-        rims: list[np.ndarray] = []
+        shapes: list[np.ndarray] = []
         for r in regions:
             for ring in r["rings"]:
                 arr = np.asarray(ring, dtype=np.float64)
                 x, y = project(arr[:, 0], arr[:, 1], mercator)
-                pr = np.stack([x, y], axis=1)
-                self._poly(d, pr, view, 255, None, 0)
-                rims.append(self._to_px(pr, view) / S)
-        mask = mask2.resize((W, H), Image.BILINEAR)
-        q = mask.resize((W // 4, H // 4), Image.BILINEAR).filter(ImageFilter.GaussianBlur(18 / 4 * S))
-        glow = q.resize((W, H), Image.BILINEAR).point(lambda v: int(v * 0.55 * a))
-        red = Image.new("RGB", (W, H), RED)
-        out = Image.composite(red, img, glow)
-        out = Image.composite(red, out, mask.point(lambda v: int(v * HIGHLIGHT_ALPHA * a)))
-        d2 = ImageDraw.Draw(out)  # a thin lighter rim on top of the red
+                shapes.append(np.stack([x, y], axis=1))
+        rims = [self._to_px(pr, view) / S for pr in shapes]
+        # Work only on the part of the frame the regions and their glow cover (the glow fades out well inside 160 px).
+        # The box sits on an 8 px grid so the quarter-size glow lines up exactly with the full-frame version.
+        allp = np.concatenate(rims)
+        x0 = max(0, int(np.floor((allp[:, 0].min() - 160) / 8)) * 8)
+        y0 = max(0, int(np.floor((allp[:, 1].min() - 160) / 8)) * 8)
+        x1 = min(W, int(np.ceil((allp[:, 0].max() + 160) / 8)) * 8)
+        y1 = min(H, int(np.ceil((allp[:, 1].max() + 160) / 8)) * 8)
+        if x1 <= x0 or y1 <= y0:
+            return img
+        w, h = x1 - x0, y1 - y0
+        mask2 = Image.new("L", (w * S, h * S), 0)
+        d = ImageDraw.Draw(mask2)
+        for pr in shapes:
+            self._poly(d, pr, view, 255, None, 0, (x0 * S, y0 * S))
+        mask = mask2.resize((w, h), Image.BILINEAR)
+        q = mask.resize((w // 4, h // 4), Image.BILINEAR).filter(ImageFilter.GaussianBlur(18 / 4 * S))
+        glow = q.resize((w, h), Image.BILINEAR).point(lambda v: int(v * 0.55 * a))
+        red = Image.new("RGB", (w, h), RED)
+        part = Image.composite(red, img.crop((x0, y0, x1, y1)), glow)
+        part = Image.composite(red, part, mask.point(lambda v: int(v * HIGHLIGHT_ALPHA * a)))
+        img.paste(part, (x0, y0))
+        d2 = ImageDraw.Draw(img)  # a thin lighter rim on top of the red
         for px in rims:
             d2.line([tuple(v) for v in px] + [tuple(px[0])], fill=(232, 120, 100), width=1)
-        return out
+        return img
 
     def label_xy(self, lon: float, lat: float, view: tuple[float, float, float, float], mercator: bool) -> tuple[float, float]:
         x, y = project(np.array([lon]), np.array([lat]), mercator)
@@ -467,18 +528,29 @@ class MapsEngine:
         self.header(d, prep.chapter_no)
         if t < 0.2:  # quick fade in from the background
             img = Image.blend(Image.new("RGB", (W, H), BG), img, min(1.0, (t + 1 / FPS) / 0.23))
-        return finish(np.asarray(img), i)
+        arr = np.asarray(img)
+        k = (i // GRAIN_EVERY) % 4
+        last = self._finished
+        if last is not None and last[0] == k and np.array_equal(last[1], arr):  # a still moment: same finished frame
+            return last[2]
+        out = finish(arr, i)
+        self._finished = (k, arr, out)
+        return out
 
     def _f_region(self, prep: Prep, p: float, t: float) -> Image.Image:
         view = lerp_view(prep.view_a, prep.view_b, ease(p / 0.85))
-        img = self.map_base(view, prep.mercator).resize((W, H), Image.BOX)
-        img = self._highlight(img, prep.regions, view, prep.mercator, ease((p - 0.1) / 0.3))
+        ha, a = ease((p - 0.1) / 0.3), ease((p - 0.3) / 0.2)
+        key = (id(prep), tuple(view), ha, a > 0)
+        if self._region is not None and self._region[0] == key:
+            return self._region[1].copy()
+        img = self.map_base(view, prep.mercator)
+        img = self._highlight(img, prep.regions, view, prep.mercator, ha)
         d = ImageDraw.Draw(img)
-        a = ease((p - 0.3) / 0.2)
         if a > 0:
             for text, lon, lat in prep.labels:
                 x, y = self.label_xy(lon, lat, view, prep.mercator)
                 self.place_label(d, text, x, y, 64, dy=0)
+        self._region = (key, img.copy())
         return img
 
     def _route_px(self, prep: Prep, view: tuple[float, float, float, float]) -> list[tuple[float, float]]:
@@ -498,7 +570,7 @@ class MapsEngine:
 
     def _f_route(self, prep: Prep, p: float, t: float) -> Image.Image:
         view = lerp_view(prep.view_a, prep.view_b, ease(p / 0.85))
-        img = self.map_base(view, prep.mercator).resize((W, H), Image.BOX)
+        img = self.map_base(view, prep.mercator)
         if len(prep.stops) < 2:
             return img
         path = self._route_px(prep, view)
@@ -516,18 +588,13 @@ class MapsEngine:
                 u = (want - acc) / L if L else 0
                 drawn.append((path[k][0] + (path[k + 1][0] - path[k][0]) * u, path[k][1] + (path[k + 1][1] - path[k][1]) * u))
                 break
-        glow = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(glow).line(drawn, fill=255, width=14, joint="curve")
-        glow = glow.filter(ImageFilter.GaussianBlur(8)).point(lambda v: int(v * 0.5))
-        img = Image.composite(Image.new("RGB", (W, H), RED), img, glow)
+        img = glow_over(img, _box(drawn, 64), lambda g, dx, dy: g.line([(x + dx, y + dy) for x, y in drawn], fill=255, width=14, joint="curve"), 8, RED, 0.5)
         d = ImageDraw.Draw(img)
         if len(drawn) > 1:
             d.line(drawn, fill=RED, width=6, joint="curve")
         hx, hy = drawn[-1]
         if r < 1:
-            head = Image.new("L", (W, H), 0)
-            ImageDraw.Draw(head).ellipse([hx - 18, hy - 18, hx + 18, hy + 18], fill=255)
-            img = Image.composite(Image.new("RGB", (W, H), (255, 214, 200)), img, head.filter(ImageFilter.GaussianBlur(9)))
+            img = glow_over(img, _box([(hx, hy)], 64), lambda g, dx, dy: g.ellipse([hx + dx - 18, hy + dy - 18, hx + dx + 18, hy + dy + 18], fill=255), 9, (255, 214, 200))
             d = ImageDraw.Draw(img)
             d.ellipse([hx - 6, hy - 6, hx + 6, hy + 6], fill=(255, 240, 232))
         # stops appear as the head passes them
@@ -553,7 +620,10 @@ class MapsEngine:
             return img
         im, narrow = got
         if box is None and not narrow:
-            arr = photo.cover(im, PUSH)
+            hit = self._covers.get(id(im))
+            if hit is None or hit[0] is not im:  # scaled once per photo, not once per frame
+                hit = self._covers[id(im)] = (im, photo.cover(im, PUSH))
+            arr = hit[1]
             mv = move if move in ("push_in", "pull_out", "pan_left", "pan_right") else "push_in"
             if mv in ("pan_left", "pan_right"):
                 f = photo.full_frame(arr, p * 10.0, 10.0, mv)
@@ -578,8 +648,7 @@ class MapsEngine:
     def _gradient_caption(self, img: Image.Image, text: str, x: float = SAFE, maxw: float = W - 2 * SAFE) -> None:
         if not text:
             return
-        g = Image.linear_gradient("L").resize((W, 360)).point(lambda v: int(v * 0.85))
-        img.paste(BG, (0, H - 360), g)
+        img.paste(BG, (0, H - 360), caption_shade())
         d = ImageDraw.Draw(img)
         lines, px = wrap(d, text, 56, maxw, 2, bold=True)
         for k, ln in enumerate(lines):

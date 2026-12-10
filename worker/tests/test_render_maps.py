@@ -125,3 +125,74 @@ def test_route_head_moves_and_grows():
     def reds(f):
         return int((np.abs(f - red).sum(axis=2) < 60).sum())
     assert reds(late) > reds(early)
+
+
+def test_still_camera_draws_the_map_once_and_matches_a_fresh_drawing(monkeypatch):
+    """Speed (CI fix): a camera that has stopped reuses its map drawing, and the reused frame is the same picture."""
+    eng = engines.make(mf.project())
+    prep = eng.prepare(mf.scene("map_region", mf.SPECS["map_region"]), 120)
+    calls = []
+    real = maps.ImageDraw.Draw
+    monkeypatch.setattr(maps.ImageDraw, "Draw", lambda im, *a: (calls.append(im.size), real(im, *a))[1])
+    a = eng.frame(prep, 112)
+    big = [s for s in calls if s == (maps.W * maps.S, maps.H * maps.S)]
+    calls.clear()
+    b = eng.frame(prep, 114)  # same grain pattern (frames 112–115), camera still: nothing redrawn at ×2
+    assert big and not [s for s in calls if s == (maps.W * maps.S, maps.H * maps.S)]
+    assert np.array_equal(a, b)
+    fresh = engines.make(mf.project()).frame(prep, 114)
+    assert np.array_equal(b, fresh)
+
+
+def test_grain_changes_on_fours_not_every_frame():
+    eng = engines.make(mf.project())
+    prep = eng.prepare(mf.scene("date_card", mf.SPECS["date_card"]), 120)
+    f = [eng.frame(prep, i) for i in (100, 101, 103, 104)]
+    assert np.array_equal(f[0], f[1]) and np.array_equal(f[0], f[2])  # one grain pattern for frames 100–103
+    assert not np.array_equal(f[2], f[3])  # a new pattern at 104: the grain still moves
+    assert maps.GRAIN_EVERY == 4
+
+
+def test_highlight_worked_out_in_a_box_matches_the_whole_frame():
+    """The region highlight only touches the part of the frame its glow reaches; the picture is the same as before."""
+    eng = engines.make(mf.project())
+    prep = eng.prepare(mf.scene("map_region", mf.SPECS["map_region"]), 120)
+    view = prep.view_b
+    base = eng.map_base(view, prep.mercator)
+    got = np.asarray(eng._highlight(base.copy(), prep.regions, view, prep.mercator, 1.0)).astype(np.int16)
+    # The whole-frame version, as it was drawn before the speed-up.
+    from PIL import ImageDraw, ImageFilter
+    W, H, S = maps.W, maps.H, maps.S
+    mask2 = Image.new("L", (W * S, H * S), 0)
+    d = ImageDraw.Draw(mask2)
+    for r in prep.regions:
+        for ring in r["rings"]:
+            arr = np.asarray(ring, dtype=np.float64)
+            x, y = maps.project(arr[:, 0], arr[:, 1], prep.mercator)
+            eng._poly(d, np.stack([x, y], axis=1), view, 255, None, 0)
+    mask = mask2.resize((W, H), Image.BILINEAR)
+    q = mask.resize((W // 4, H // 4), Image.BILINEAR).filter(ImageFilter.GaussianBlur(18 / 4 * S))
+    glow = q.resize((W, H), Image.BILINEAR).point(lambda v: int(v * 0.55))
+    red = Image.new("RGB", (W, H), maps.RED)
+    want = Image.composite(red, base.copy(), glow)
+    want = Image.composite(red, want, mask.point(lambda v: int(v * maps.HIGHLIGHT_ALPHA)))
+    d2 = ImageDraw.Draw(want)
+    for r in prep.regions:
+        for ring in r["rings"]:
+            arr = np.asarray(ring, dtype=np.float64)
+            x, y = maps.project(arr[:, 0], arr[:, 1], prep.mercator)
+            px = eng._to_px(np.stack([x, y], axis=1), view) / S
+            d2.line([tuple(v) for v in px] + [tuple(px[0])], fill=(232, 120, 100), width=1)
+    assert np.abs(got - np.asarray(want).astype(np.int16)).max() <= 1
+
+
+def test_render_processes_follow_the_cpus_this_worker_may_use(monkeypatch):
+    """A 2-core runner (or a container limited to 2 CPUs on a bigger machine) runs 2 scene processes, not one per core of the host."""
+    from studio_worker.render import pipeline
+
+    monkeypatch.delenv("WORKER_RENDER_PROCS", raising=False)
+    monkeypatch.setattr(pipeline.os, "sched_getaffinity", lambda _pid: {0, 1}, raising=False)
+    monkeypatch.setattr(pipeline.os, "cpu_count", lambda: 16)
+    assert pipeline.procs() == 2
+    monkeypatch.setenv("WORKER_RENDER_PROCS", "3")
+    assert pipeline.procs() == 3
