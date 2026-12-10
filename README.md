@@ -29,7 +29,7 @@ Smoke tests: `pnpm build && pnpm e2e` (set `E2E_CHROME_PATH` to use an installed
 A checklist for the main session (steps 1–8) and the owner (steps 9–11). Builders never touch the live project, deploy,
 or call paid services. Every step is done once.
 
-**1. Apply the 17 migrations, in this order**, to Supabase project `hsywbiqbfunvojlclrfh` ("Golden Pharma's Project").
+**1. Apply the 18 migrations, in this order**, to Supabase project `hsywbiqbfunvojlclrfh` ("Golden Pharma's Project").
 Each one only touches schema `studio` (plus the single `studio-media` row in `storage.buckets` and a read link to
 `auth.users`), and each is safe to run twice.
 
@@ -52,6 +52,7 @@ Each one only touches schema `studio` (plus the single `studio-media` row in `st
    | 15 | `supabase/migrations/20261209001500_studio_upload_pack.sql` | thumbnails A/B/C and the upload pack |
    | 16 | `supabase/migrations/20261209001600_studio_uploads.sql` | uploads, YouTube connections (no tokens), after-live checks, channel notes, the audit switch, the 6-hour slot claim |
    | 17 | `supabase/migrations/20261209001700_studio_usage.sql` | the data-out log (`transfer_log`), self-test runs, usage settings and ledger indexes |
+   | tidy-up | `supabase/migrations/20261209001800_studio_tidyup.sql` | one Modal-overflow charge per IST day (unique index) |
 
 **2. Expose the schema.** Supabase → Project Settings → Data API → Exposed schemas: add `studio` (keep the existing
 ones). Only the service role has grants on it; RLS is on with no policies.
