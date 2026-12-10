@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { FAKE_SUPABASE, expectNoSideScroll, fakeSignIn, open, reload, seedProject } from "./helpers";
+import { afterNavigation, FAKE_SUPABASE, expectNoSideScroll, fakeSignIn, open, reload, seedProject } from "./helpers";
 
 // Phase 16 smoke at 380 px and 1280 px: the Schedule section (hand-off mode by default, DD/MM/YYYY and 12:00 AM IST,
 // the red 6-hour clash box with "Use next free slot", owner-only approval), the /schedule board with gaps under 6 hours
@@ -146,7 +146,7 @@ test("channel page: Notes tab lists wrap-up notes; the YouTube connection card i
     await expect(page.getByTestId("yt-connection")).toHaveCount(0);
   }
   await page.getByRole("tab", { name: "Notes" }).click();
-  await expect(page).toHaveURL(/tab=notes/);
+  await afterNavigation(page, /tab=notes/);
   const notes = page.getByTestId("channel-notes");
   await expect(notes).toContainText(title);
   await expect(notes).toContainText("Lost highways of Nevada");

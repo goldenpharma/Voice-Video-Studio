@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import { FileText, Mic, Search, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Card, EmptyState, Pill, Skeleton } from "@/components/ui";
@@ -25,6 +25,10 @@ const START = [
 ];
 
 type Params = { channel?: string; archived?: string };
+
+// One read per page load: "Needs you" and "Your projects" share the channel list and (unfiltered) the project list.
+const homeChannels = cache(listChannels);
+const homeProjects = cache((channelId: string | null, archived: boolean) => listProjects({ channelId, archived }));
 
 function homeHref(p: Params): string {
   const q = new URLSearchParams();
@@ -84,7 +88,7 @@ async function NeedsYou({ isOwner }: { isOwner: boolean }) {
   let waiting: ProjectCard[];
   let reminders: Reminder[];
   try {
-    [channels, waiting, reminders] = await Promise.all([listChannels(), isOwner ? listProjects({}) : Promise.resolve([]), afterLiveReminders().catch(() => [])]);
+    [channels, waiting, reminders] = await Promise.all([homeChannels(), isOwner ? homeProjects(null, false) : Promise.resolve([]), afterLiveReminders().catch(() => [])]);
   } catch {
     return null; // the projects list below shows the error card
   }
@@ -149,9 +153,9 @@ async function Projects({ params }: { params: Params }) {
   let notes: Map<string, number>;
   const showArchived = params.archived === "1";
   try {
-    channels = await listChannels();
+    channels = await homeChannels();
     const filterChannel = channels.find((c) => c.slug === params.channel) ?? null;
-    projects = await listProjects({ channelId: filterChannel?.id ?? null, archived: showArchived });
+    projects = await homeProjects(filterChannel?.id ?? null, showArchived);
     notes = await unresolvedNoteCounts(projects.map((p) => p.id));
   } catch {
     return <RetryError reason="Could not load your videos. Check your internet and try again." />;

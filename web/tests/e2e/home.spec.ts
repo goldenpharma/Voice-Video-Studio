@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoSideScroll, fakeSignIn, seedProject, open } from "./helpers";
+import { afterNavigation, expectNoSideScroll, fakeSignIn, seedProject, open } from "./helpers";
 
 test.skip(!process.env.E2E_FAKE_SUPABASE || process.env.E2E_FAKE_ROLE === "editor", "Home tests need the fake Supabase stand-in (owner)");
 
@@ -39,7 +39,7 @@ test("Home shows project cards with status, time and step; Needs you for the own
 
   // Filter by channel.
   await page.getByRole("link", { name: "The Vanishing Road", exact: true }).click();
-  await expect(page).toHaveURL(/channel=the-vanishing-road/);
+  await afterNavigation(page, /channel=the-vanishing-road/);
   await expect(page.getByRole("link", { name: new RegExp(draft) })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(waiting) }).filter({ hasText: "Step 4 of 13" })).toHaveCount(0);
   await expectNoSideScroll(page);
@@ -56,7 +56,7 @@ test("archive hides a video; Show archived brings it back for Restore", async ({
   await expect(page.getByRole("link", { name: new RegExp(title) })).toHaveCount(0);
 
   await page.getByRole("switch", { name: "Show archived" }).click();
-  await expect(page).toHaveURL(/archived=1/);
+  await afterNavigation(page, /archived=1/);
   await expect(page.getByRole("link", { name: new RegExp(title) })).toBeVisible();
   await page.getByRole("button", { name: `Menu for ${title}` }).click();
   await page.getByRole("menuitem", { name: "Restore" }).click();

@@ -36,6 +36,18 @@ export async function reload(page: Page) {
   await waitForApp(page);
 }
 
+/**
+ * After a click that navigates (a link, a server action that redirects): waits for the new URL and the new page to be
+ * ready. A navigation is a server round trip (the page is rendered on the server), so it is waited for with the
+ * navigation timeout like page.goto — not the 5-second assertion timeout, which a busy machine running several
+ * browsers at once can exceed (the Phase 9 "home phone test flaked once": the click was not lost, the server render
+ * of the next page took longer than 5 s under load).
+ */
+export async function afterNavigation(page: Page, url: RegExp) {
+  await page.waitForURL(url);
+  await waitForApp(page);
+}
+
 export async function expectNoSideScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoSideScroll, fakeSignIn, FAKE_SUPABASE, open, withLock } from "./helpers";
+import { afterNavigation, expectNoSideScroll, fakeSignIn, FAKE_SUPABASE, open, withLock } from "./helpers";
 
 // Runs only against the fake Supabase stand-in (E2E_FAKE_SUPABASE=1).
 test.skip(!process.env.E2E_FAKE_SUPABASE || process.env.E2E_FAKE_ROLE === "editor", "Jobs tests need the fake Supabase stand-in (owner)");
@@ -97,5 +97,5 @@ test("sidebar links to Jobs", async ({ page }) => {
   await open(page, "/");
   if (page.viewportSize()!.width < 768) await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("link", { name: /^Jobs/ }).first().click();
-  await expect(page).toHaveURL(/\/jobs$/);
+  await afterNavigation(page, /\/jobs$/);
 });

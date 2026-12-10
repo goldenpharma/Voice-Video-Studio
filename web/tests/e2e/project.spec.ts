@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoSideScroll, fakeSignIn, seedProject, open } from "./helpers";
+import { afterNavigation, expectNoSideScroll, fakeSignIn, seedProject, open } from "./helpers";
 
 test.skip(!process.env.E2E_FAKE_SUPABASE || process.env.E2E_FAKE_ROLE === "editor", "Owner project tests need the fake Supabase stand-in");
 
@@ -19,7 +19,7 @@ test("new video from a pasted script shows the length and opens its 13-step task
   await expectNoSideScroll(page);
   await page.getByRole("button", { name: "Create video" }).click();
 
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  await afterNavigation(page, /\/projects\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   const list = page.locator("ol").filter({ hasText: "Fact check" });
   await expect(list.locator("> li")).toHaveCount(13);
@@ -38,7 +38,7 @@ test("new video from an uploaded MP3", async ({ page }, info) => {
   await expect(page.getByText("voice.mp3")).toBeVisible();
   await page.getByLabel("Working title").fill(title);
   await page.getByRole("button", { name: "Create video" }).click();
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  await afterNavigation(page, /\/projects\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });
 
