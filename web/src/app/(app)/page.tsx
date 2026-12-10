@@ -6,6 +6,8 @@ import { Card, EmptyState, Pill, Skeleton } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { ProjectCardView, type CardData } from "@/components/projects/ProjectCardView";
 import { RetryError } from "@/components/projects/RetryError";
+import { afterLiveReminders, type Reminder } from "@/lib/uploads";
+import { wentLiveAgo } from "@/lib/schedule/slots";
 import { requireMember } from "@/lib/auth";
 import { listChannels } from "@/lib/channels";
 import { listProjects } from "@/lib/projects";
@@ -77,24 +79,45 @@ function toCard(p: ProjectCard, channels: Map<string, Channel>, now: Date, notes
   };
 }
 
-async function NeedsYou() {
+async function NeedsYou({ isOwner }: { isOwner: boolean }) {
   let channels: Channel[];
   let waiting: ProjectCard[];
+  let reminders: Reminder[];
   try {
-    [channels, waiting] = await Promise.all([listChannels(), listProjects({})]);
+    [channels, waiting, reminders] = await Promise.all([listChannels(), isOwner ? listProjects({}) : Promise.resolve([]), afterLiveReminders().catch(() => [])]);
   } catch {
     return null; // the projects list below shows the error card
   }
   const now = new Date();
   const byId = new Map(channels.map((c) => [c.id, c]));
   const needsYou = waiting.filter((p) => displayStatus(p.status, p.planned_publish_at, now) === "needs_approval");
-  if (needsYou.length === 0) return null;
+  if (needsYou.length === 0 && reminders.length === 0) return null;
   return (
     <section aria-labelledby="needs-you" className="mb-8">
       <h2 id="needs-you" className="mb-3 font-heading text-xl">
         Needs you
       </h2>
       <ul className="space-y-2">
+        {reminders.map((r) => (
+          <li key={`live-${r.projectId}`}>
+            <Card className="flex flex-col gap-3 sm:flex-row sm:items-center" data-testid="after-live-reminder">
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-medium">
+                  Check &lsquo;{r.title}&rsquo; — it {wentLiveAgo(new Date(r.publishAt), now)}
+                </p>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">A/B test, subtitles and chapters (step 12)</p>
+              </div>
+              <Pill tone="amber">After it goes live</Pill>
+              <Link
+                href={`/projects/${r.projectId}?tab=upload#after-live`}
+                aria-label={`Check ${r.title}`}
+                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500"
+              >
+                Check
+              </Link>
+            </Card>
+          </li>
+        ))}
         {needsYou.map((p) => (
           <li key={p.id}>
             <Card className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -198,13 +221,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <PageHeader title="Home" line="Your videos and the quickest ways to start a new one." />
       </div>
 
-      {isOwner ? (
-        <div className="order-2 md:order-5">
-          <Suspense fallback={null}>
-            <NeedsYou />
-          </Suspense>
-        </div>
-      ) : null}
+      <div className="order-2 md:order-5">
+        <Suspense fallback={null}>
+          <NeedsYou isOwner={isOwner} />
+        </Suspense>
+      </div>
 
       <Card className="order-3 mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">

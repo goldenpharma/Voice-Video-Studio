@@ -190,7 +190,7 @@ async function CheckTabServer({ projectId, isOwner, archived }: { projectId: str
 }
 
 /** Upload tab: the upload pack — thumbnails, titles, description, tags, pinned comment (Phase 15, steps 8–10). */
-async function UploadTabServer({ projectId, title, isOwner, archived }: { projectId: string; title: string; isOwner: boolean; archived: boolean }) {
+async function UploadTabServer({ projectId, title, isOwner, archived, meName }: { projectId: string; title: string; isOwner: boolean; archived: boolean; meName: string }) {
   let view: PackView | null;
   try {
     view = await packView(projectId);
@@ -207,7 +207,7 @@ async function UploadTabServer({ projectId, title, isOwner, archived }: { projec
   return (
     <div className="space-y-4">
       <UploadPack data={view} isOwner={isOwner} readOnly={archived} fileStem={fileStem(title)} />
-      {schedule ? <ScheduleArea data={schedule} isOwner={isOwner} readOnly={archived} /> : <RetryError reason="Could not load the schedule." fix="Reload the page." />}
+      {schedule ? <ScheduleArea data={schedule} isOwner={isOwner} readOnly={archived} meName={meName} /> : <RetryError reason="Could not load the schedule." fix="Reload the page." />}
     </div>
   );
 }
@@ -370,7 +370,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       ) : tab === "check" ? (
         <CheckTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
       ) : tab === "upload" ? (
-        <UploadTabServer projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} />
+        <UploadTabServer projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} meName={member.display_name || member.email} />
       ) : tab === "voice" ? (
         <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
       ) : (

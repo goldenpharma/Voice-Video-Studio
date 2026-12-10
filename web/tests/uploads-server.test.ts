@@ -300,6 +300,17 @@ describe("after approval", () => {
   });
 });
 
+describe("Home reminder (A16.5)", () => {
+  it("shows from 30 minutes after the publish time until step 12 is done", async () => {
+    await up.approveSchedule(OWNER, P, ist(12, 0).toISOString(), fetch, NOW);
+    await up.markScheduled(OWNER, P, "dQw4w9WgXcQ");
+    expect(await up.afterLiveReminders(ist(12, 0, 20))).toEqual([]);
+    expect(await up.afterLiveReminders(ist(12, 0, 40))).toEqual([{ projectId: P, title: "Dead Phone Carriers", publishAt: ist(12, 0).toISOString() }]);
+    Object.assign(db.rows("project_steps").find((s) => s.project_id === P && s.step_no === 12)!, { state: "done" });
+    expect(await up.afterLiveReminders(ist(12, 1))).toEqual([]);
+  });
+});
+
 describe("step 13: wrap up", () => {
   it("cannot save a next-topic idea without a YouTube search for it first", async () => {
     await up.approveSchedule(OWNER, P, ist(12, 0).toISOString(), fetch, NOW);
