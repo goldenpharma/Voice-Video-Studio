@@ -2,6 +2,7 @@ import {
   Activity,
   AudioLines,
   BarChart3,
+  CalendarClock,
   Clapperboard,
   FileText,
   Home,
@@ -34,6 +35,7 @@ export const CREATE_ITEMS: NavItem[] = [
 
 export const MANAGE_ITEMS: NavItem[] = [
   { href: "/channels", label: "Channels", icon: Tv },
+  { href: "/schedule", label: "Schedule", icon: CalendarClock },
   { href: "/usage", label: "Usage", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings, ownerOnly: true },
 ];
