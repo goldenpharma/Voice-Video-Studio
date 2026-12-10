@@ -40,7 +40,8 @@ export function DescriptionSection({ data, isOwner, readOnly, bits, setBits }: {
   useEffect(() => setHook(data.hook), [data.hook]);
   useEffect(() => setCta(data.cta), [data.cta]);
   useEffect(() => setSubscribe(data.subscribeLine), [data.subscribeLine]);
-  useEffect(() => setNames({}), [data.chapters]);
+  const savedChapters = JSON.stringify(data.chapters);
+  useEffect(() => setNames({}), [savedChapters]);
 
   const hashtags = cleanHashtags(hashText.split(/[\s,]+/).filter(Boolean));
   const chapters = (data.chapters ?? []).map((c) => ({ ...c, title: c.id && names[c.id] !== undefined ? names[c.id]! : c.title }));

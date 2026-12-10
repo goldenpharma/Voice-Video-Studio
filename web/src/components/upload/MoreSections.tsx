@@ -23,7 +23,9 @@ export function TagsSection({ data, isOwner, readOnly, bits, setBits }: Common &
   const [pending, start] = useTransition();
   const [tags, setTags] = useState<string[]>(data.tags);
   const [draft, setDraft] = useState("");
-  useEffect(() => setTags(data.tags), [data.tags]);
+  // Only a change to the saved tags (Save, or a Claude run) replaces the chips; a refresh for another section does not.
+  const savedTags = JSON.stringify(data.tags);
+  useEffect(() => setTags(JSON.parse(savedTags) as string[]), [savedTags]);
 
   const check = checkTags(tags);
   const content = contentLine(tags);

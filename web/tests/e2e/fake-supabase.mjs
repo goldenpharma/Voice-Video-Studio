@@ -156,6 +156,22 @@ function voice(id, provider, pvid, name, style, accent, category, extra = {}) {
   };
 }
 const objects = new Set();
+/** Bytes of uploaded files (only kept when an upload carries them), so signed GETs can serve the real file. */
+const bytes = new Map();
+
+/** The file inside a multipart/form-data body (the storage client sends small files that way), else the raw body. */
+function uploadedBytes(req, raw) {
+  const type = String(req.headers["content-type"] ?? "");
+  const m = type.match(/boundary=(?:"([^"]+)"|([^;]+))/);
+  if (!type.startsWith("multipart/form-data") || !m) return raw;
+  const boundary = Buffer.from(`--${m[1] ?? m[2]}`);
+  const start = raw.indexOf(boundary);
+  if (start < 0) return raw;
+  const headEnd = raw.indexOf(Buffer.from("\r\n\r\n"), start);
+  if (headEnd < 0) return raw;
+  const end = raw.indexOf(Buffer.from(`\r\n${boundary.toString()}`), headEnd + 4);
+  return raw.subarray(headEnd + 4, end < 0 ? raw.length : end);
+}
 
 // Test-only locks. Both Playwright projects (phone-380 and desktop-1280) run at the same time against this one
 // in-memory store, so a test that needs the whole store in a known state (for example "nothing is running")
@@ -264,17 +280,27 @@ function rpc(name, args) {
   return 0;
 }
 
-function storage(req, res, path, body) {
+function storage(req, res, path, body, raw) {
   // /storage/v1/object/upload/sign/studio-media/<path>   POST -> token, PUT -> upload
   const signUpload = path.match(/^\/storage\/v1\/object\/upload\/sign\/studio-media\/(.+)$/);
   if (signUpload) {
     const p = decodeURIComponent(signUpload[1]);
     if (req.method === "POST") return send(res, 200, { url: `/object/upload/sign/studio-media/${p}?token=fake-token` });
     objects.add(p);
+    if (raw?.length) bytes.set(p, Buffer.from(uploadedBytes(req, raw)));
     return send(res, 200, { Key: `studio-media/${p}` });
   }
   const sign = path.match(/^\/storage\/v1\/object\/sign\/studio-media\/(.+)$/);
-  if (sign) return send(res, 200, { signedURL: `/object/sign/studio-media/${sign[1]}?token=fake` });
+  if (sign) {
+    // GET on a signed link serves the stored bytes when the upload carried them (e.g. a thumbnail's real size).
+    const stored = bytes.get(decodeURIComponent(sign[1]));
+    if (req.method === "GET" && stored) {
+      cors(res);
+      res.writeHead(200, { "content-type": stored[0] === 0x89 ? "image/png" : "application/octet-stream", "content-length": stored.length });
+      return res.end(stored);
+    }
+    return send(res, 200, { signedURL: `/object/sign/studio-media/${sign[1]}?token=fake` });
+  }
   if (path === "/storage/v1/object/list/studio-media") {
     const { prefix = "", search = "" } = JSON.parse(body || "{}");
     const out = [...objects]
@@ -290,9 +316,11 @@ http
     const url = new URL(req.url, "http://x");
     const accept = String(req.headers.accept ?? "");
     const prefer = String(req.headers.prefer ?? "");
-    let body = "";
-    req.on("data", (c) => (body += c));
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
+      const raw = Buffer.concat(chunks);
+      const body = raw.toString();
       if (req.method === "OPTIONS") {
         cors(res);
         res.writeHead(204);
@@ -315,7 +343,7 @@ http
       if (url.pathname === "/__channel") return send(res, 200, tables.channels.find((c) => c.slug === url.searchParams.get("slug")) ?? null);
       if (url.pathname === "/auth/v1/user") return send(res, 200, user);
       if (url.pathname.startsWith("/auth/v1/logout")) return send(res, 204);
-      if (url.pathname.startsWith("/storage/v1/")) return storage(req, res, url.pathname, body);
+      if (url.pathname.startsWith("/storage/v1/")) return storage(req, res, url.pathname, body, raw);
       if (url.pathname.startsWith("/rest/v1/rpc/")) {
         const name = url.pathname.replace("/rest/v1/rpc/", "");
         return send(res, 200, rpc(name, JSON.parse(body || "{}")));
