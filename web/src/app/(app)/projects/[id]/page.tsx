@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import Link from "next/link";
 import { Hourglass } from "lucide-react";
 import { requireMember } from "@/lib/auth";
@@ -8,7 +7,7 @@ import { getProject, listActivity, listProjectFiles, type ActivityRow, type Proj
 import { getSteps } from "@/lib/steps";
 import { displayStatus, stepInfo, type Step } from "@/lib/steps-core";
 import { formatAgo, formatDateTime } from "@/lib/format";
-import { Card, SectionSkeleton, Tabs } from "@/components/ui";
+import { Card, Tabs } from "@/components/ui";
 import { RetryError } from "@/components/projects/RetryError";
 import type { Channel } from "@/lib/channels-core";
 import type { Project } from "@/lib/projects-core";
@@ -341,6 +340,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <Tabs label="Video sections" active={tab} items={TABS.map((t) => ({ id: t.id, label: t.label, href: `/projects/${project.id}?tab=${t.id}` }))} />
       </div>
 
+      {/* No <Suspense> skeleton around the tabs: their panels run an action and then router.refresh(), and with a
+          Suspense boundary here the refreshed data sometimes did not show (about 1 in 45 runs under load). */}
       {tab === "overview" ? (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <TaskList projectId={project.id} steps={steps} current={project.current_step} isOwner={isOwner} archived={archived} />
@@ -360,28 +361,22 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             minSeconds={channel?.min_length_seconds ?? 0}
             archived={archived}
           />
-          <Suspense fallback={<SectionSkeleton rows={2} label="Loading timings" />}>
-            <ScriptPanels projectId={project.id} title={project.title} archived={archived} isOwner={isOwner} />
-          </Suspense>
+          <ScriptPanels projectId={project.id} title={project.title} archived={archived} isOwner={isOwner} />
         </div>
+      ) : tab === "build" ? (
+        <BuildTab projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} />
+      ) : tab === "scenes" ? (
+        <ScenesTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
+      ) : tab === "photos" ? (
+        <PhotosTabServer projectId={project.id} isOwner={isOwner} archived={archived} scene={typeof sceneParam === "string" ? sceneParam.slice(0, 40) : undefined} />
+      ) : tab === "check" ? (
+        <CheckTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
+      ) : tab === "upload" ? (
+        <UploadTabServer projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} meName={member.display_name || member.email} />
+      ) : tab === "voice" ? (
+        <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
       ) : (
-        <Suspense key={tab} fallback={<SectionSkeleton label={`Loading ${tabInfo.label}`} />}>
-          {tab === "build" ? (
-            <BuildTab projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} />
-          ) : tab === "scenes" ? (
-            <ScenesTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
-          ) : tab === "photos" ? (
-            <PhotosTabServer projectId={project.id} isOwner={isOwner} archived={archived} scene={typeof sceneParam === "string" ? sceneParam.slice(0, 40) : undefined} />
-          ) : tab === "check" ? (
-            <CheckTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
-          ) : tab === "upload" ? (
-            <UploadTabServer projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} meName={member.display_name || member.email} />
-          ) : tab === "voice" ? (
-            <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
-          ) : (
-            <TabComingLater label={tabInfo.label} phase={tabInfo.phase ?? 0} />
-          )}
-        </Suspense>
+        <TabComingLater label={tabInfo.label} phase={tabInfo.phase ?? 0} />
       )}
     </div>
   );
