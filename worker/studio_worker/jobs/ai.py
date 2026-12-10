@@ -72,7 +72,11 @@ def _price(data: dict[str, Any], key: str, default: float) -> float:
 
 
 def _once_more(fn: Any) -> Any:
-    """A request the service never answered costs nothing, so it is tried once more before the job gives up."""
+    """Only a submit the service never took (no job id: `provider_unreachable`) is tried once more — it cost nothing.
+
+    Once RunPod has accepted a job (and may charge for it) the adapter raises `provider_failed` / `provider_timeout`
+    instead, so a paid run is never sent twice on one reserve.
+    """
     try:
         return fn()
     except JobError as e:
@@ -129,13 +133,15 @@ def picture(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         try:
             im = media.open_image(png)
         except JobError as e:
-            raise JobError("provider_unreachable", "the picture could not be read") from e
+            raise JobError("provider_failed", "the picture could not be read") from e
         clean = ctx.scratch / f"picture-{n}-clean.png"
         im.convert("RGB").save(clean, "PNG")
         prev = media.preview(im, ctx.scratch, name=f"preview-{n}.jpg")
         cost = g.usage.cost_usd if g.usage.cost_usd is not None else price
         spent += cost
         made += 1
+        # Recorded as it goes: if a later picture fails the job, what was already made is still charged (rule 4).
+        ctx.usage.update({"cost_usd": round(spent, 5), "cost_inr": round(spent * rate, 2), "units": made, "unit_label": "pictures"})
         out.append(
             {
                 **row,
@@ -173,7 +179,7 @@ def to_1080p(src: Path, dest: Path, seconds: float) -> Path:
         check=False,
     )
     if r.returncode != 0 or not dest.exists():
-        raise JobError("provider_unreachable", "the clip could not be read")
+        raise JobError("provider_failed", "the clip could not be read")
     return dest
 
 
@@ -205,7 +211,7 @@ def clip(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     try:
         info = media.probe(raw)
     except JobError as e:
-        raise JobError("provider_unreachable", "the clip could not be read") from e
+        raise JobError("provider_failed", "the clip could not be read") from e
     final = to_1080p(raw, ctx.scratch / "clip.mp4", min(seconds, info["duration"] or seconds))
     out = media.probe(final)
     poster = media.poster(final, out["duration"], ctx.scratch)

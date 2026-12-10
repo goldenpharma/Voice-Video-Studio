@@ -177,6 +177,22 @@ export async function clipCapFor(projectId: string, scenes: SceneRow[], sceneId:
   return clipCapState({ cap: settings.ai_clips_per_video, attemptCap: settings.ai_clip_attempts_per_video, ...use });
 }
 
+/**
+ * Phase 11 fix (rule 5): the attempts check and the insert are two steps, so two tabs could both pass at "2 of 3".
+ * After the row is written, the clip attempts are counted again in a fixed order (oldest first, then id): this request
+ * may go only if its own row is inside the allowance. Otherwise the row is marked refused (it costs nothing and does
+ * not count) and the cap message is returned before anything is sent.
+ */
+async function clipAttemptStillAllowed(projectId: string, genId: string): Promise<boolean> {
+  const settings = await getSettings();
+  const { data } = await studioDb().from("ai_generations").select("id, kind, status, cost_inr, created_at").eq("project_id", projectId).eq("kind", "clip");
+  const rows = ((data ?? []) as { id: string; kind: string; status: string; cost_inr: number | null; created_at: string }[])
+    .filter(countsAsAttempt)
+    .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) || a.id.localeCompare(b.id));
+  const rank = rows.findIndex((r) => r.id === genId);
+  return rank >= 0 && rank < Math.max(0, Math.floor(settings.ai_clip_attempts_per_video));
+}
+
 // ---------------------------------------------------------------- generations
 
 async function insertGeneration(row: Partial<GenerationRow>): Promise<GenerationRow> {
@@ -361,7 +377,7 @@ export async function paintPicture(me: Member, projectId: string, sceneId: strin
   return { ...r, message: "Painting — about 20 seconds." };
 }
 
-export type PaintAllQuote = { missing: number; unitInr: number; totalInr: number; fits: number; leftInr: number | null; connected: boolean };
+export type PaintAllQuote = { missing: number; unitInr: number; totalInr: number; fits: number; leftInr: number | null; connected: boolean; budget: BudgetNote };
 
 async function pictureState(projectId: string): Promise<{ scenes: SceneRow[]; painted: Set<string>; running: Set<string> } | null> {
   const plan = await getPlan(projectId);
@@ -393,7 +409,7 @@ export async function paintAllQuote(projectId: string): Promise<PaintAllQuote> {
   const [m, prices, money, connected] = await Promise.all([missingPictureScenes(projectId), aiPrices(), moneyView(), runpodConnected()]);
   const unit = pictureCost(prices.pictureUsd, prices.rate).inr;
   const missing = m?.scenes.length ?? 0;
-  return { missing, unitInr: unit, totalInr: Math.round(missing * unit * 100) / 100, fits: batchFit(missing, unit, money.leftInr), leftInr: money.leftInr, connected };
+  return { missing, unitInr: unit, totalInr: Math.round(missing * unit * 100) / 100, fits: batchFit(missing, unit, money.leftInr), leftInr: money.leftInr, connected, budget: { level: money.level, line: money.line } };
 }
 
 /** "Paint all missing" (one confirm showing the total). Stops at the budget: only what fits this month is sent. */
@@ -430,6 +446,23 @@ export async function paintAllMissing(me: Member, projectId: string): Promise<Ok
     const g = await insertGeneration({ project_id: projectId, scene_id: s.id, kind: "picture", provider: "runpod", model: settings.runpod_image_endpoint, style_slug: style?.slug ?? null, prompt_member: prompt, prompt_sent: assemblePrompt(style?.wording, prompt), status: "queued", created_by: me.id });
     gens.push(g);
     items.push({ generation_id: g.id, scene_id: s.id, prompt: g.prompt_sent });
+  }
+  // Phase 11 fix: two "Paint all missing" presses at once must not paint the same scene twice. After writing the
+  // requests, a scene that already has an older picture request still in flight is dropped from this batch.
+  if (gens.length) {
+    const { data: live } = await studioDb().from("ai_generations").select("id, scene_id, status, created_at").eq("project_id", projectId).eq("kind", "picture").in("status", ["queued", "running"]);
+    const rows = ((live ?? []) as { id: string; scene_id: string | null; created_at: string }[]).sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) || a.id.localeCompare(b.id));
+    const first = new Map<string, string>();
+    for (const x of rows) if (x.scene_id && !first.has(x.scene_id)) first.set(x.scene_id, x.id);
+    const dup = gens.filter((g) => g.scene_id && first.get(g.scene_id) !== g.id).map((g) => g.id);
+    if (dup.length) {
+      await patchGenerations(dup, { status: "refused" });
+      const keep = new Set(gens.map((g) => g.id).filter((id) => !dup.includes(id)));
+      gens.splice(0, gens.length, ...gens.filter((g) => keep.has(g.id)));
+      items.splice(0, items.length, ...items.filter((i) => keep.has(i.generation_id)));
+      take.splice(0, take.length, ...take.filter((s) => gens.some((g) => g.scene_id === s.id)));
+    }
+    if (!gens.length) return no("These pictures are already being painted.");
   }
   const r = await sendPictures(me, { projectId, products, title: `Painting ${take.length} AI picture${take.length === 1 ? "" : "s"}` }, items, gens, unit.inr * take.length, unit.usd * take.length);
   if (!r.ok) return r;
@@ -483,6 +516,11 @@ export async function makeClip(me: Member, projectId: string, sceneId: string, o
     status: "queued",
     created_by: me.id,
   });
+  if (!(await clipAttemptStillAllowed(projectId, gen.id))) {
+    await patchGenerations([gen.id], { status: "refused" });
+    const again = await clipCapFor(projectId, c.scenes, sceneId);
+    return no(again.reason ?? `This video has used its ${(await getSettings()).ai_clip_attempts_per_video} paid clip attempts.`);
+  }
   const r = await startJob({
     type: "ai.clip",
     projectId,
@@ -535,7 +573,23 @@ export async function pickResult(me: Member, projectId: string, sceneId: string,
       return no(cap === 0 ? "AI clips are switched off for videos (limit 0). Ask the owner to raise the limit." : `This video already has its ${cap} AI clip${cap === 1 ? "" : "s"}. Remove it or ask the owner to raise the limit.`);
     }
   }
+  const before = g.kind === "clip" ? await studioDb().from("scene_assets").select("asset_id").eq("scene_id", sceneId).eq("slot", "main").maybeSingle() : null;
   await attach(projectId, sceneId, g.asset_id, me.id);
+  if (g.kind === "clip") {
+    // Phase 11 fix (rule 5): two "Use" presses at once could both pass the check above. Count again after attaching;
+    // over the limit → put the scene back as it was and refuse.
+    const [use, settings] = await Promise.all([clipUse(projectId, c.scenes, sceneId), getSettings()]);
+    if (use.usedElsewhere + 1 > settings.ai_clips_per_video) {
+      const prev = (before?.data as { asset_id: string | null } | null)?.asset_id ?? null;
+      if (prev) await attach(projectId, sceneId, prev, me.id);
+      else {
+        await studioDb().from("scene_assets").delete().eq("scene_id", sceneId).eq("project_id", projectId).eq("slot", "main");
+        await studioDb().from("scenes").update({ asset_ids: [], updated_at: new Date().toISOString() }).eq("id", sceneId).eq("project_id", projectId);
+      }
+      const cap = settings.ai_clips_per_video;
+      return no(cap === 0 ? "AI clips are switched off for videos (limit 0). Ask the owner to raise the limit." : `This video already has its ${cap} AI clip${cap === 1 ? "" : "s"}. Remove it or ask the owner to raise the limit.`);
+    }
+  }
   await markUsesAi(projectId);
   return { ok: true, data: undefined, message: g.kind === "clip" ? `Scene ${c.scene.idx} uses this clip.` : `Scene ${c.scene.idx} uses this picture.` };
 }

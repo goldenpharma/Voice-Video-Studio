@@ -127,6 +127,11 @@ function PaintAllLine({ projectId, data, isOwner, readOnly }: { projectId: strin
                   </Button>
                   <CostTag inr={q.totalInr} />
                   {q.fits < q.missing ? <span className="text-xs text-amber-700 dark:text-amber-400">Only {q.fits} of {q.missing} fit in this month&apos;s budget.</span> : null}
+                  {q.budget?.line ? (
+                    <span className={cn("block w-full text-xs", q.budget.level === "stopped" ? "text-accent" : "text-amber-700 dark:text-amber-400")} data-testid="paint-all-budget">
+                      {q.budget.line}
+                    </span>
+                  ) : null}
                 </>
               ) : (
                 <NotConnected isOwner={isOwner} what="RunPod" />

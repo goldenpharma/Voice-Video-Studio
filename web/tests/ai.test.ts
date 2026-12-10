@@ -254,6 +254,32 @@ describe("Paint all missing", () => {
     expect(r.ok && r.message).toMatch(/Skipped scene 1/);
   });
 
+  it("shows the 80% note on the quote, and two presses at once never paint a scene twice (Phase 11 fix)", async () => {
+    seed([0, 1, 2].map((k) => ({ kind: "ai_picture", spec: { prompt: `a painted scene number ${k}` } })));
+    spentInr = 850;
+    expect((await ai.paintAllQuote(P)).budget).toEqual({ level: "warn", line: "85% of this month's budget is used." });
+    // The other press wrote its request for scene 2 just before this one wrote its own.
+    const from = db.from.bind(db);
+    let raced = false;
+    db.from = ((table: string) => {
+      const q = from(table);
+      if (table === "ai_generations" && !raced) {
+        const insert = q.insert.bind(q);
+        q.insert = ((rows: Record<string, unknown>) => {
+          raced = true;
+          db.rows("ai_generations").push({ id: "00000000-0000-4000-8000-0000000000bb", project_id: P, scene_id: sid(1), kind: "picture", status: "queued", cost_inr: null, created_at: "2000-01-01T00:00:00.000Z" });
+          return insert(rows);
+        }) as typeof q.insert;
+      }
+      return q;
+    }) as typeof db.from;
+    const r = await ai.paintAllMissing(EDITOR as never, P);
+    expect(r.ok && r.data.sent).toBe(2);
+    const sent = (started[0]!.input.items as { scene_id: string }[]).map((i) => i.scene_id);
+    expect(sent).toEqual([sid(0), sid(2)]);
+    expect(started[0]!.spend!.amountInr).toBe(1);
+  });
+
   it("with the budget used up, nothing is sent", async () => {
     seed([{ kind: "ai_picture", spec: { prompt: "rain on a window" } }]);
     capInr = 1;
@@ -304,6 +330,61 @@ describe("Make AI clip (rule 5)", () => {
     for (let k = 0; k < 3; k++) expect((await ai.makeClip(EDITOR as never, P, sid(0), {})).ok).toBe(true);
     const r = await ai.makeClip(EDITOR as never, P, sid(0), {});
     expect(r).toEqual({ ok: false, error: "This video has used its 3 paid clip attempts." });
+  });
+
+  it("two tabs at 2 of 3 attempts: only one clip is sent (Phase 11 fix)", async () => {
+    seed([{ kind: "ai_clip", spec: { prompt: "waves on the harbour wall" } }]);
+    for (let k = 0; k < 2; k++) expect((await ai.makeClip(EDITOR as never, P, sid(0), {})).ok).toBe(true);
+    // The other tab passed the same check a moment earlier and wrote its request first.
+    const from = db.from.bind(db);
+    let raced = false;
+    db.from = ((table: string) => {
+      const q = from(table);
+      if (table === "ai_generations" && !raced) {
+        const insert = q.insert.bind(q);
+        q.insert = ((rows: Record<string, unknown>) => {
+          raced = true;
+          db.rows("ai_generations").push({ id: "00000000-0000-4000-8000-0000000000aa", project_id: P, scene_id: sid(0), kind: "clip", status: "queued", cost_inr: null, created_at: "2000-01-01T00:00:00.000Z" });
+          return insert(rows);
+        }) as typeof q.insert;
+      }
+      return q;
+    }) as typeof db.from;
+    const r = await ai.makeClip(EDITOR as never, P, sid(0), {});
+    expect(r).toEqual({ ok: false, error: "This video has used its 3 paid clip attempts." });
+    expect(started).toHaveLength(2);
+    const mine = db.rows("ai_generations").filter((g) => g.id !== "00000000-0000-4000-8000-0000000000aa").pop()!;
+    expect(mine.status).toBe("refused");
+  });
+
+  it("two Use presses for two scenes at limit 1: the second is put back and refused (Phase 11 fix)", async () => {
+    seed([
+      { kind: "ai_clip", spec: { prompt: "waves on the harbour wall" } },
+      { kind: "ai_clip", spec: { prompt: "boats leaving at dawn" } },
+    ]);
+    await ai.makeClip(EDITOR as never, P, sid(0), {});
+    await ai.makeClip(EDITOR as never, P, sid(1), {});
+    const [g0, g1] = db.rows("ai_generations");
+    clipDone(g0!, "dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+    clipDone(g1!, "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
+    // Scene 1 was attached by the other tab right after this tab's check passed.
+    expect((await ai.pickResult(EDITOR as never, P, sid(0), g0!.id as string)).ok).toBe(true);
+    const settingsMod = await import("@/lib/settings");
+    const real = vi.mocked(settingsMod.getSettings).getMockImplementation()!;
+    let calls = 0;
+    vi.mocked(settingsMod.getSettings).mockImplementation(async () => {
+      calls += 1;
+      // First call is the pre-check: pretend scene 1 was not attached yet by allowing 2 for that one read.
+      return calls === 1 ? { ...(await real()), ai_clips_per_video: 2 } : real();
+    });
+    try {
+      const r = await ai.pickResult(EDITOR as never, P, sid(1), g1!.id as string);
+      expect(r).toEqual({ ok: false, error: "This video already has its 1 AI clip. Remove it or ask the owner to raise the limit." });
+      expect(db.rows("scene_assets").filter((x) => x.scene_id === sid(1))).toHaveLength(0);
+      expect(db.rows("scene_assets").filter((x) => x.scene_id === sid(0))).toHaveLength(1);
+    } finally {
+      vi.mocked(settingsMod.getSettings).mockImplementation(real);
+    }
   });
 
   it("stops at the monthly cap like pictures (rule 4)", async () => {

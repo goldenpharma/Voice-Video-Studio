@@ -85,6 +85,28 @@ def test_a_batch_keeps_going_past_a_refusal_and_reports_only_what_was_made(tmp_p
     assert body["usage"]["cost_usd"] == pytest.approx(0.01)
 
 
+def test_spend_is_recorded_as_it_goes_when_a_batch_fails_midway(tmp_path, mock_ai, monkeypatch):
+    """Phase 11 fix: picture 3 of 5 breaks the job; the 2 already made are still charged (usage shows 2)."""
+    from studio_worker.assets import media
+
+    real = media.open_image
+    calls = {"n": 0}
+
+    def flaky(path):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise ai_jobs.JobError("bad_image", "unreadable")
+        return real(path)
+
+    monkeypatch.setattr(media, "open_image", flaky)
+    app = FakeApp(SECRET)
+    items = [{"generation_id": f"g{k}", "prompt": f"a quiet street number {k} at dusk"} for k in range(1, 6)]
+    body = _run("ai.picture", {"items": items, "price_usd": 0.005, "usd_inr_rate": 95}, app, tmp_path)
+    assert body["status"] == "failed" and body["error_code"] == "provider_failed"
+    assert body["usage"]["units"] == 2
+    assert body["usage"]["cost_usd"] == pytest.approx(0.01)
+
+
 def test_a_real_product_in_the_prompt_is_refused_before_sending(tmp_path, mock_ai):
     app = FakeApp(SECRET)
     body = _run("ai.picture", {"items": [{"generation_id": "g1", "prompt": "a Nokia 3310 on a wooden desk"}], "products": ["Nokia 3310"]}, app, tmp_path)

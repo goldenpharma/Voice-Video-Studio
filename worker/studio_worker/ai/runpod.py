@@ -121,25 +121,35 @@ class RunPodAdapter:
             job = str(sub.get("id") or "")
             if not job:
                 raise JobError("provider_unreachable", "RunPod did not give a job id")
-            status = sub
-            start = NOW()
-            while True:
-                state = str(status.get("status") or "").upper()
-                if state == "COMPLETED":
-                    return status.get("output") if isinstance(status.get("output"), dict) else {"result": status.get("output")}
-                if state in ("FAILED", "CANCELLED", "TIMED_OUT"):
-                    err = str(status.get("error") or "").lower()
-                    if any(w in err for w in REFUSAL_WORDS):
-                        raise JobError("provider_refused", "RunPod refused the prompt")
-                    raise JobError("provider_unreachable", f"RunPod job ended {state.lower()}")
-                if NOW() - start > timeout:
-                    try:
-                        http.post(f"{API}/{endpoint}/cancel/{job}", headers=self._headers())
-                    except Exception:  # noqa: BLE001 - best effort
-                        pass
-                    raise JobError("provider_unreachable", "RunPod took too long")
-                SLEEP(every)
-                status = _call(http, "GET", f"{API}/{endpoint}/status/{job}", headers=self._headers())
+            # From here RunPod has accepted (and may charge for) the job: nothing below may be sent again, so a failure
+            # after this point never uses `provider_unreachable` (the only code the job retries).
+            try:
+                return self._poll(http, endpoint, job, sub, timeout, every)
+            except JobError as e:
+                if e.code == "provider_unreachable":
+                    raise JobError("provider_failed", "RunPod stopped answering after it took the job") from e
+                raise
+
+    def _poll(self, http: httpx.Client, endpoint: str, job: str, sub: dict[str, Any], timeout: float, every: float) -> dict[str, Any]:
+        status = sub
+        start = NOW()
+        while True:
+            state = str(status.get("status") or "").upper()
+            if state == "COMPLETED":
+                return status.get("output") if isinstance(status.get("output"), dict) else {"result": status.get("output")}
+            if state in ("FAILED", "CANCELLED", "TIMED_OUT"):
+                err = str(status.get("error") or "").lower()
+                if any(w in err for w in REFUSAL_WORDS):
+                    raise JobError("provider_refused", "RunPod refused the prompt")
+                raise JobError("provider_failed", f"RunPod job ended {state.lower()}")
+            if NOW() - start > timeout:
+                try:
+                    http.post(f"{API}/{endpoint}/cancel/{job}", headers=self._headers())
+                except Exception:  # noqa: BLE001 - best effort
+                    pass
+                raise JobError("provider_timeout", "RunPod took too long")
+            SLEEP(every)
+            status = _call(http, "GET", f"{API}/{endpoint}/status/{job}", headers=self._headers())
 
     def _fetch(self, ref: str) -> bytes:
         if ref.startswith(("http://", "https://")):
@@ -147,15 +157,15 @@ class RunPodAdapter:
                 try:
                     res = http.get(ref)
                 except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                    raise JobError("provider_unreachable", "could not download the result") from exc
+                    raise JobError("provider_failed", "could not download the result") from exc
                 if res.status_code >= 400:
-                    raise JobError("provider_unreachable", "could not download the result")
+                    raise JobError("provider_failed", "could not download the result")
                 return res.content
         data = ref.split(",", 1)[1] if ref.startswith("data:") else ref
         try:
             return base64.b64decode(data, validate=False)
         except ValueError as exc:
-            raise JobError("provider_unreachable", "unreadable result") from exc
+            raise JobError("provider_failed", "unreadable result") from exc
 
     def generate_image(self, prompt: str, width: int, height: int, seed: int | None) -> Generated:
         payload: dict[str, Any] = {"prompt": prompt, "width": int(width), "height": int(height), "num_inference_steps": 4, "image_format": "png"}
@@ -164,7 +174,7 @@ class RunPodAdapter:
         out = self._run(self.endpoints["image"], payload, IMAGE_TIMEOUT, 2.0)
         ref = _find_media(out, ("image_url", "image", "images", "url", "result", "output"))
         if not ref:
-            raise JobError("provider_unreachable", "RunPod sent no picture")
+            raise JobError("provider_failed", "RunPod sent no picture")
         return Generated(self._fetch(ref), "png", Usage(self.endpoints["image"], cost_usd=_cost(out)))
 
     def generate_video(self, prompt: str, seconds: float, start_image: Path | None, seed: int | None) -> Generated:
@@ -178,7 +188,7 @@ class RunPodAdapter:
         out = self._run(endpoint, payload, VIDEO_TIMEOUT, 5.0)
         ref = _find_media(out, ("video_url", "video", "url", "result", "output"))
         if not ref:
-            raise JobError("provider_unreachable", "RunPod sent no clip")
+            raise JobError("provider_failed", "RunPod sent no clip")
         return Generated(self._fetch(ref), "mp4", Usage(endpoint, cost_usd=_cost(out), seconds=float(seconds)))
 
     def check(self) -> dict[str, Any]:

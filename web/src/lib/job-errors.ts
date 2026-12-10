@@ -162,6 +162,9 @@ const AI_TEXT: Record<string, FailureText> = {
   network: AI_UNREACHABLE,
   worker_timeout: AI_UNREACHABLE,
   provider_refused: { what: "The picture service refused this prompt.", try: "Try this instead: describe the scene more simply." },
+  // RunPod took the request but it then failed or ran out of time: never sent again by itself (it may be paid).
+  provider_failed: { what: "The picture service took the request but did not finish it.", try: "Try this instead: press Try again once, or use a real photo or a drawn scene here." },
+  provider_timeout: { what: "The picture service took too long and the request was stopped.", try: "Try this instead: try again later, or use a shorter clip, a real photo or a drawn scene here." },
   product_named: { what: "Real products must be real photos, not AI.", try: "Switch this scene to a photo." },
   content_blocked: { what: "The prompt hit a content rule.", try: "Describe the scene differently." },
   cap_reached: { what: "This would go over your monthly limit, so it was stopped.", try: "The owner can raise the limit in Settings." },

@@ -108,7 +108,8 @@ def test_picture_times_out_and_cancels(fake):
     )
     with pytest.raises(JobError) as e:
         adapter_for("runpod", KEY).generate_image("x", 1344, 768, None)
-    assert e.value.code == "provider_unreachable"
+    # RunPod had the job: a distinct code, so the job never sends it again (Phase 11 fix).
+    assert e.value.code == "provider_timeout"
     assert any("/cancel/" in str(q.url) for q in r.seen)
 
 
@@ -174,3 +175,55 @@ def test_mock_adapter(monkeypatch, tmp_path):
     with pytest.raises(JobError) as e:
         a.generate_image("mock-refuse please", 64, 64, None)
     assert e.value.code == "provider_refused"
+
+
+# ---------------------------------------------------------------- Phase 11 fix: never pay twice on one reserve
+
+
+def _runs(r):
+    return [q for q in r.seen if q.method == "POST" and str(q.url).endswith("/run")]
+
+
+def test_a_timeout_after_a_job_id_is_not_sent_again_by_the_clip_job(fake, tmp_path, monkeypatch):
+    from studio_worker.jobs import ai as ai_jobs
+
+    r = fake(
+        [
+            (is_("POST", "/cancel/"), [httpx.Response(200, json={"status": "CANCELLED"})]),
+            (is_("POST", "/run"), [httpx.Response(200, json={"id": "clip-1", "status": "IN_QUEUE"})]),
+            (is_("GET", "/status/"), [httpx.Response(200, json={"id": "clip-1", "status": "IN_PROGRESS"})]),
+        ]
+    )
+    a = adapter_for("runpod", KEY)
+    with pytest.raises(JobError) as e:
+        ai_jobs._once_more(lambda: a.generate_video("a quiet harbour at dawn", 5, None, None))
+    assert e.value.code == "provider_timeout"
+    assert len(_runs(r)) == 1
+
+
+@pytest.mark.parametrize(
+    "status_answer,code",
+    [
+        (httpx.Response(200, json={"id": "j", "status": "FAILED", "error": "worker crashed"}), "provider_failed"),
+        (httpx.Response(503, json={"error": "busy"}), "provider_failed"),
+        (httpx.Response(200, json={"id": "j", "status": "COMPLETED", "output": {}}), "provider_failed"),
+    ],
+)
+def test_failures_after_a_job_id_are_never_retried(fake, status_answer, code):
+    from studio_worker.jobs import ai as ai_jobs
+
+    r = fake([(is_("POST", "/run"), [httpx.Response(200, json={"id": "j", "status": "IN_QUEUE"})]), (is_("GET", "/status/"), [status_answer])])
+    with pytest.raises(JobError) as e:
+        ai_jobs._once_more(lambda: adapter_for("runpod", KEY).generate_image("x", 1344, 768, None))
+    assert e.value.code == code
+    assert len(_runs(r)) == 1
+
+
+def test_a_submit_that_was_never_taken_is_tried_once_more(fake):
+    from studio_worker.jobs import ai as ai_jobs
+
+    r = fake([(is_("POST", "/run"), [httpx.Response(503, json={"error": "x"})])])
+    with pytest.raises(JobError) as e:
+        ai_jobs._once_more(lambda: adapter_for("runpod", KEY).generate_image("x", 1344, 768, None))
+    assert e.value.code == "provider_unreachable"
+    assert len(_runs(r)) == 2
