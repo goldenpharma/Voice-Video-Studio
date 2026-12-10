@@ -26,6 +26,8 @@ import { factPanel, type FactPanel } from "@/lib/facts";
 import { TranscriptPanel } from "@/components/voiceover/TranscriptPanel";
 import { timingsView, transcriptView, type TimingsView, type TranscriptView } from "@/lib/timings";
 import { fileStem } from "@/lib/transcript-core";
+import { scheduleView, type ScheduleView } from "@/lib/uploads";
+import { ScheduleArea } from "@/components/upload/ScheduleArea";
 import { CaptionsCard } from "@/components/voiceover/CaptionsCard";
 import { captionsView, type CaptionsView } from "@/lib/captions";
 import { ScenesTab } from "@/components/scenes/ScenesTab";
@@ -196,7 +198,18 @@ async function UploadTabServer({ projectId, title, isOwner, archived }: { projec
     return <RetryError reason="Could not load the upload pack." fix="Reload the page." />;
   }
   if (!view) return <RetryError reason="Could not load the upload pack." fix="Reload the page." />;
-  return <UploadPack data={view} isOwner={isOwner} readOnly={archived} fileStem={fileStem(title)} />;
+  let schedule: ScheduleView | null = null;
+  try {
+    schedule = await scheduleView(projectId);
+  } catch {
+    schedule = null;
+  }
+  return (
+    <div className="space-y-4">
+      <UploadPack data={view} isOwner={isOwner} readOnly={archived} fileStem={fileStem(title)} />
+      {schedule ? <ScheduleArea data={schedule} isOwner={isOwner} readOnly={archived} /> : <RetryError reason="Could not load the schedule." fix="Reload the page." />}
+    </div>
+  );
 }
 
 /** Scenes tab: the scene plan with Claude and STOP 1 (Phase 7). */

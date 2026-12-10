@@ -2,7 +2,7 @@ import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { NotConfiguredError } from "@/lib/env";
 import { studioDb } from "@/lib/supabase/service";
-import { SECRET_NAMES, isVaultName, type SecretName, type SecretStatus, type VaultName } from "@/lib/secret-names";
+import { SECRET_NAMES, isVaultName, type SecretStatus, type VaultName } from "@/lib/secret-names";
 
 /*
  * Key vault (CLAUDE.md rule 8): keys are encrypted with AES-256-GCM before they reach the

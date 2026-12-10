@@ -650,7 +650,7 @@ export async function markScheduled(member: Member, projectId: string, link: str
 }
 
 /** Owner, after a direct upload failed: switch this video to the hand-off pack. */
-export async function useHandoffInstead(member: Member, projectId: string): Promise<Ok | Fail> {
+export async function switchToHandoff(member: Member, projectId: string): Promise<Ok | Fail> {
   if (member.role !== "owner") return { ok: false, error: "Only the owner can change this." };
   const u = await readUpload(projectId);
   if (!u || u.status !== "failed") return { ok: false, error: "This upload has not failed." };

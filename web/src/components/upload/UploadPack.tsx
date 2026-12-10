@@ -190,7 +190,7 @@ export function UploadPack({ data, isOwner, readOnly, fileStem }: Props) {
           </p>
           {ready ? (
             <Link
-              href={`/projects/${data.projectId}?tab=overview#step-11`}
+              href={`/projects/${data.projectId}?tab=upload#schedule`}
               className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500 sm:w-auto"
               data-testid="pack-continue"
             >
