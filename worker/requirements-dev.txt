@@ -6,6 +6,7 @@ cryptography>=43
 numpy>=1.26
 num2words>=0.5
 Pillow>=10.4
+opencv-python-headless>=4.10
 pytest>=8
 modal>=1.0
 anthropic>=2.19

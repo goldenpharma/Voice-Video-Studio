@@ -28,10 +28,7 @@ test("menu opens as a drawer on phones, sidebar on desktop", async ({ page }) =>
   }
 });
 
-test("coming-later page and 404", async ({ page }) => {
-  await open(page, "/usage");
-  await expect(page.getByText("This tool arrives in a later phase")).toBeVisible();
-  await expectNoSideScroll(page);
+test("404 page", async ({ page }) => {
   await open(page, "/no-such-page");
   await expect(page.getByText("That page is not here.")).toBeVisible();
 });

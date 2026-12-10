@@ -41,9 +41,7 @@ export const MANAGE_ITEMS: NavItem[] = [
 ];
 
 /** Tools not built yet, with the phase that brings them. Remove entries as phases land. */
-export const COMING_LATER: Record<string, { title: string; phase: number; line: string }> = {
-  usage: { title: "Usage", phase: 17, line: "Every rupee and credit used, month by month." },
-};
+export const COMING_LATER: Record<string, { title: string; phase: number; line: string }> = {};
 
 const ALL: NavItem[] = [HOME, NEW_VIDEO, ...CREATE_ITEMS, ...MANAGE_ITEMS, JOBS];
 
