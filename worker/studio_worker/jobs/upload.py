@@ -132,3 +132,54 @@ def description_bits(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     report = client.report()
     ctx.usage = report
     return {"hook": hook, "tags": tags, "pinned_comment": pinned, "content_labels": labels, "want": data.get("want") or [], "usage": report}
+
+
+# ---------------------------------------------------------------- Phase 16: the hand-off zip (upload.pack_zip, CPU, free)
+
+PACK_TEXTS = ("description.txt", "tags.txt", "titles.txt", "transcript.txt", "pinned-comment.txt", "settings.txt", "credits.txt")
+
+
+def _safe_stem(s: str) -> str:
+    import re
+
+    return re.sub(r"[^\w.-]+", "-", s or "").strip("-.")[:80] or "video"
+
+
+def _ext_of(url: str, default: str) -> str:
+    from urllib.parse import urlparse
+
+    p = urlparse(url).path.lower()
+    for ext in ("png", "jpg", "jpeg", "mp4"):
+        if p.endswith("." + ext):
+            return "jpg" if ext == "jpeg" else ext
+    return default
+
+
+def pack_zip(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """"Download everything (zip)" for the YouTube Studio hand-off: the video, thumbnails A/B/C and the text files
+    (description, tags, titles, transcript, pinned comment, settings, credits). Stored, not compressed — the MP4 does
+    not shrink. No subtitles file (rule 14: Studio's Auto-sync is used)."""
+    import zipfile
+
+    urls = data.get("file_urls") or {}
+    if not urls.get("video"):
+        raise JobError("input_missing", "the video was deleted")
+    stem = _safe_stem(str(data.get("stem") or "video"))
+    texts = data.get("texts") if isinstance(data.get("texts"), dict) else {}
+    out = ctx.scratch / "upload-pack.zip"
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as z:
+        ctx.progress(5, "Fetching the video", force=True)
+        z.write(ctx.download(str(urls["video"]), "video.mp4"), f"{stem}.mp4")
+        slots = [s for s in ("A", "B", "C") if urls.get(f"thumb_{s}")]
+        for k, slot in enumerate(slots):
+            ctx.progress(60 + 25 * k / max(1, len(slots)), f"Adding thumbnail {slot}", force=True)
+            url = str(urls[f"thumb_{slot}"])
+            ext = _ext_of(url, "jpg")
+            z.write(ctx.download(url, f"thumb_{slot}.{ext}"), f"thumbnail-{slot}.{ext}")
+        ctx.progress(90, "Adding the text files", force=True)
+        for name in PACK_TEXTS:
+            value = texts.get(name)
+            if isinstance(value, str):
+                z.writestr(name, value.replace("\r\n", "\n"))
+    path = ctx.upload(out, "upload_zip", "application/zip")
+    return {"upload_id": data.get("upload_id"), "zip_path": path, "thumbnails": len(slots), "summary": f"Hand-off zip ready: video, {len(slots)} thumbnail(s) and {len([n for n in PACK_TEXTS if isinstance(texts.get(n), str)])} text files."}
