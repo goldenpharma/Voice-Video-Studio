@@ -36,6 +36,8 @@ import { recordingsView, type RecordingsView } from "@/lib/recordings";
 import { BuildPanel } from "@/components/build/BuildPanel";
 import { CheckPanel } from "@/components/build/CheckPanel";
 import { buildView, checkView, type BuildView, type CheckView } from "@/lib/render";
+import { UploadPack } from "@/components/upload/UploadPack";
+import { packView, type PackView } from "@/lib/upload-pack";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +49,7 @@ const TABS = [
   { id: "photos", label: "Photos", phase: null },
   { id: "build", label: "Build", phase: null },
   { id: "check", label: "Check", phase: null },
-  { id: "upload", label: "Upload", phase: 15 },
+  { id: "upload", label: "Upload", phase: null },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -183,6 +185,18 @@ async function CheckTabServer({ projectId, isOwner, archived }: { projectId: str
   }
   if (!view) return <RetryError reason="Could not load the quality check." fix="Reload the page." />;
   return <CheckPanel projectId={projectId} data={view} isOwner={isOwner} workerOn={workerOn} readOnly={archived} />;
+}
+
+/** Upload tab: the upload pack — thumbnails, titles, description, tags, pinned comment (Phase 15, steps 8–10). */
+async function UploadTabServer({ projectId, title, isOwner, archived }: { projectId: string; title: string; isOwner: boolean; archived: boolean }) {
+  let view: PackView | null;
+  try {
+    view = await packView(projectId);
+  } catch {
+    return <RetryError reason="Could not load the upload pack." fix="Reload the page." />;
+  }
+  if (!view) return <RetryError reason="Could not load the upload pack." fix="Reload the page." />;
+  return <UploadPack data={view} isOwner={isOwner} readOnly={archived} fileStem={fileStem(title)} />;
 }
 
 /** Scenes tab: the scene plan with Claude and STOP 1 (Phase 7). */
@@ -342,6 +356,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <PhotosTabServer projectId={project.id} isOwner={isOwner} archived={archived} scene={typeof sceneParam === "string" ? sceneParam.slice(0, 40) : undefined} />
       ) : tab === "check" ? (
         <CheckTabServer projectId={project.id} isOwner={isOwner} archived={archived} />
+      ) : tab === "upload" ? (
+        <UploadTabServer projectId={project.id} title={project.title} isOwner={isOwner} archived={archived} />
       ) : tab === "voice" ? (
         <VoiceTab member={member} project={project} channel={channel} archived={archived} make={make === "1"} />
       ) : (
