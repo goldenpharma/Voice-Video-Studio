@@ -777,6 +777,19 @@ export async function onEditExportComplete(job: JobRow, result: Record<string, u
       true_peak_db: num(result.true_peak_db),
       cuts: Math.max(0, Math.round(num(result.cuts) ?? 0)),
       auto_checks: checks,
+      // Shorts (Phase 14) cut exports at their own pauses, on the export's timeline.
+      words: Array.isArray(result.words)
+        ? (result.words as TextWord[])
+            .filter((w) => w && typeof w.w === "string" && Number.isFinite(Number(w.s)) && Number.isFinite(Number(w.e)))
+            .slice(0, 60_000)
+            .map((w) => ({ w: String(w.w).slice(0, 60), s: Number(w.s), e: Number(w.e) }))
+        : [],
+      pauses: Array.isArray(result.pauses)
+        ? (result.pauses as unknown[])
+            .filter((p): p is [number, number] => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number(p[1]) > Number(p[0]))
+            .slice(0, 60_000)
+            .map(([a, b]) => [Number(a), Number(b)])
+        : [],
     })
     .eq("id", exportId);
   await patchEdit(editId, { status: video ? "exported" : "ready" });

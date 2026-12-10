@@ -5,6 +5,7 @@ describe("Phase 2 replaces the Phase 1 placeholders", () => {
   it("New video and Channels are real pages now, not coming-later cards", () => {
     expect(COMING_LATER.new).toBeUndefined();
     expect(COMING_LATER.channels).toBeUndefined();
+    expect(COMING_LATER.shorts).toBeUndefined();
     expect(NEW_VIDEO.href).toBe("/projects/new");
   });
 

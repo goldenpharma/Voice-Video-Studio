@@ -289,6 +289,27 @@ def mapped_words(words: list[dict[str, Any]], segments: list[dict[str, Any]], re
     return out
 
 
+def mapped_pauses(pauses: list[dict[str, Any]], segments: list[dict[str, Any]]) -> list[list[float]]:
+    """The recording's silent parts on the edited film's clock (Phase 14 cuts Shorts on them). Parts that meet at a
+    join are merged into one pause."""
+    out: list[list[float]] = []
+    for g in segments:
+        if g["kind"] != "src":
+            continue
+        for p in pauses:
+            a, b = max(float(p["s"]), g["s"]), min(float(p["e"]), g["e"])
+            if b - a >= 0.02:
+                out.append([round(g["o"] + a - g["s"], 3), round(g["o"] + b - g["s"], 3)])
+    out.sort()
+    merged: list[list[float]] = []
+    for a, b in out:
+        if merged and a - merged[-1][1] <= 0.02:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return [[a, b] for a, b in merged if b - a >= 0.1]
+
+
 def export(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     from ..align.measure import loudness
     from ..align.srt import make_cues, to_srt
@@ -405,6 +426,9 @@ def export(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "true_peak_db": level.true_peak_db,
         "auto_checks": checks,
         "joins": [round(sum(audio_span(p, R)[1] for p in pieces[: j + 1]) / R, 3) for j in range(len(pieces) - 1)],
+        # Phase 14: the edited film's words and pauses, so the export can be cut into Shorts on its own pauses.
+        "words": [{"w": w["w"], "s": w["s"], "e": w["e"]} for w in out_words][:60000],
+        "pauses": mapped_pauses(pauses, k["segments"]),
         "summary": f"Exported {int(total // 60)}:{int(total % 60):02d} with {k['cuts']} cuts.",
     }
 

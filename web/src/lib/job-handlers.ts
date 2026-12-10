@@ -12,6 +12,7 @@ import { onAssetJobComplete } from "@/lib/assets";
 import { onMusicComplete, onPeaksComplete, onRenderComplete, onRenderProgress } from "@/lib/render";
 import { onAiComplete } from "@/lib/ai";
 import { onEditExportComplete, onEditIngestComplete, onEditRevoiceComplete } from "@/lib/text-edits";
+import { onShortsFindComplete, onShortsPickComplete, onShortsRenderComplete, onShortsZipComplete } from "@/lib/shorts";
 
 /**
  * "On complete" handlers, one per job type that needs extra work when it finishes well
@@ -54,6 +55,10 @@ export const JOB_COMPLETE_HANDLERS: Record<string, (job: JobRow, result: Record<
   "edit.ingest": onEditIngestComplete,
   "edit.export": onEditExportComplete,
   "edit.revoice": onEditRevoiceComplete,
+  "shorts.find": onShortsFindComplete,
+  "llm.shorts_pick": onShortsPickComplete,
+  "shorts.render": onShortsRenderComplete,
+  "shorts.zip": onShortsZipComplete,
 };
 
 /** "On progress" handlers for progress that carries `detail` (Phase 4: one paragraph's state while a voice is made). */

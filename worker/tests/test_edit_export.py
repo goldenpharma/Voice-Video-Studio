@@ -81,6 +81,11 @@ def test_export_length_loudness_and_sync(made, tmp_path):
     assert all(c["ok"] for c in r["auto_checks"])
     kinds = sorted(f["kind"] for f in body["files"])
     assert kinds == ["edit_srt", "edit_video"]
+    # Phase 14: words and pauses on the edited clock come back for Shorts; every pause sits between two words.
+    assert [w["w"] for w in r["words"]][:3] == ["So", "this", "one"]
+    assert r["pauses"] and all(b > a for a, b in r["pauses"])
+    for a, b in r["pauses"]:
+        assert not any(w["s"] < b - 0.01 and w["e"] > a + 0.01 for w in r["words"]), (a, b)
     srt = app.storage[r["srt_path"]].decode()
     assert "um" not in srt.split() and "uh" not in srt.split() and "works" in srt and "you" not in srt.split()
 

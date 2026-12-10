@@ -204,8 +204,13 @@ describe("export", () => {
       true_peak_db: -1.6,
       cuts: 1,
       auto_checks: [{ key: "av_sync", ok: true, line: "ok" }],
+      words: [{ w: "So", s: 0.2, e: 0.44 }, { w: "this", s: 0.5, e: 0.74 }, { w: "bad", s: "x", e: 1 }],
+      pauses: [[0.74, 2.1], [3, 2], "junk"],
     });
     expect(db.rows("text_edit_exports")[0]).toMatchObject({ status: "ready", lufs: -14.1, cuts: 1 });
+    // Phase 14: Shorts cut the export at its own pauses, on the export's timeline.
+    expect(db.rows("text_edit_exports")[0]!.words).toEqual([{ w: "So", s: 0.2, e: 0.44 }, { w: "this", s: 0.5, e: 0.74 }]);
+    expect(db.rows("text_edit_exports")[0]!.pauses).toEqual([[0.74, 2.1]]);
     expect(db.rows("text_edits")[0]!.status).toBe("exported");
     expect((await te.startExport(OWNER as never, id, { srt: false, privateChecked: false })).ok).toBe(true);
   });
