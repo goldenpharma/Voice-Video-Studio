@@ -131,7 +131,14 @@ export type ChapterCheck = { ok: boolean; line: string; problems: string[]; fix:
 
 /** Rule 12 check line: "9 chapters. First is 0:00. Shortest is 0:41." with a Fix hint when it fails. */
 export function chapterCheck(chapters: Pick<ChapterRow, "title" | "sentence_index">[], sentences: Sentence[], duration: number): ChapterCheck {
-  const spans = chapterSpans(chapters, sentences, duration);
+  return validateChapters(chapterSpans(chapters, sentences, duration));
+}
+
+/**
+ * The rule 12 validator shared by the Timings panel (Phase 5) and the upload pack (Phase 15): first chapter at 0:00,
+ * at least three, each at least 10 seconds. Spans are in order with their real start (t0) and length (seconds).
+ */
+export function validateChapters(spans: { title: string; t0: number; seconds: number }[]): ChapterCheck {
   const problems: string[] = [];
   let fix: string | null = null;
   if (!spans.length) {
