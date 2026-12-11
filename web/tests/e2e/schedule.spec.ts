@@ -145,7 +145,7 @@ test("channel page: Notes tab lists wrap-up notes; the YouTube connection card i
   } else {
     await expect(page.getByTestId("yt-connection")).toHaveCount(0);
   }
-  await page.getByRole("tab", { name: "Notes" }).click();
+  await page.getByRole("link", { name: "Notes" }).click();
   await afterNavigation(page, /tab=notes/);
   const notes = page.getByTestId("channel-notes");
   await expect(notes).toContainText(title);

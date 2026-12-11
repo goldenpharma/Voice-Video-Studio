@@ -256,7 +256,7 @@ export function VoiceoverPanel({ projectId, isOwner, workerOn, canMakeLine, view
   const player = usePlayer(vo?.id ?? null);
   const refresh = useCallback(() => router.refresh(), [router]);
 
-  const activeJob = jobId ?? (view?.job && (isActive(view.job.status) || view.job.status === "failed") ? view.job.id : null);
+  const activeJob = jobId ?? (view?.job && (isActive(view.job.status) || view.job.status === "failed" || view.job.status === "cancelled") ? view.job.id : null);
 
   if (!vo) {
     return (

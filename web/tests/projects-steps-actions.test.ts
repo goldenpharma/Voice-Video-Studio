@@ -65,7 +65,7 @@ describe("approvals on the server", () => {
   it("the owner approves STOP 1: approval saved, step done, STOP 2 now waits", async () => {
     seed({ 1: "done", 2: "done", 3: "done", 4: "needs_owner" });
     role = "owner";
-    expect(await stepAction(P, 4, "approve")).toEqual({ ok: true });
+    expect(await stepAction(P, 4, "approve")).toMatchObject({ ok: true });
     expect(stateOf(4)).toBe("done");
     expect(stateOf(5)).toBe("needs_owner");
     expect(db.rows("approvals")[0]).toMatchObject({ stop_no: 1, decision: "approved", decided_by: "m1" });
@@ -76,20 +76,23 @@ describe("approvals on the server", () => {
   it("asking for changes puts the STOP back to To do with the comment", async () => {
     seed({ 1: "done", 2: "done", 3: "done", 4: "needs_owner" });
     role = "owner";
-    expect(await stepAction(P, 4, "changes", "Use a real photo for scene 3")).toEqual({ ok: true });
+    expect(await stepAction(P, 4, "changes", "Use a real photo for scene 3")).toMatchObject({ ok: true });
     expect(db.rows("project_steps").find((s) => s.step_no === 4)).toMatchObject({ state: "todo", summary: "Changes asked: Use a real photo for scene 3" });
     expect(db.rows("approvals")[0]).toMatchObject({ decision: "changes", comment: "Use a real photo for scene 3" });
     role = "editor";
-    expect(await stepAction(P, 4, "send")).toEqual({ ok: true });
+    expect(await stepAction(P, 4, "send")).toMatchObject({ ok: true });
     expect(stateOf(4)).toBe("needs_owner");
   });
 
   it("editors mark normal steps done and skip with a reason", async () => {
     seed();
     role = "editor";
-    expect(await stepAction(P, 1, "done")).toEqual({ ok: true });
+    expect(await stepAction(P, 1, "done")).toMatchObject({ ok: true });
     expect(await stepAction(P, 2, "skip", "")).toEqual({ ok: false, error: "Type a short reason for skipping." });
-    expect(await stepAction(P, 2, "skip", "Checked in Decible")).toEqual({ ok: true });
+    const skipped = await stepAction(P, 2, "skip", "Checked in Decible");
+    expect(skipped.ok).toBe(true);
+    // The saved steps come back so the list shows "Skipped" at once, even if the page refresh lags.
+    expect(skipped.ok && skipped.data?.steps.find((s) => s.step_no === 2)).toMatchObject({ state: "skipped", skip_reason: "Checked in Decible" });
     expect(db.rows("project_steps").find((s) => s.step_no === 2)).toMatchObject({ state: "skipped", skip_reason: "Checked in Decible" });
   });
 

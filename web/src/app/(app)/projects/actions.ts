@@ -8,7 +8,7 @@ import { LOOKS } from "@/lib/channels-core";
 import { getChannelById, listChannels } from "@/lib/channels";
 import { createProject, getProject, hasVoiceover, searchProjects, updateProject } from "@/lib/projects";
 import { addActivity, getSteps, setStep } from "@/lib/steps";
-import { STATUS_LABELS, activityText, checkAction, stepInfo, type ProjectStatus, type StepAction } from "@/lib/steps-core";
+import { STATUS_LABELS, activityText, checkAction, stepInfo, type ProjectStatus, type Step, type StepAction } from "@/lib/steps-core";
 import { createDownloadUrl } from "@/lib/storage";
 import { VOICEOVER_TYPES, checkVoiceoverFile } from "@/lib/projects-core";
 import { createUploadUrl, registerFile } from "@/lib/storage";
@@ -179,7 +179,21 @@ const STEP_ACTIONS: StepAction[] = ["done", "skip", "approve", "changes", "send"
  * One button on the task list. Order and role rules are checked here on the server
  * (an editor's approve call is refused even if the button is forced on).
  */
-export async function stepAction(projectId: string, stepNo: number, action: StepAction, text?: string): Promise<ActionResult> {
+/** The steps as saved, sent back so the task list shows the change at once even if the page refresh lags. */
+async function savedSteps(projectId: string): Promise<{ steps: Step[] } | undefined> {
+  try {
+    return { steps: await getSteps(projectId) };
+  } catch {
+    return undefined;
+  }
+}
+
+export async function stepAction(
+  projectId: string,
+  stepNo: number,
+  action: StepAction,
+  text?: string,
+): Promise<ActionResult<{ steps: Step[] }>> {
   const me = await requireMember();
   if (!STEP_ACTIONS.includes(action) || !Number.isInteger(stepNo) || stepNo < 1 || stepNo > 13) return fail("That step is not here.");
   const note = (text ?? "").trim().slice(0, 1000);
@@ -198,7 +212,7 @@ export async function stepAction(projectId: string, stepNo: number, action: Step
       if (!r.ok) return fail(r.error);
       revalidatePath(`/projects/${projectId}`);
       revalidatePath("/");
-      return { ok: true, message: r.message };
+      return { ok: true, message: r.message, data: await savedSteps(projectId) };
     }
 
     // Phase 16: steps 11–13 live in the Upload tab. STOP 3 goes through the schedule (time, 6-hour rule, pack and
@@ -211,7 +225,7 @@ export async function stepAction(projectId: string, stepNo: number, action: Step
       if (!r.ok) return fail(r.error);
       revalidatePath(`/projects/${projectId}`);
       revalidatePath("/");
-      return { ok: true, message: "Sent back with your comment." };
+      return { ok: true, message: "Sent back with your comment.", data: await savedSteps(projectId) };
     }
     if (stepNo === 12 && action === "done") return fail("Tick the checklist in the Upload tab under \u201cAfter it goes live\u201d.");
     if (stepNo === 13 && action === "done") return fail("Fill in the wrap-up notes in the Upload tab.");
@@ -260,7 +274,7 @@ export async function stepAction(projectId: string, stepNo: number, action: Step
     }
     revalidatePath(`/projects/${projectId}`);
     revalidatePath("/");
-    return { ok: true };
+    return { ok: true, data: await savedSteps(projectId) };
   } catch {
     return fail("Could not save this step. Check your internet and try again.");
   }

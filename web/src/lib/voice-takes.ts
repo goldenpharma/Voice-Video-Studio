@@ -397,7 +397,7 @@ export async function deleteTake(member: Member, takeId: string): Promise<{ ok: 
 }
 
 /** "Try again" after a failed or stopped voice job: a fresh job with the same work, for the same take. */
-export async function retryTake(member: Member, takeId: string): Promise<{ ok: true } | Fail> {
+export async function retryTake(member: Member, takeId: string): Promise<{ ok: true; jobId: string } | Fail> {
   const take = await loadTake(takeId);
   if (!take || !canSeeTake(take, member) || !take.job_id) return { ok: false, error: "That voiceover is not here." };
   const job = await loadJob(take.job_id);
@@ -411,7 +411,13 @@ export async function retryTake(member: Member, takeId: string): Promise<{ ok: t
   if (job.type === "voice.redo_chunk" && typeof redoIdx === "number") reset = reset.eq("idx", redoIdx);
   await reset;
   await patchTake(takeId, { job_id: r.jobId, status: "making" });
-  return { ok: true };
+  return { ok: true, jobId: r.jobId };
+}
+
+/** The take a voice job is making, if any (so "Start again" on the Jobs page goes through retryTake). */
+export async function takeIdForJob(jobId: string): Promise<string | null> {
+  const { data } = await studioDb().from("voice_takes").select("id").eq("job_id", jobId).maybeSingle();
+  return (data as { id: string } | null)?.id ?? null;
 }
 
 // ------------------------------------------------------------------ reading

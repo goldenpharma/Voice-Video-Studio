@@ -101,7 +101,8 @@ export function VoiceStudio(props: VoiceStudioProps) {
     [voice, spokenChars, props.money],
   );
 
-  const active = Boolean(take && (take.status === "making" || take.job?.status === "queued" || take.job?.status === "running"));
+  // The job decides while there is one: a stopped or failed job never leaves the take looking busy.
+  const active = Boolean(take && (take.job ? take.job.status === "queued" || take.job.status === "running" : take.status === "making"));
   const refresh = useCallback(async () => {
     if (!take) return;
     const t = await fetchTake(take.id);
@@ -250,7 +251,16 @@ export function VoiceStudio(props: VoiceStudioProps) {
         {active && job ? (
           <ProgressBar value={job.percent} label={job.message ?? "Waiting for the worker…"} />
         ) : null}
-        {failed && job?.errorWhat ? <ErrorState reason={job.errorWhat} fix={job.errorTry ?? undefined} onRetry={retry} /> : null}
+        {failed && job?.status === "cancelled" ? (
+          <ErrorState
+            reason="This voiceover was stopped before it finished."
+            fix="Press Start again to make the unfinished paragraphs, or Edit script to change it first."
+            onRetry={retry}
+            retryLabel="Start again"
+          />
+        ) : failed && job ? (
+          <ErrorState reason={job.errorWhat ?? "The voiceover did not finish."} fix={job.errorTry ?? undefined} onRetry={retry} />
+        ) : null}
         {take.status === "ready" && take.hasFull ? <TakePlayer take={take} inProject={Boolean(props.projectId)} onChosen={refresh} /> : null}
         {take.status === "review" && !active ? (
           <p className="text-sm text-amber-700 dark:text-amber-400">Look at the paragraphs marked below. Accept them or press Redo to finish the voiceover.</p>

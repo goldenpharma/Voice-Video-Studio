@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDb } from "./helpers/fake-db";
-import { isQuiet, isSilent, jobFolder, modalCostUsd, pathInFolder, publicInput, toView, type JobRow } from "@/lib/jobs-core";
+import { isQuiet, isSilent, silentCode, jobFolder, modalCostUsd, pathInFolder, publicInput, toView, type JobRow } from "@/lib/jobs-core";
 import { jobVerdict, serverVerdict, TEST_TEXT } from "@/lib/worker-test";
 import { titleForPath } from "@/components/shell/nav";
 
@@ -51,6 +51,15 @@ describe("job rules", () => {
     expect(isQuiet(row({ status: "done", last_heard_at: ago(3600_000) }), NOW)).toBe(false);
   });
 
+  it("fails a job the worker never started after 6 minutes, and a started one after 10", () => {
+    const waiting = (ms: number) => row({ status: "queued", started_at: null, last_heard_at: null, created_at: ago(ms) });
+    expect(silentCode(waiting(5 * 60_000 + 59_000), NOW)).toBeNull();
+    expect(silentCode(waiting(6 * 60_000), NOW)).toBe("worker_no_start");
+    expect(silentCode(row({ last_heard_at: ago(7 * 60_000) }), NOW)).toBeNull();
+    expect(silentCode(row({ last_heard_at: ago(10 * 60_000) }), NOW)).toBe("worker_quiet");
+    expect(silentCode(row({ status: "failed", last_heard_at: null, started_at: null, created_at: ago(3600_000) }), NOW)).toBeNull();
+  });
+
   it("job folder is the project folder, else the tool folder", () => {
     expect(jobFolder({ project_id: "p1" }, { tool: "system" })).toBe("projects/p1/");
     expect(jobFolder({ project_id: null }, { tool: "system" })).toBe("tools/system/");
@@ -89,6 +98,13 @@ describe("a job silent for 10 minutes", () => {
     const v = await jobs.getJobView(row().id);
     expect(v).toMatchObject({ status: "failed", errorWhat: "The worker went quiet.", errorCode: "worker_quiet" });
     expect(db.rows("jobs")[0]).toMatchObject({ status: "failed", attempt: 1 });
+  });
+  it("says the worker could not start when it never reported at all (after 6 minutes)", async () => {
+    const created = new Date(Date.now() - 7 * 60_000).toISOString();
+    db.rows("jobs").push({ ...row(), status: "queued", started_at: null, last_heard_at: null, created_at: created });
+    const v = await jobs.getJobView(row().id);
+    expect(v).toMatchObject({ status: "failed", errorWhat: "The worker could not start - check Modal.", errorCode: "worker_no_start" });
+    expect(db.rows("jobs")).toHaveLength(1);
   });
   it("is not retried automatically", async () => {
     db.rows("jobs").push({ ...row(), last_heard_at: new Date(Date.now() - 11 * 60_000).toISOString() });

@@ -30,6 +30,12 @@ vi.mock("@/lib/jobs", async (orig) => {
       db.rows("jobs").push({ id, type: req.type, status: "running", input: req.input, project_id: req.projectId ?? null, ledger_id: null, attempt: 1, created_at: new Date().toISOString() });
       return { ok: true, jobId: id, sent: true };
     }),
+    retryJob: vi.fn(async (oldId: string) => {
+      const old = db.rows("jobs").find((j) => j.id === oldId) as Record<string, unknown> | undefined;
+      const id = crypto.randomUUID();
+      db.rows("jobs").push({ ...old, id, status: "queued", attempt: 1, created_at: new Date().toISOString() });
+      return { ok: true, jobId: id, sent: true };
+    }),
   };
 });
 
@@ -160,6 +166,26 @@ async function madeTake() {
 }
 
 const F = `projects/${PROJECT}`;
+
+describe("start again after Stop", () => {
+  it("a stopped voiceover starts again as a fresh job that the take follows", async () => {
+    const r = await takes.generateTake(EDITOR, { script: SCRIPT, voiceId: KOKORO, language: "en-US", settings: {}, projectId: PROJECT, confirmed: false });
+    expect(r.ok).toBe(true);
+    const take = db.rows("voice_takes")[0]!;
+    const firstJob = take.job_id as string;
+    const row = db.rows("jobs").find((j) => j.id === firstJob)!;
+    row.status = "running";
+    expect(await takes.retryTake(EDITOR, take.id as string)).toMatchObject({ ok: false, error: "Only a voiceover that stopped can be tried again." });
+    row.status = "cancelled";
+    expect(await takes.takeIdForJob(firstJob)).toBe(take.id);
+    const again = await takes.retryTake(EDITOR, take.id as string);
+    expect(again.ok).toBe(true);
+    const newId = again.ok ? again.jobId : "";
+    expect(newId).not.toBe(firstJob);
+    expect(db.rows("voice_takes")[0]).toMatchObject({ job_id: newId, status: "making" });
+    expect(await takes.takeIdForJob(firstJob)).toBeNull();
+  });
+});
 
 describe("worker reports", () => {
   it("progress moves one paragraph's pill; completion saves results and the joined take", async () => {

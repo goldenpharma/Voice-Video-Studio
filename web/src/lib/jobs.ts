@@ -13,7 +13,7 @@ import { failureText, isRetryable } from "@/lib/job-errors";
 import {
   DEFAULT_MODAL_PRICES,
   isActive,
-  isSilent,
+  silentCode,
   modalCostUsd,
   publicInput,
   toView,
@@ -395,10 +395,11 @@ export async function retryJob(id: string, actor: Actor): Promise<StartJobResult
   });
 }
 
-/** A running job with no news for 10 minutes is marked failed when it is next looked at. */
+/** A job the worker never started (6 min) or went quiet on (10 min) is marked failed when it is next looked at. */
 async function failIfSilent(job: JobRow): Promise<JobRow> {
-  if (!isSilent(job)) return job;
-  await handleFailure(job, "worker_quiet");
+  const code = silentCode(job);
+  if (!code) return job;
+  await handleFailure(job, code);
   const cfg = await getWorkerConfig();
   if (cfg) await postSigned(cfg, `/jobs/${job.id}/cancel`, { job_id: job.id }, 5_000);
   return (await loadJob(job.id)) ?? job;
