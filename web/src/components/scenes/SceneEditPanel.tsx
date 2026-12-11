@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Eye } from "lucide-react";
 import { Button, Dialog, NotConnected, inputClass, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
@@ -12,6 +12,7 @@ import { ContentCheckLine } from "@/components/content/ContentCheckLine";
 import { checkContent, type ContentCheck } from "@/lib/content-check";
 import { KIND_LABELS, SFX_LABELS, SFX_NAMES, AI_KINDS, type Look } from "@/lib/scenes/schema";
 import { onScreenTexts, spellingProblems } from "@/lib/scenes/validate";
+import { currentSpeller, loadSpeller, type WordCheck } from "@/lib/spell";
 import { templateSpec, timeLabel } from "@/lib/scenes/ui";
 
 export type EditableScene = {
@@ -82,7 +83,16 @@ export function SceneEditPanel({ open, onClose, scene, look, kinds, script, bran
   const prompt = typeof spec.prompt === "string" ? spec.prompt : "";
   const sfx = Array.isArray(spec.sfx) && spec.sfx[0] && typeof spec.sfx[0] === "object" ? String((spec.sfx[0] as { name?: string }).name ?? "") : "";
   const texts = useMemo(() => onScreenTexts(spec), [spec]);
-  const spelling = useMemo(() => spellingProblems(texts, script, brandTerms), [texts, script, brandTerms]);
+  const [isWord, setIsWord] = useState<WordCheck | null>(() => currentSpeller());
+  useEffect(() => {
+    if (isWord) return;
+    let live = true;
+    loadSpeller().then((f) => live && setIsWord(() => f), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [isWord]);
+  const spelling = useMemo(() => spellingProblems(texts, script, brandTerms, isWord), [texts, script, brandTerms, isWord]);
   const textCheck = merge([checkContent(description), ...texts.map((t) => checkContent(t)), checkContent(String(spec.photo_query ?? ""))]);
   const promptCheck = checkContent(prompt, { ai: isAi, products });
   const form = hasForm(look, kind);

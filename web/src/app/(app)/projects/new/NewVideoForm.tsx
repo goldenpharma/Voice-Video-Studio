@@ -1,5 +1,6 @@
 "use client";
 
+import { spokenLength } from "@/lib/script-length";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,7 +10,7 @@ import { cn } from "@/components/ui/cn";
 import { ChannelBadge } from "@/components/channels/ChannelBadge";
 import { LANGUAGE_LABELS, LOOK_LABELS, LOOKS, type Channel, type Look } from "@/lib/channels-core";
 import { formatBytes, formatDuration } from "@/lib/format";
-import { checkVoiceoverFile, countWords, estimateSeconds, istToUtcIso, type StartMode } from "@/lib/projects-core";
+import { checkVoiceoverFile, istToUtcIso, type StartMode } from "@/lib/projects-core";
 import { startUpload, type UploadHandle } from "@/lib/upload-client";
 import { createProjectAction, prepareVoiceoverUploadAction, type UploadTarget } from "../actions";
 
@@ -38,12 +39,13 @@ function StepHeading({ n, title, hint }: { n: number; title: string; hint: strin
 }
 
 function ScriptStats({ text, wpm, minSeconds }: { text: string; wpm: number; minSeconds: number | null }) {
-  const words = countWords(text);
-  const secs = estimateSeconds(words, wpm);
+  const len = spokenLength(text, wpm);
+  const words = len.words;
+  const secs = len.seconds;
   return (
     <div className="mt-2 space-y-1 text-sm">
       <p className="text-zinc-500 dark:text-zinc-400">
-        {words.toLocaleString("en-IN")} words · about {formatDuration(secs)} at {wpm} words a minute
+        {len.tamil ? `${len.chars.toLocaleString("en-IN")} characters` : `${words.toLocaleString("en-IN")} words`} · about {formatDuration(secs)} {len.rateLine}
       </p>
       {words > 0 && minSeconds !== null && secs < minSeconds ? (
         <p className="text-amber-600 dark:text-amber-400">

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadSpeller } from "@/lib/spell";
 import { productTerms } from "@/lib/content-check";
 import { blockingReason, onPause, onScreenTexts, spellingProblems, validatePlan, type SceneLike, type ValidateContext } from "@/lib/scenes/validate";
 
@@ -19,6 +20,11 @@ const CTX: ValidateContext = {
   products: productTerms(V.context.brand_terms, V.context.script),
 };
 const good = V.cases[0]!.scenes;
+
+// The server loads the English dictionary before it checks a plan; so do these tests.
+beforeAll(async () => {
+  await loadSpeller();
+});
 
 describe("scene plan checks", () => {
   it.each(V.cases.map((c) => [c.name, c] as const))("%s", (_n, c) => {
@@ -60,5 +66,24 @@ describe("scene plan checks", () => {
     expect(onScreenTexts({ points: [{ date: "2003", label: "Launch" }] })).toEqual(["2003", "Launch"]);
     expect(onPause(4.34, [[3.9, 4.3]])).toBe(true);
     expect(onPause(4.4, [[3.9, 4.3]])).toBe(false);
+  });
+});
+
+describe("on-screen spelling uses an English dictionary (11/12/2026)", () => {
+  it("does not flag ordinary words that are not in the script", async () => {
+    const isWord = await loadSpeller();
+    const said = "original handset Advance meant holding Side-talker Remove normal plan Smartphone boom";
+    expect(spellingProblems([said], "A short script about phones.", [], isWord)).toEqual([]);
+  });
+
+  it("still flags real misspellings and brand names that are neither in the script nor in Brand spellings", async () => {
+    const isWord = await loadSpeller();
+    expect(spellingProblems(["The Nokia N-Gage was teh futre"], "A short script.", ["Nokia"], isWord)).toEqual(["N-Gage", "teh", "futre"]);
+    expect(spellingProblems(["The Nokia N-Gage"], "A short script.", ["Nokia", "N-Gage"], isWord)).toEqual([]);
+    expect(spellingProblems(["The nokia"], "", ["Nokia"], isWord)).toEqual(["nokia → Nokia"]);
+  });
+
+  it("before the dictionary has loaded, only brand capitals are checked", () => {
+    expect(spellingProblems(["Totally ordinary wurds"], "", ["iDEN"], null)).toEqual([]);
   });
 });

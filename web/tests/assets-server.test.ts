@@ -260,8 +260,8 @@ describe("Find photos for all", () => {
     expect(r.ok).toBe(true);
     expect(started[0]!.type).toBe("asset.auto_pick");
     expect(started[0]!.input.scenes).toEqual([
-      { scene_id: S2, slot: "main", words: "Nextel i1000plus" },
-      { scene_id: S3, slot: "a", words: "Nokia 3310" },
+      { scene_id: S2, slot: "main", words: "Nextel i1000plus", small_ok: false },
+      { scene_id: S3, slot: "a", words: "Nokia 3310", small_ok: true },
     ]);
     expect(await A.startAutoPick(EDITOR, P)).toMatchObject({ ok: false, error: expect.stringMatching(/Already finding/) });
   });
@@ -296,6 +296,35 @@ describe("Find photos for all", () => {
     expect(db.rows("scene_assets").find((x) => x.scene_id === S3 && x.slot === "a")!.asset_id).toBe(mine);
     expect(db.rows("scene_assets").some((x) => x.scene_id === S3 && x.slot === "b")).toBe(false);
     expect(db.rows("scenes").find((s) => s.id === S2)!.needs).toEqual([]);
+  });
+});
+
+describe("Find photos for all — smaller photos and reasons (11/12/2026)", () => {
+  it("keeps a narrower photo only where the scene shows it smaller, and says why a slot stayed empty", async () => {
+    const r = await A.startAutoPick(EDITOR, P);
+    const job = db.rows("jobs").find((j) => j.id === (r.ok ? r.data.jobId : ""))!;
+    const narrow = (scene: string, slot: string) => ({
+      scene_id: scene, slot, found: true, width: 1600, height: 1000, sharpness: 150,
+      original_path: `projects/${P}/asset_original/${crypto.randomUUID()}.jpg`, preview_path: null,
+      result: { source: "wikimedia", title: "Old phone", file_url: RESULT.fileUrl, page_url: RESULT.pageUrl, author: "A", licence: "Public domain", licence_url: null, credit_line: "x" },
+    });
+    const result = {
+      picks: [
+        narrow(S2, "main"), // full-screen scene: 1,600 px is not enough
+        narrow(S3, "a"), // one half of a pair: shown smaller, so it is fine
+        { scene_id: S3, slot: "b", found: false, reasons: ["Openverse did not answer.", "4 photos too small for a photo card (widest 900 px, needs 1,000 px)."] },
+      ],
+    };
+    job.status = "done";
+    job.result = result;
+    await A.onAssetJobComplete(job as never, result);
+    const picked = db.rows("assets").filter((a) => a.auto_picked);
+    expect(picked).toHaveLength(1);
+    expect(picked[0]).toMatchObject({ for_scene_id: S3, for_slot: "a", gate: "small_only", treatment: "photo_card" });
+    const view = (await A.photosView(P))!;
+    const s3 = view.scenes.find((s) => s.id === S3)!;
+    expect(s3.slots.find((x) => x.slot === "b")!.why).toBe("Not found automatically: Openverse did not answer. 4 photos too small for a photo card (widest 900 px, needs 1,000 px).");
+    expect(s3.slots.find((x) => x.slot === "a")!.why).toBeNull();
   });
 });
 

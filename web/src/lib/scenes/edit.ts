@@ -3,6 +3,7 @@
  * a plain hand-made plan (one text scene per sentence), and the chapters sent to the planner. Pure; used by the
  * server and by tests. Every new start is a cut point of a pause (rule 17), so edits never move a cut off a pause.
  */
+import { CHARS_PER_TOKEN } from "@/lib/claude-core";
 import { cutPoints } from "@/lib/timings-core";
 import { needsFor } from "@/lib/scenes/needs";
 import type { Look } from "@/lib/scenes/schema";
@@ -162,8 +163,16 @@ export const REDO_PROMPT_CHARS = 7600;
 export const REDO_MAX_TOKENS = 1500;
 
 /** Cost estimate inputs for planning these chapters (the worker uses one output limit for every chapter). */
+/**
+ * Cost estimate inputs for planning these chapters (the worker uses one output limit for every chapter).
+ * A chapter often needs a repair round (the answer does not fit its kinds' shape): the prompt goes again with the
+ * first answer. So the quote counts the prompt twice plus half an answer as input, and one and a half answers as
+ * output. Checked on 11/12/2026 against a real one-chapter plan: 13,306 tokens in, 8,214 out with a 5,600 limit.
+ */
 export function planEstimate(chapters: PlanChapter[], extraChars = 0): { promptChars: number; maxTokens: number; perChapter: number } {
   const perChapter = Math.max(1500, ...chapters.map((c) => chapterMaxTokens(c.sentences.length)));
   const text = chapters.reduce((n, c) => n + c.sentences.reduce((m, s) => m + s.text.length + 30, 0), 0);
-  return { promptChars: chapters.length * PLAN_PROMPT_CHARS + text + extraChars, maxTokens: perChapter * chapters.length, perChapter };
+  const oneRound = chapters.length * PLAN_PROMPT_CHARS + text + extraChars;
+  const answers = perChapter * chapters.length;
+  return { promptChars: Math.round(2 * oneRound + 0.5 * answers * CHARS_PER_TOKEN), maxTokens: Math.round(1.5 * answers), perChapter };
 }

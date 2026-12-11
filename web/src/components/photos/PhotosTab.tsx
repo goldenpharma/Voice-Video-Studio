@@ -232,6 +232,7 @@ export function PhotosTab({
                 {slotView.asset ? (
                   <AssetCard key={slotView.asset.id} asset={slotView.asset} target={target} attached workerOn={workerOn} isOwner={isOwner} readOnly={readOnly} onChanged={refresh} />
                 ) : null}
+                {slotView.state === "to_find" && slotView.why ? <p className="rounded-lg bg-amber-50 p-3 text-sm break-words text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{slotView.why}</p> : null}
                 {slotView.state === "owner_needed" ? (
                   <p className="flex items-center gap-2 text-sm text-indigo-700 dark:text-indigo-300">
                     <UserRound className="h-4 w-4" aria-hidden /> The owner will supply this photo.

@@ -131,6 +131,23 @@ export function mediaNeedFor(kind: string, spec: Record<string, unknown>): "phot
   return null;
 }
 
+/**
+ * Rule 18 "or use them smaller": a scene that shows its photo smaller than full screen (a photo card or cut-out
+ * inside a drawing, one half of a pair) may take a photo narrower than 2,400 px. Full-screen photo scenes may not.
+ */
+export function smallPhotoOk(kind: string): boolean {
+  return kind !== "photo_full" && kind !== "money_photo";
+}
+
+/** "Find photos for all" left this slot empty: the reasons the worker gave, as one short paragraph. */
+export function autoPickWhy(reasons: unknown): string | null {
+  if (!Array.isArray(reasons)) return null;
+  const lines = reasons.filter((r): r is string => typeof r === "string" && r.trim().length > 0).map((r) => r.trim().slice(0, 200));
+  if (!lines.length) return "No photo passed the checks.";
+  const shown = lines.slice(0, 4);
+  return `Not found automatically: ${shown.join(" ")}${lines.length > 4 ? ` (and ${lines.length - 4} more)` : ""}`;
+}
+
 export function slotsFor(kind: string): Slot[] {
   return kind === "photo_pair" || kind === "split" ? ["a", "b"] : ["main"];
 }

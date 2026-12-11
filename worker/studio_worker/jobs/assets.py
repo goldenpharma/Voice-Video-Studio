@@ -161,28 +161,52 @@ def treat(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- asset.auto_pick
 
 AUTO_MIN_WIDTH = 2400
+# Scenes that show the photo smaller (photo card, cut-out, one half of a pair) take a narrower photo (rule 18:
+# "or use them smaller"). Below this even a card would look soft.
+AUTO_SMALL_MIN_WIDTH = 1000
 AUTO_MAX_CANDIDATES = 5
 AUTO_MAX_SCENES = 200
+SOURCE_NAMES = {"wikimedia": "Wikimedia Commons", "openverse": "Openverse"}
 
 
-def _candidates(words: str) -> tuple[list[dict[str, Any]], int]:
-    """Results wide enough for a full-frame push-in, Wikimedia first then Openverse. Returns (list, sites down)."""
+def _px(n: float) -> str:
+    return f"{int(n):,} px"
+
+
+def _candidates(words: str, small_ok: bool) -> tuple[list[dict[str, Any]], list[str]]:
+    """Results wide enough for the scene, Wikimedia first then Openverse, in the sites' own order.
+    Returns (candidates, reasons) — the reasons say plainly why the rest were turned down."""
     from ..assets import search
 
+    need = AUTO_SMALL_MIN_WIDTH if small_ok else AUTO_MIN_WIDTH
     found: list[dict[str, Any]] = []
-    down = 0
+    reasons: list[str] = []
+    narrow: list[int] = []
+    total = 0
     for source in search.SOURCES:
         outcome = search.search(source, words)
         if outcome is None:
-            down += 1
+            reasons.append(f"{SOURCE_NAMES.get(source, source)} did not answer.")
             continue
-        found += [r for r in outcome["results"] if (r["width"] or 0) >= AUTO_MIN_WIDTH and r["file_url"]]
-    return found, down
+        results = [r for r in outcome["results"] if r.get("file_url")]
+        total += len(results)
+        ok = [r for r in results if (r["width"] or 0) >= need]
+        narrow += [int(r["width"] or 0) for r in results if (r["width"] or 0) < need]
+        found += ok
+    if total == 0 and len(reasons) < len(search.SOURCES):
+        reasons.append(f'No free photos found for "{words}". Try other photo words.')
+    if narrow:
+        widest = max(narrow)
+        where = "for a photo card" if small_ok else "for full screen"
+        n = len(narrow)
+        reasons.append(f"{n} photo{'s' if n != 1 else ''} too small {where} (widest {_px(widest)}, needs {_px(need)}).")
+    return found, reasons
 
 
 def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     """asset.auto_pick ("Find photos for all"): for each scene, search with its words and keep the first result that
-    passes licence, width >= 2,400 px and sharpness >= 90 (up to 5 checked). Scenes with none are left "To find"."""
+    passes licence, width and sharpness >= 90 (up to 5 checked). Full-screen scenes need 2,400 px; scenes that show
+    the photo smaller (small_ok) take 1,000 px and up. Scenes with none are left "To find" with the reasons."""
     scenes = [s for s in (data.get("scenes") or []) if isinstance(s, dict) and s.get("scene_id")][:AUTO_MAX_SCENES]
     if not scenes:
         raise JobError("bad_input", "no scenes")
@@ -191,10 +215,14 @@ def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     for i, sc in enumerate(scenes, start=1):
         ctx.progress(int(5 + 90 * (i - 1) / n), f"Finding photos — scene {i} of {n}", force=True)
         words = str(sc.get("words") or "").strip()
+        small_ok = sc.get("small_ok") is True
         pick: dict[str, Any] = {"scene_id": sc["scene_id"], "slot": sc.get("slot") or "main", "found": False, "tried": 0, "reasons": []}
-        cands, down = _candidates(words) if words else ([], 0)
-        if down:
-            pick["reasons"].append("A photo site did not answer.")
+        if words:
+            cands, why = _candidates(words, small_ok)
+            pick["reasons"] += why
+        else:
+            cands = []
+            pick["reasons"].append("This scene has no photo words to search with.")
         for cand in cands[:AUTO_MAX_CANDIDATES]:
             pick["tried"] += 1
             dest = ctx.scratch / f"cand-{i}-{pick['tried']}.bin"
@@ -202,11 +230,15 @@ def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
                 src = fetch(cand["file_url"], dest, max_bytes=PHOTO_MAX_BYTES)
                 checked = check_photo(ctx, src, upload=False)
             except JobError as e:
-                pick["reasons"].append(f"{cand['title']}: {e.code}")
+                pick["reasons"].append(f"{cand['title']}: could not be downloaded ({e.code}).")
                 continue
-            if checked["gate"] != "pass":
-                why = [ln for ln in checked["gate_message"].splitlines() if "too " in ln] or [checked["gate"]]
-                pick["reasons"].append(f"{cand['title']}: {' '.join(why)}")
+            good = checked["gate"] == "pass" or (small_ok and checked["gate"] == "small_only")
+            if not good:
+                if checked["sharpness"] < 90:
+                    why_one = f"too blurry (sharpness {int(checked['sharpness'])}, needs 90)"
+                else:
+                    why_one = f"too small for full screen ({_px(checked['width'])}, needs {_px(AUTO_MIN_WIDTH)})"
+                pick["reasons"].append(f"{cand['title']}: {why_one}.")
                 dest.unlink(missing_ok=True)
                 continue
             stored = check_photo(ctx, src, upload=True)

@@ -103,7 +103,8 @@ def test_auto_pick_skips_blurry_and_keeps_the_first_passing_photo(tmp_path, monk
     pick = body["result"]["picks"][0]
     assert pick["found"] is True
     assert pick["tried"] == 2
-    assert "Sharpness" in pick["reasons"][0] and "too blurry" in pick["reasons"][0]
+    assert any("too blurry (sharpness" in r and "needs 90" in r for r in pick["reasons"]), pick["reasons"]
+    assert any("too small for full screen (widest" in r and "needs 2,400 px" in r for r in pick["reasons"]), pick["reasons"]
     assert pick["result"]["title"] == "Phone tower in Texas"
     assert pick["result"]["licence"] == "Public domain"
     assert pick["result"]["credit_line"].startswith("Phone tower in Texas — photo by Unknown author, Public domain")
@@ -122,9 +123,32 @@ def test_auto_pick_leaves_a_scene_to_find_when_nothing_passes_and_a_site_is_down
     picks = body["result"]["picks"]
     assert [p["found"] for p in picks] == [False, False]
     assert picks[0]["slot"] == "a"
-    assert "A photo site did not answer." in picks[0]["reasons"]
+    assert "Openverse did not answer." in picks[0]["reasons"]
+    assert any(r.startswith('No free photos found for "zzzz"') for r in picks[0]["reasons"])
+    assert picks[1]["reasons"] == ["This scene has no photo words to search with."]
     assert body["result"]["found"] == 0
     assert body["files"] == []
+
+
+def test_auto_pick_takes_a_narrower_photo_only_for_a_scene_that_shows_it_smaller(tmp_path, monkeypatch):
+    """Rule 18 'or use them smaller': a 1,600-px sharp photo suits a photo card, not a full-screen push-in."""
+    monkeypatch.setattr(fetch_mod.time, "sleep", lambda s: None)
+    base = "https://upload.wikimedia.org/wikipedia/commons/a/ab/"
+    images = {
+        base + "Old_Nextel_store_2004.jpg": fx.jpeg_bytes(fx.detailed(1600, 1050), tmp_path, "n.jpg"),
+        base + "Phone_tower_in_Texas.jpg": fx.jpeg_bytes(fx.detailed(), tmp_path, "d.jpg"),
+    }
+    serve(tmp_path, recorded("wikimedia-nextel.json"), recorded("openverse-phone.json"), images)
+    body, _ = run(tmp_path, {"scenes": [{"scene_id": "s1", "slot": "main", "words": "Nextel phone"}]})
+    full = body["result"]["picks"][0]
+    assert full["found"] is True and full["gate"] == "pass" and full["tried"] == 2
+    assert any("too small for full screen (1,600 px, needs 2,400 px)" in r for r in full["reasons"]), full["reasons"]
+
+    serve(tmp_path, recorded("wikimedia-nextel.json"), recorded("openverse-phone.json"), images)
+    body, _ = run(tmp_path, {"scenes": [{"scene_id": "s1", "slot": "main", "words": "Nextel phone", "small_ok": True}]})
+    card = body["result"]["picks"][0]
+    assert card["found"] is True and card["tried"] == 1
+    assert card["gate"] == "small_only" and card["width"] == 1600
 
 
 def test_auto_pick_needs_scenes(tmp_path):

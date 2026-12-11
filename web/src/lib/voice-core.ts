@@ -2,6 +2,7 @@
  * Voice Studio rules without any wiring (pure; safe for the browser and tests).
  * Providers mirror worker/studio_worker/voice/*.py (capabilities table in the Phase 4 plan).
  */
+import { isMostlyTamil, spokenLength } from "@/lib/script-length";
 import { formatINR } from "@/lib/format";
 import type { BudgetLevel } from "@/lib/budget-status";
 import type { SecretName } from "@/lib/secret-names";
@@ -73,6 +74,15 @@ export function cleanSettings(raw: Partial<Record<keyof VoiceSettings, unknown>>
   };
 }
 
+/**
+ * Which worker pool a voice job with a speech check runs on. Tamil is checked with the large speech model, which
+ * took about 2 minutes a paragraph on the CPU pool (11/12/2026); on the GPU it takes seconds. English keeps the
+ * provider's own pool.
+ */
+export function voiceJobCompute(provider: VoiceProvider, language: string): "cpu" | "gpu" {
+  return language === "ta" ? "gpu" : PROVIDERS[provider].compute;
+}
+
 // ------------------------------------------------------------------ script stats
 
 export const MAX_SCRIPT_CHARS = 60_000;
@@ -82,7 +92,9 @@ export const DEFAULT_WPM = 179;
 export function scriptStats(text: string, wpm = DEFAULT_WPM): { chars: number; words: number; seconds: number } {
   const chars = text.trim().length;
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-  return { chars, words, seconds: wpm > 0 ? Math.round((words / wpm) * 60) : 0 };
+  // A Tamil script is timed by characters, not English words a minute (spokenLength).
+  const seconds = isMostlyTamil(text) ? spokenLength(text, wpm).seconds : wpm > 0 ? Math.round((words / wpm) * 60) : 0;
+  return { chars, words, seconds };
 }
 
 // ------------------------------------------------------------------ pronunciations
@@ -138,7 +150,9 @@ export function planVoiceCost(opts: { provider: VoiceProvider; chars: number; pr
     return { paid: false, chars, estimateInr: 0, reserveInr: 0, charBudget: null, pricing: { inr_per_char: 0, free_chars: 0 }, needsConfirm: false };
   }
   const price = opts.prices[info.priceKey]?.inrPerChar ?? 0;
-  const free = Math.max(0, Math.floor(opts.freeCharsLeft ?? 0));
+  // Only Google Chirp has free characters each month. The browser gets one "free left" number for the whole
+  // screen, so it must never lower another provider's price (11/12/2026: Sarvam showed "About ₹0").
+  const free = opts.provider === "google_chirp" ? Math.max(0, Math.floor(opts.freeCharsLeft ?? 0)) : 0;
   const cost = (n: number) => Math.max(0, n - free) * price;
   const charBudget = Math.ceil(chars * REDO_ROOM);
   const estimateInr = Math.round(cost(chars) * 100) / 100;

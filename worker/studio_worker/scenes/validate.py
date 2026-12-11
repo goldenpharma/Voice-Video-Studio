@@ -5,7 +5,7 @@ No check exists for people, faces or animals."""
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Callable
 
 from .content import check_content
 from .schema import MOVING_KINDS, validate_spec
@@ -81,7 +81,11 @@ def scene_texts(s: dict[str, Any]) -> list[dict[str, Any]]:
     return fields
 
 
-def spelling_problems(texts: list[str], script: str, brand_terms: list[str]) -> list[str]:
+def spelling_problems(texts: list[str], script: str, brand_terms: list[str], is_word: Callable[[str], bool] | None = None) -> list[str]:
+    """Brand names written with the wrong capitals, and (when an English word check is given) words that are in
+    neither the script, the brand list, the common words nor the dictionary. Mirrors web/src/lib/scenes/validate.ts;
+    the dictionary check runs in the app (11/12/2026), so without is_word only brand capitals are flagged and
+    ordinary words are never reported by mistake."""
     vocab = {w.lower().replace("’", "'") for w in _WORD.findall(script or "")}
     brands = {b.lower(): b for b in brand_terms if b}
     out: list[str] = []
@@ -97,6 +101,11 @@ def spelling_problems(texts: list[str], script: str, brand_terms: list[str]) -> 
                     out.append(f"{w} → {b}")
                 continue
             if low in _COMMON or low in vocab or re.sub(r"'s$", "", low) in vocab:
+                continue
+            if is_word is None or is_word(w) or is_word(low):
+                continue
+            parts = [p for p in re.split(r"[-&]", w) if p]
+            if len(parts) > 1 and all(len(p) > 1 and (p.lower() in vocab or is_word(p)) for p in parts):
                 continue
             out.append(w)
     return list(dict.fromkeys(out))

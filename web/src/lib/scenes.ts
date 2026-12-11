@@ -40,6 +40,7 @@ import type { Member } from "@/lib/members";
 import type { Channel } from "@/lib/channels-core";
 import type { Project } from "@/lib/projects-core";
 import type { StudioSettings } from "@/lib/settings-schema";
+import { loadSpeller } from "@/lib/spell";
 
 /**
  * Project → Scenes tab (Phase 7, step 4 = STOP 1). Claude plans the scenes through the Phase 6 money path
@@ -162,6 +163,7 @@ async function characterStyleOf(projectId: string): Promise<CharacterStyle> {
 
 /** Everything planning and checking need. Refuses until the current voiceover is accepted and timed. */
 async function loadCtx(projectId: string): Promise<Ctx | Fail> {
+  await loadSpeller(); // the on-screen spelling check needs the English dictionary
   const project = await getProject(projectId);
   if (!project) return { ok: false, error: "That video is not here." };
   if (project.archived_at) return { ok: false, error: "This video is archived. Restore it first." };

@@ -127,13 +127,13 @@ describe("generate a take", () => {
     expect(db.rows("voice_takes")).toHaveLength(0);
   });
 
-  it("a paid voice reserves its cost, sends its key name and runs on the CPU pool; at the cap it stops and free voices still work", async () => {
+  it("a paid voice reserves its cost, sends its key name and (Tamil, for its speech check) runs on the GPU pool; at the cap it stops and free voices still work", async () => {
     saved.sarvam_api_key = "sv-key-not-real-000";
     const text = "வணக்கம் ".repeat(400).trim(); // 3,199 characters → about ₹4.80, reserve ₹5.76
     const r = await takes.generateTake(EDITOR, { script: text, voiceId: SARVAM, language: "ta", settings: {}, projectId: null, confirmed: false });
     expect(r.ok).toBe(true);
     const job = started[0]!;
-    expect(job).toMatchObject({ compute: "cpu", keys: ["sarvam_api_key"], spend: { meter: "paid", provider: "sarvam", action: "voice.generate", amountInr: 5.76 } });
+    expect(job).toMatchObject({ compute: "gpu", keys: ["sarvam_api_key"], spend: { meter: "paid", provider: "sarvam", action: "voice.generate", amountInr: 5.76 } });
     expect((job.input as Record<string, unknown>).pricing).toEqual({ inr_per_char: 0.0015, free_chars: 0 });
     expect((job.input as Record<string, unknown>).char_budget).toBeGreaterThanOrEqual(3830); // ceil(chars × 1.2); spaces between chunks are not spoken
     // ₹5.76 used of ₹10: the same again would cross the cap.

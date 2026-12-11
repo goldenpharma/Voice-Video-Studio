@@ -22,8 +22,12 @@ export type ClaudeEstimateInput = { promptChars: number; maxTokens: number; sear
 /** Input tokens allowed for the results each web search feeds back into the answer. */
 export const SEARCH_INPUT_TOKENS = 3000;
 
+/** Characters per token for estimates. Sonnet 5.5's tokenizer and our JSON-heavy prompts give about 3 (11/12/2026:
+ *  a scene plan estimated at 4 came in at nearly twice the estimate). Real costs are always settled from usage. */
+export const CHARS_PER_TOKEN = 3;
+
 export function estimateClaudeUsd(e: ClaudeEstimateInput, p: ClaudePrices): number {
-  const inTokens = Math.max(0, e.promptChars) / 4 + Math.max(0, e.searches ?? 0) * SEARCH_INPUT_TOKENS;
+  const inTokens = Math.max(0, e.promptChars) / CHARS_PER_TOKEN + Math.max(0, e.searches ?? 0) * SEARCH_INPUT_TOKENS;
   const usd = (inTokens * p.inPerMtok) / 1e6 + (Math.max(0, e.maxTokens) * p.outPerMtok) / 1e6 + (Math.max(0, e.searches ?? 0) * p.searchPer1000) / 1000;
   return Math.round(usd * 1e6) / 1e6;
 }

@@ -14,6 +14,7 @@ import {
   capReachedText,
   cleanSettings,
   takeStatusFrom,
+  voiceJobCompute,
   type ChunkStatus,
   type ChunkView,
   type TakeStatus,
@@ -185,7 +186,7 @@ function jobBase(voice: VoiceRow, language: VoiceLanguage, settings: VoiceSettin
     },
     files: voice.provider === "chatterbox" && voice.sample_path ? { sample: voice.sample_path } : undefined,
     keys: info.key ? [info.key] : [],
-    compute: info.compute,
+    compute: voiceJobCompute(voice.provider, language),
   };
 }
 
