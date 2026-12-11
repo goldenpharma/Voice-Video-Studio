@@ -65,6 +65,20 @@ def test_a_soft_photo_with_a_sharp_light_border_is_still_rejected():
     assert gate_for(w, sharpness(framed)) == "reject"
 
 
+def test_a_crisp_product_shot_on_white_passes_and_a_blurred_copy_fails():
+    """Live English sample (11/12/2026): a sharp 1,500 × 2,400 studio shot on white read 'Sharpness 42'."""
+    from PIL import ImageFilter
+
+    sharp = fx.product_on_white()
+    assert sharpness(sharp) >= 90
+    assert gate_for(1500, sharpness(sharp)) == "small_only"
+    for radius in (1.5, 2.5, 6):
+        assert sharpness(sharp.filter(ImageFilter.GaussianBlur(radius))) < 90, radius
+    # The number does not fall as the same photo gets bigger.
+    big = sharp.resize((3000, 4800), Image.LANCZOS)
+    assert sharpness(big) >= 90 and abs(sharpness(big) - sharpness(sharp)) < 0.25 * sharpness(sharp)
+
+
 def test_sharpness_fixtures_sharp_over_200_blurred_under_90():
     assert sharpness(fx.detailed()) > 200
     assert sharpness(fx.blurred()) < 90

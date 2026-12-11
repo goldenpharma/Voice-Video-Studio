@@ -6,7 +6,9 @@
    script tokens are interpolated between anchors. 50–70% matched is normal.
 4. Every unmatched run of 6+ script tokens is reported with what was heard instead (a changed line).
 5. Each sentence starts at the time of its first word, snapped to the end of the nearest pause that ends within
-   −1.5 s…+0.6 s of it; the cut goes 0.12 s before speech resumes. Manual overrides win.
+   −1.5 s…+0.6 s of it (else −3…+2 s); the cut goes 0.12 s before speech resumes. Manual overrides win.
+   No sentence is left shorter than it needs (about 0.15 s a word, at least 0.5 s): its next cut moves to a
+   later pause. In Tamil, loanwords in Tamil letters match their English spelling (loanwords.py).
 6. Sentences tile the audio: the first starts at 0, each ends where the next starts, the last ends at the end.
 """
 
@@ -19,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..voice.chunking import split_sentences
+from .loanwords import cross_script
 from .normalise import tokenize_words
 
 SNAP_BEFORE = 1.5
@@ -29,6 +32,13 @@ MIN_ANCHOR = 2
 UNMATCHED_RUN = 6
 TOKEN_SECONDS = 0.3  # extrapolation step outside the first/last anchor (as in the skill)
 MIN_SENTENCE = 0.05
+# A sentence's least time (11/12/2026: Tamil scenes of 0.0 s): 0.15 s a word, 0.5…3 s.
+NEED_PER_TOKEN = 0.15
+MIN_NEED = 0.5
+MAX_NEED = 3.0
+WIDE_BEFORE = 3.0
+WIDE_AFTER = 2.0
+PAUSE_TOLERANCE = 0.05
 
 _HEADING = re.compile(r"^\s*(#{1,6}\s*\S.*|chapter\b.*)$", re.I)
 _CHAPTER_PREFIX = re.compile(r"^\s*(?:#{1,6}\s*)?(?:chapter\s+[\w.-]+\s*[:.\-–—]?\s*)?", re.I)
@@ -142,6 +152,30 @@ def interpolate(n: int, anchors: dict[int, float]) -> list[float]:
     return out
 
 
+def _fit_to_speech(times: list[float], anchors: dict[int, float], heard_words: list[dict[str, Any]]) -> list[float]:
+    """Script words outside the anchors stay inside the time the voice actually speaks: with no anchor at all
+    they are spread evenly over the speech, and words before the first / after the last anchor are squeezed in
+    when 0.3 s a word would run past the first / last heard word."""
+    if not times or not heard_words:
+        return times
+    first = float(heard_words[0].get("s", 0.0))
+    last = float(heard_words[-1].get("e", heard_words[-1].get("s", first)))
+    n = len(times)
+    if not anchors:
+        step = (last - first) / n if n else 0.0
+        return [first + step * i for i in range(n)]
+    out = list(times)
+    lo, hi = min(anchors), max(anchors)
+    if lo > 0 and out[0] < first:
+        span = max(0.0, anchors[lo] - first)
+        out[:lo] = [first + span * i / lo for i in range(lo)]
+    tail = n - 1 - hi
+    if tail > 0 and out[-1] > last:
+        span = max(0.0, last - anchors[hi])
+        out[hi + 1 :] = [anchors[hi] + span * k / (tail + 1) for k in range(1, tail + 1)]
+    return out
+
+
 def snap(t: float, pauses: list[tuple[float, float]]) -> tuple[float, bool]:
     """Cut time for a sentence whose first word is at `t`: inside the nearest pause ending within −1.5…+0.6 s."""
     cands = [(a, b) for a, b in pauses if t - SNAP_BEFORE <= b <= t + SNAP_AFTER]
@@ -149,6 +183,65 @@ def snap(t: float, pauses: list[tuple[float, float]]) -> tuple[float, bool]:
         return t - NO_PAUSE_LEAD, False
     a, b = min(cands, key=lambda p: abs(p[1] - t))
     return max(a, b - CUT_LEAD), True
+
+
+def snap_wide(t: float, pauses: list[tuple[float, float]], after: float) -> float:
+    """When no pause ends near the word: the cut point of the nearest pause within −3…+2 s that is after the
+    previous cut, else just before the word."""
+    best: float | None = None
+    for a, b in pauses:
+        if t - WIDE_BEFORE <= b <= t + WIDE_AFTER:
+            c = max(a, b - CUT_LEAD)
+            if c > after + MIN_SENTENCE and (best is None or abs(c - t) < abs(best - t)):
+                best = c
+    return best if best is not None else t - NO_PAUSE_LEAD
+
+
+def in_pause(t: float, pauses: list[tuple[float, float]]) -> bool:
+    """Same rule as the scene plan check in the app: the cut lies inside a pause (±0.05 s)."""
+    return any(a - PAUSE_TOLERANCE <= t <= b + PAUSE_TOLERANCE for a, b in pauses)
+
+
+def _needs(token_counts: list[int], duration: float) -> list[float]:
+    """The least time each sentence may have: about 0.15 s a word, at least 0.5 s, at most 3 s; shrunk evenly
+    when the voiceover is too short for all of them."""
+    needs = [min(MAX_NEED, max(MIN_NEED, NEED_PER_TOKEN * n)) for n in token_counts]
+    total = sum(needs)
+    room = duration * 0.9
+    if total > room > 0:
+        needs = [n * room / total for n in needs]
+    return needs
+
+
+def _cuts_between(lo: float, hi: float, pauses: list[tuple[float, float]]) -> list[float]:
+    """Cut points (as snap() makes them) of the pauses whose cut lies in lo…hi."""
+    return [c for c in (max(a, b - CUT_LEAD) for a, b in pauses) if lo - 1e-9 <= c <= hi + 1e-9]
+
+
+def _give_room(starts: list[float], needs: list[float], pauses: list[tuple[float, float]], duration: float, fixed: set[int]) -> list[float]:
+    """No sentence is left (almost) without time: where one is shorter than it needs, the next cut moves later to
+    the first pause that gives it room (or by just enough), and from the end back the same the other way.
+    Hand-set cuts (overrides) never move."""
+    out = list(starts)
+    n = len(out)
+    for i in range(1, n):  # forward: sentence i-1 gets its room
+        if i in fixed or out[i] - out[i - 1] >= needs[i - 1] - 1e-9:
+            continue
+        lo = out[i - 1] + needs[i - 1]
+        hi = (out[i + 1] if i + 1 < n else duration) - needs[i]
+        cuts = _cuts_between(lo, hi, pauses)
+        out[i] = round(cuts[0] if cuts else lo, 3)
+    for i in range(n - 1, 0, -1):  # backward: sentence i gets its room before the next cut (or the end)
+        if i in fixed:
+            continue
+        end = out[i + 1] if i + 1 < n else duration
+        if end - out[i] >= needs[i] - 1e-9:
+            continue
+        hi = end - needs[i]
+        lo = out[i - 1] + needs[i - 1]
+        cuts = _cuts_between(lo, hi, pauses)
+        out[i] = round(cuts[-1] if cuts else max(out[i - 1] + MIN_SENTENCE, hi), 3)
+    return out
 
 
 def align(
@@ -170,6 +263,9 @@ def align(
     s_names = [t for t, _ in s_toks]
     s_word = [i for _, i in s_toks]
     h_names, h_times, h_src = _heard_tokens(heard_words, lang)
+    if lang != "en-US":
+        # Loanwords: the script writes "ஸ்டாக்", the speech check writes "stock" — the same word.
+        s_names, h_names = cross_script(s_names, h_names)
 
     sm = difflib.SequenceMatcher(None, s_names, h_names, autojunk=False)
     anchors: dict[int, float] = {}
@@ -179,7 +275,7 @@ def align(
             for k in range(b.size):
                 anchors[b.a + k] = h_times[b.b + k]
                 anchor_heard[b.a + k] = b.b + k
-    times = interpolate(len(s_names), anchors)
+    times = _fit_to_speech(interpolate(len(s_names), anchors), anchors, heard_words)
     times = [min(max(0.0, t), duration) for t in times]
     match_percent = round(100.0 * len(anchors) / len(s_names), 1) if s_names else 0.0
 
@@ -196,23 +292,26 @@ def align(
     # Sentence starts, snapped to pauses; overrides win; always moving forward.
     ov = {int(k): float(v) for k, v in (overrides or {}).items() if str(k).lstrip("-").isdigit()}
     starts: list[float] = []
-    snapped: list[bool] = []
     last_t = 0.0
     for si in range(len(sents)):
         toks = sent_tokens.get(si)
         raw = times[toks[0]] if toks else last_t
         last_t = raw
         if si == 0:
-            cut, ok = 0.0, True
+            cut = 0.0
         elif si in ov:
-            cut, ok = ov[si], True
+            cut = ov[si]
         else:
             cut, ok = snap(raw, pause_list)
+            if not ok:  # no pause close by: the nearest one a little further away (Tamil timing, 11/12/2026)
+                cut = snap_wide(raw, pause_list, starts[-1] if starts else 0.0)
         if starts:
             cut = max(cut, starts[-1] + MIN_SENTENCE)
         cut = min(cut, max(0.0, duration - MIN_SENTENCE * (len(sents) - si)))
         starts.append(round(cut, 3))
-        snapped.append(ok)
+    needs = _needs([len(sent_tokens.get(si, [])) for si in range(len(sents))], duration)
+    starts = _give_room(starts, needs, pause_list, duration, set(ov))
+    snapped = [si == 0 or si in ov or in_pause(t, pause_list) for si, t in enumerate(starts)]
 
     chapters: list[dict[str, Any]] = []
     sentences: list[dict[str, Any]] = []

@@ -83,6 +83,16 @@ describe("on-screen spelling uses an English dictionary (11/12/2026)", () => {
     expect(spellingProblems(["The nokia"], "", ["Nokia"], isWord)).toEqual(["nokia → Nokia"]);
   });
 
+  it("Tamil words keep their vowel signs and are never judged by the English dictionary (live Tamil sample)", async () => {
+    const isWord = await loadSpeller();
+    const tamil = "ஒப்பந்தம் உடனடி ரகசியம் சம்பளம் பணம்";
+    expect(spellingProblems([tamil], "இது ஒரு சோதனை.", [], isWord)).toEqual([]);
+    // Mixed lines: the English words are still checked, the Tamil ones are not.
+    expect(spellingProblems([`${tamil} teh stock`], "", [], isWord)).toEqual(["teh"]);
+    // The words in the script are whole words, not fragments.
+    expect(spellingProblems(["பணம் teh"], "பணம்", [], () => false)).toEqual(["teh"]);
+  });
+
   it("before the dictionary has loaded, only brand capitals are checked", () => {
     expect(spellingProblems(["Totally ordinary wurds"], "", ["iDEN"], null)).toEqual([]);
   });

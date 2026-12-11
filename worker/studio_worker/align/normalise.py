@@ -12,6 +12,8 @@ import re
 import unicodedata
 from typing import Iterable
 
+from .loanwords import spell_initials
+
 _SCALES = {"k": "thousand", "m": "million", "b": "billion", "bn": "billion", "t": "trillion"}
 _SCALE_WORDS = {"thousand", "million", "billion", "trillion", "hundred"}
 _CURRENCY = {"$": "dollars", "£": "pounds", "€": "euros", "₹": "rupees"}
@@ -81,7 +83,9 @@ def word_tokens(word: str, lang: str = "en-US") -> list[str]:
     if re.fullmatch(r"(?:[A-Z]\.)+[A-Z]", w):
         w += "."
     if lang != "en-US":
-        return _plain(w)
+        # Initialisms are said letter by letter and a Tamil script writes them as one word: GST → "jiesti".
+        spelt = spell_initials(w)
+        return [spelt] if spelt else _plain(w)
     m = _MONEY.match(w)
     if m:
         scale = _SCALES.get((m.group(3) or "").lower())

@@ -105,12 +105,16 @@ export function sceneTexts(s: SceneLike): { where: string; text: string; ai: boo
 const COMMON_WORDS = new Set(
   "a an the and or but of to in on at by for with from as is are was were be been it its this that these those vs then than so not no yes up down out over under into one two three four five six seven eight nine ten first last new old more most less part chapter round".split(" "),
 );
-const WORD_RE = /[\p{L}][\p{L}'’&-]*/gu;
+// Letters plus combining marks (\p{M}: Tamil and other Indic vowel signs), so "பணம்" stays one word.
+const WORD_RE = /[\p{L}][\p{L}\p{M}'’&-]*/gu;
+// Only words written wholly in Latin letters are judged by the English dictionary.
+const LATIN_WORD = /^[\p{Script=Latin}'’&-]+$/u;
 
 /**
  * Words on screen that look misspelt, and brand names written with the wrong capitals. A word is fine when it is
  * in the script, a brand spelling, a common word or the English dictionary (each part of a hyphenated word is
- * checked on its own). Until the dictionary has loaded (isWord null) only brand capitals are checked, so ordinary
+ * checked on its own). Words not written in Latin letters (Tamil and so on) are never judged by the English
+ * dictionary. Until the dictionary has loaded (isWord null) only brand capitals are checked, so ordinary
  * words are never flagged by mistake.
  */
 export function spellingProblems(texts: string[], script: string, brandTerms: string[], isWord: WordCheck | null = currentSpeller()): string[] {
@@ -119,7 +123,7 @@ export function spellingProblems(texts: string[], script: string, brandTerms: st
   const known = (w: string): boolean => {
     const low = w.toLowerCase();
     if (COMMON_WORDS.has(low) || vocab.has(low) || vocab.has(low.replace(/'s$/, ""))) return true;
-    if (!isWord) return true;
+    if (!isWord || !LATIN_WORD.test(w)) return true;
     if (isWord(w) || isWord(w.replace(/'s$/i, ""))) return true;
     const parts = w.split(/[-&]/).filter(Boolean);
     return parts.length > 1 && parts.every((p) => p.length > 1 && (vocab.has(p.toLowerCase()) || isWord(p)));

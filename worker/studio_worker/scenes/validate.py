@@ -5,6 +5,7 @@ No check exists for people, faces or animals."""
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any, Callable
 
 from .content import check_content
@@ -18,7 +19,13 @@ END_TOLERANCE = 0.1
 _KEYS = {"text", "caption", "amount", "label", "labels", "date", "title", "big", "sub", "chip", "items", "quote", "captions", "badges", "top", "head", "source_line", "source", "notes", "a", "b", "msgs", "points", "rows", "score", "user", "left", "right", "regions", "places", "move_from", "move_to"}
 _SKIP = {"photo_query", "prompt", "src", "style", "layout", "mode", "move", "name", "type", "anim", "emphasis", "role", "hi", "who", "crop", "marks", "widgets", "sfx", "a_query", "b_query"}
 _COMMON = set("a an the and or but of to in on at by for with from as is are was were be been it its this that these those vs then than so not no yes up down out over under into one two three four five six seven eight nine ten first last new old more most less part chapter round".split())
-_WORD = re.compile(r"[^\W\d_][\w'’&-]*")
+# Letters plus combining marks (Python's \w leaves out Tamil and other Indic vowel signs), so "பணம்" stays one word.
+_WORD = re.compile(r"[^\W\d_][\w\u0300-\u036f\u0900-\u0dff'’&-]*")
+
+
+def _latin_word(w: str) -> bool:
+    """Only words written wholly in Latin letters are judged by the English dictionary."""
+    return all(ch in "'’&-" or "LATIN" in unicodedata.name(ch, "") for ch in w)
 
 
 def seconds(s: dict[str, Any]) -> float:
@@ -102,7 +109,7 @@ def spelling_problems(texts: list[str], script: str, brand_terms: list[str], is_
                 continue
             if low in _COMMON or low in vocab or re.sub(r"'s$", "", low) in vocab:
                 continue
-            if is_word is None or is_word(w) or is_word(low):
+            if is_word is None or not _latin_word(w) or is_word(w) or is_word(low):
                 continue
             parts = [p for p in re.split(r"[-&]", w) if p]
             if len(parts) > 1 and all(len(p) > 1 and (p.lower() in vocab or is_word(p)) for p in parts):
