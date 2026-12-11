@@ -21,7 +21,7 @@ export const SOURCE_NAMES: Record<PhotoSource, string> = { wikimedia: "Wikimedia
 
 export const MIN_RESULT_WIDTH = 1200;
 export const RESULTS_WANTED = 30;
-export const USER_AGENT = "studio-media-fetcher/1.0";
+export const USER_AGENT = "DhamakaStudio/1.0 (https://github.com/goldenpharma/Voice-Video-Studio)";
 
 export type PhotoResult = {
   id: string;

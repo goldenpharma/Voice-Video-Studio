@@ -9,7 +9,7 @@ import { deriveKeys, seal } from "@/lib/worker-protocol";
 import { getWorkerConfig, type WorkerConfig } from "@/lib/worker-config";
 import { postSigned } from "@/lib/worker-client";
 import { jobTypeDef, type SpendSpec } from "@/lib/job-types";
-import { failureText, isRetryable } from "@/lib/job-errors";
+import { failureText, isRetryable, type FailureText } from "@/lib/job-errors";
 import { loadClaudePrices } from "@/lib/claude-money";
 import {
   DEFAULT_MODAL_PRICES,
@@ -210,6 +210,15 @@ export async function spentOnFailure(usage: Record<string, unknown> | null | und
   };
 }
 
+/** Codes whose worker detail is a plain sentence meant for people (fix 21: "Wikimedia answered 429 - too many requests"). */
+const SHOWN_DETAIL_CODES = new Set(["download_failed"]);
+
+export function withDetail(text: FailureText, code: string, detail: string | null | undefined): FailureText {
+  const d = (detail ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
+  if (!d || !SHOWN_DETAIL_CODES.has(code)) return text;
+  return { ...text, what: `${text.what.replace(/\.$/, "")}: ${d}.` };
+}
+
 /**
  * Handles a failed attempt. Retries once automatically when the error can be retried and this was the
  * first attempt; otherwise the job ends Failed with what failed and what to try (conventions C7). Never loops.
@@ -219,10 +228,10 @@ export async function spentOnFailure(usage: Record<string, unknown> | null | und
 export async function handleFailure(
   jobIn: JobRow,
   code: string,
-  extra: { computeSeconds?: number; seq?: number; usage?: Record<string, unknown> | null } = {},
+  extra: { computeSeconds?: number; seq?: number; usage?: Record<string, unknown> | null; detail?: string | null } = {},
 ): Promise<"retried" | "failed"> {
   let job = jobIn;
-  const text = failureText(job.type, code);
+  const text = withDetail(failureText(job.type, code), code, extra.detail);
   const now = new Date().toISOString();
   if (extra.computeSeconds) await recordModalUsage(job, extra.computeSeconds);
   const spent = job.ledger_id ? await spentOnFailure(extra.usage) : null;

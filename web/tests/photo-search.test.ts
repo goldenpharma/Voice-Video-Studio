@@ -73,7 +73,7 @@ describe("photo search (recorded answers)", () => {
       return new Response(JSON.stringify(read("wikimedia-nextel.json")), { status: 200 });
     });
     expect(ok.ok && ok.results.length).toBe(4);
-    expect((seen[0]!.headers as Record<string, string>)["User-Agent"]).toBe("studio-media-fetcher/1.0");
+    expect((seen[0]!.headers as Record<string, string>)["User-Agent"]).toBe("DhamakaStudio/1.0 (https://github.com/goldenpharma/Voice-Video-Studio)");
     const empty = await searchPhotos("wikimedia", "Nextel store 2004", async () => new Response(JSON.stringify(read("wikimedia-empty.json"))));
     expect(empty).toMatchObject({ ok: true, empty: "Nothing found for 'Nextel store 2004'. Try fewer words, or upload a photo." });
     const down = await searchPhotos("wikimedia", "phone", async () => new Response("busy", { status: 503 }));

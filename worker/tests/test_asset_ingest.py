@@ -23,6 +23,7 @@ PHOTO_URL = "https://upload.wikimedia.org/wikipedia/commons/a/ab/Nextel_i1000plu
 @pytest.fixture(autouse=True)
 def _no_live_calls(monkeypatch, tmp_path):
     monkeypatch.setenv("WORKER_PROXY_DIR", str(tmp_path / "proxies"))
+    monkeypatch.setattr(fetch_mod.time, "sleep", lambda s: None)
     fetch_mod.HTTP_FACTORY = None
     yield
     fetch_mod.HTTP_FACTORY = None
@@ -35,6 +36,8 @@ def serve(answers: dict[str, list[httpx.Response]]):
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         seen.append(url)
+        if url not in answers:  # the Commons API and thumbnails, unless a test records them
+            return httpx.Response(404)
         queue = answers[url]
         return queue.pop(0) if len(queue) > 1 else queue[0]
 
@@ -111,7 +114,7 @@ def test_sharp_wide_photo_from_a_link_passes_and_is_stored_without_metadata(tmp_
     assert (r["width"], r["height"], r["gate"]) == (2600, 1700, "pass")
     assert r["sharpness"] > 200
     assert r["gate_message"].startswith("Width 2,600 px — good for full screen\nSharpness ")
-    assert seen == [PHOTO_URL]
+    assert [u for u in seen if u == PHOTO_URL] == [PHOTO_URL]
     kinds = [f["kind"] for f in body["files"]]
     assert kinds == ["asset_original", "asset_preview"]
     original = app.storage[body["files"][0]["path"]]
@@ -147,7 +150,7 @@ def test_one_failed_download_is_retried_quietly(tmp_path, monkeypatch):
     seen = serve({PHOTO_URL: [httpx.Response(503), httpx.Response(200, content=fx.jpeg_bytes(fx.detailed(), tmp_path))]})
     body, _ = run(tmp_path, {"asset_id": "a4", "kind": "photo", "source_url": PHOTO_URL})
     assert body["status"] == "done"
-    assert len(seen) == 2
+    assert seen.count(PHOTO_URL) == 2
 
 
 def test_download_failing_twice_ends_with_download_failed(tmp_path, monkeypatch):
@@ -155,7 +158,7 @@ def test_download_failing_twice_ends_with_download_failed(tmp_path, monkeypatch)
     seen = serve({PHOTO_URL: [httpx.Response(404)]})
     body, _ = run(tmp_path, {"asset_id": "a5", "kind": "photo", "source_url": PHOTO_URL})
     assert (body["status"], body["error_code"]) == ("failed", "download_failed")
-    assert len(seen) == 2
+    assert seen.count(PHOTO_URL) == 2
 
 
 def test_a_file_over_the_cap_is_refused(tmp_path, monkeypatch):

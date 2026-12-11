@@ -3,7 +3,7 @@ import { USER_AGENT, nothingFound, parseFor, searchUrl, serviceDown, type PhotoS
 
 /**
  * Photo search on Vercel: one light GET per search (conventions C6 allows short metadata calls here).
- * Neither source needs a key. A generic User-Agent with no personal details is sent.
+ * Neither source needs a key. A User-Agent with the project's public address (Wikimedia policy), no personal details, is sent.
  */
 
 export const SEARCH_TIMEOUT_MS = 8_000;

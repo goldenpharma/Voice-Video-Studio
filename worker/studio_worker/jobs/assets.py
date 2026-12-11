@@ -184,9 +184,9 @@ def _candidates(words: str, small_ok: bool) -> tuple[list[dict[str, Any]], list[
     narrow: list[int] = []
     total = 0
     for source in search.SOURCES:
-        outcome = search.search(source, words)
+        outcome, why = search.search_with_reason(source, words)
         if outcome is None:
-            reasons.append(f"{SOURCE_NAMES.get(source, source)} did not answer.")
+            reasons.append(f"{why or SOURCE_NAMES.get(source, source) + ' did not answer'}.")
             continue
         results = [r for r in outcome["results"] if r.get("file_url")]
         total += len(results)
@@ -230,7 +230,7 @@ def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
                 src = fetch(cand["file_url"], dest, max_bytes=PHOTO_MAX_BYTES)
                 checked = check_photo(ctx, src, upload=False)
             except JobError as e:
-                pick["reasons"].append(f"{cand['title']}: could not be downloaded ({e.code}).")
+                pick["reasons"].append(f"{cand['title']}: could not be downloaded ({e.detail or e.code}).")
                 continue
             good = checked["gate"] == "pass" or (small_ok and checked["gate"] == "small_only")
             if not good:
