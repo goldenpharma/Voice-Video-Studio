@@ -21,7 +21,7 @@ def test_dry_run_prints_the_plan_without_modal():
     assert s["pools"]["run_gpu"]["gpu"] == "T4"
     assert s["pools"]["run_cpu"]["timeout"] == 1800
     assert s["idle_seconds"] == 120
-    assert s["volumes"] == {"/models": "dhamaka-models", "/cache": "dhamaka-cache"}
+    assert s["volumes"] == {"/vol/models": "dhamaka-models", "/vol/cache": "dhamaka-cache"}
     assert "SUPABASE" not in out.stdout.upper()
 
 
