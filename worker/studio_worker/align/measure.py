@@ -2,6 +2,8 @@
 
 Numbers follow the phase 5 plan:
 - pauses: silencedetect=noise=-38dB:d=0.4; when there is less than one pause per 12 s on average, again with d=0.32;
+  fix 22 adds the voiceover's own quiet stretches of 0.15 s or more, measured against its own noise floor
+  (`quiet_runs`), so the short gaps between sentences in Sarvam and Kokoro voices are found too;
 - long silence: 2.0 s or more inside the audio, or more than 1.0 s at the very start (Assumed A5.1);
 - clipping: runs of 3+ samples at full scale; a second is flagged when it holds more than 5 runs (Assumed A5.2).
 """
@@ -26,6 +28,11 @@ LONG_AT_START = 1.0
 FULL_SCALE = 0.999
 CLIP_RUN = 3
 CLIP_RUNS_PER_SECOND = 5
+QUIET_FRAME = 0.01  # 10 ms frames for the adaptive pause finder
+QUIET_MIN = 0.15  # shortest quiet stretch that counts as a pause
+QUIET_ABOVE_FLOOR = 10.0  # dB above the voiceover's own noise floor
+QUIET_BELOW_SPEECH = 20.0  # never closer than this to the speech level
+QUIET_DEEPEST = 40.0  # never asks for more than this below the speech level
 
 
 def _ffmpeg_stderr(args: list[str]) -> str:
@@ -74,6 +81,51 @@ def pauses(path: str | Path, duration: float) -> tuple[list[tuple[float, float]]
     if duration > 0 and len(found) < duration / PAUSE_EVERY_SECONDS:
         return silences(path, duration, SILENCE_D_SPARSE), SILENCE_D_SPARSE
     return found, SILENCE_D
+
+
+def quiet_threshold(frame_levels: np.ndarray) -> float | None:
+    """The level (dBFS) under which a 10 ms frame is quiet, from this voiceover's own noise floor (10th percentile)
+    and speech level (90th): 10 dB over the floor, but between 40 and 20 dB under the speech. None when the audio
+    has no clear speech over its floor."""
+    if frame_levels.size < 10:
+        return None
+    floor = float(np.percentile(frame_levels, 10))
+    speech = float(np.percentile(frame_levels, 90))
+    if speech - floor < QUIET_BELOW_SPEECH:
+        return None
+    return min(speech - QUIET_BELOW_SPEECH, max(floor + QUIET_ABOVE_FLOOR, speech - QUIET_DEEPEST))
+
+
+def quiet_runs(samples: np.ndarray, rate: int, min_seconds: float = QUIET_MIN) -> list[tuple[float, float]]:
+    """Pauses measured against the voiceover's own noise floor: runs of quiet 10 ms frames lasting 0.15 s or more."""
+    n = int(QUIET_FRAME * rate)
+    if n <= 0 or len(samples) < n * 10:
+        return []
+    mono = samples if samples.ndim == 1 else samples.mean(axis=1)
+    frames = mono[: len(mono) // n * n].reshape(-1, n).astype(np.float64)
+    levels = 20 * np.log10(np.maximum(np.sqrt(np.mean(frames**2, axis=1)), 1e-6))
+    thr = quiet_threshold(levels)
+    if thr is None:
+        return []
+    quiet = levels < thr
+    padded = np.concatenate([[False], quiet, [False]])
+    edges = np.flatnonzero(np.diff(padded.astype(np.int8)))
+    out: list[tuple[float, float]] = []
+    for a, b in zip(edges[0::2], edges[1::2]):
+        if (b - a) * QUIET_FRAME >= min_seconds - 1e-9:
+            out.append((round(a * QUIET_FRAME, 3), round(b * QUIET_FRAME, 3)))
+    return out
+
+
+def merge_pauses(*lists: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """One sorted list of pauses; overlapping ones are joined."""
+    out: list[tuple[float, float]] = []
+    for a, b in sorted((round(float(a), 3), round(float(b), 3)) for lst in lists for a, b in lst):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
 
 
 def long_silences(found: list[tuple[float, float]], duration: float) -> list[dict[str, float | str]]:

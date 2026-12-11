@@ -341,6 +341,8 @@ export async function startAlign(projectId: string, actor: Actor): Promise<Ok<{ 
   const prev = await getAlignment(projectId);
   // Nudged times stay when the voiceover and script are the same as last time.
   const overrides = prev && prev.voiceover_id === vo.id && prev.script_version === ctx.project.script_version ? prev.overrides : {};
+  // Fix 22: the worker measures the short pauses again from the voice file while it is still kept (24 hours).
+  const files: Record<string, string> = vo.wav_path && !fileGone(await fileState(vo.wav_path)) ? { audio: vo.wav_path } : {};
   const r = await startJob({
     type: "align.run",
     projectId,
@@ -357,6 +359,7 @@ export async function startAlign(projectId: string, actor: Actor): Promise<Ok<{ 
       brand_terms: ctx.channel.brand_terms,
       overrides,
     },
+    files,
     actor,
   });
   if (!r.ok) return { ok: false, error: r.message };
@@ -383,6 +386,22 @@ export async function onScriptChanged(projectId: string, actor: Actor): Promise<
   return r.ok ? { aligning: true } : { aligning: false, message: r.error };
 }
 
+/**
+ * Fix 22: the pauses the cuts were checked against (the voice's pauses plus the word gaps the worker cut in), so the
+ * scene plan's "cut on a pause" check sees the same list. Null when the worker sent none (older worker).
+ */
+export function alignPauses(raw: unknown): [number, number][] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: [number, number][] = [];
+  for (const p of raw.slice(0, 5000)) {
+    if (!Array.isArray(p) || p.length !== 2) continue;
+    const a = Number(p[0]);
+    const b = Number(p[1]);
+    if (Number.isFinite(a) && Number.isFinite(b) && b >= a && a >= 0) out.push([a, b]);
+  }
+  return out.length ? out : null;
+}
+
 /** align.run finished: keep the timing map, chapters, clean transcript and subtitles; fill row 4 of the check. */
 export async function onAlignComplete(job: JobRow, result: Record<string, unknown>): Promise<void> {
   const vo = await getVoiceover(String(job.input?.voiceover_id ?? ""));
@@ -405,7 +424,7 @@ export async function onAlignComplete(job: JobRow, result: Record<string, unknow
     match_percent: numOrNull(result.match_percent),
     unmatched_runs: runs,
     overrides,
-    pauses: vo.pauses,
+    pauses: alignPauses(result.pauses) ?? vo.pauses,
     duration_seconds: numOrNull(result.duration) ?? vo.duration_seconds,
     srt: typeof result.srt === "string" ? result.srt.slice(0, 2_000_000) : "",
   });

@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import httpx
 import numpy as np
 
 from ..common.errors import JobError
@@ -48,6 +49,8 @@ def voice_intake(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     level = measure.loudness(wav)
     found, d_used = measure.pauses(wav, duration)
     longs = measure.long_silences(found, duration)
+    # Fix 22: cuts may also land in the short quiet gaps the fixed -38 dB / 0.4 s rule misses.
+    all_pauses = measure.merge_pauses(found, measure.quiet_runs(samples, audio.RATE))
     clips = measure.clip_points(samples, audio.RATE)
     ctx.progress(25, "Listening to the voiceover — 25%", force=True)
     wav_path = ctx.upload(wav, "voiceover_wav", "audio/wav")
@@ -72,7 +75,7 @@ def voice_intake(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "duration": duration,
         "lufs": level.lufs,
         "true_peak_db": level.true_peak_db,
-        "pauses": [[s, e] for s, e in found],
+        "pauses": [[s, e] for s, e in all_pauses],
         "pause_d": d_used,
         "long_silences": longs,
         "clip_points": clips,
@@ -105,6 +108,14 @@ def align_run(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     if not words or duration <= 0:
         raise JobError("no_speech", "no heard words to match")
     language = "ta" if data.get("language") == "ta" else "en-US"
+    audio_url = (data.get("file_urls") or {}).get("audio")
+    if audio_url:  # fix 22: measure the short pauses again, so voiceovers checked before this fix get them too
+        ctx.progress(10, "Finding the pauses in the voice")
+        try:
+            _src, samples = _load_audio(ctx, audio_url, "voiceover")
+            pauses = [tuple(p) for p in measure.merge_pauses([tuple(p) for p in pauses], measure.quiet_runs(samples, audio.RATE))]
+        except (JobError, OSError, httpx.HTTPError):
+            pass  # the saved pauses still work
     ctx.progress(20, "Matching the voice to the script")
     result = align(script, words, pauses, duration, language, _brand_map(data), data.get("overrides") or {})
     ctx.progress(70, "Timing every sentence", force=True)
@@ -121,6 +132,7 @@ def align_run(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         "heard_percent": result.heard_percent,
         "unmatched_runs": result.unmatched_runs,
         "chapters": result.chapters,
+        "pauses": [[a, b] for a, b in result.pauses],
         "words": sub_words,
         "duration": duration,
         "clean_text": clean.text,
