@@ -25,8 +25,8 @@ SECRET_NAME = "dhamaka-worker"
 MODELS_VOLUME = "dhamaka-models"
 CACHE_VOLUME = "dhamaka-cache"
 JOBS_DICT = "dhamaka-jobs"
-# Volumes mount under /vol: the GPU image's packages create /models at build time, and Modal
-# refuses to mount a volume on a non-empty path ("cannot mount volume on non-empty path").
+# Volumes mount under /vol. Modal refuses to mount a volume on a non-empty path, so nothing may
+# point into a volume before it is mounted (see MODEL_CACHE_ENV below).
 MODELS_DIR = "/vol/models"
 CACHE_DIR = "/vol/cache"
 IDLE_SECONDS = 120  # pools sleep after 2 minutes idle (Assumed A3.1)
@@ -40,11 +40,17 @@ APT_PACKAGES = ["ffmpeg", "fonts-dejavu-core", "fonts-noto-core", "fonts-noto-ui
 GPU_PIP = ["torch", "faster-whisper", "kokoro", "chatterbox-tts"]
 ENV = {
     "WORKER_SCRATCH_DIR": f"{CACHE_DIR}/scratch",
+    "WORKER_ASSETS_DIR": "/worker-assets",
+    "WORKER_RENDER_CACHE": f"{CACHE_DIR}/render-scenes",
+}
+# Model download folders live on the models volume. They are set only when a job starts (in _run),
+# NOT as image env: with them in the image env, the GPU container's start-up wrote into
+# /vol/models before the volume was mounted, and Modal failed every start with
+# "cannot mount volume on non-empty path" (run_gpu crash-looped, 11/12/2026).
+MODEL_CACHE_ENV = {
     "HF_HOME": f"{MODELS_DIR}/huggingface",
     "TORCH_HOME": f"{MODELS_DIR}/torch",
     "XDG_CACHE_HOME": f"{MODELS_DIR}/cache",
-    "WORKER_ASSETS_DIR": "/worker-assets",
-    "WORKER_RENDER_CACHE": f"{CACHE_DIR}/render-scenes",
 }
 
 
@@ -98,6 +104,8 @@ gpu_image = (
 
 
 def _run(request: dict[str, Any]) -> None:
+    # Before any model library is imported, so they all read these (see MODEL_CACHE_ENV).
+    os.environ.update(MODEL_CACHE_ENV)
     from studio_worker.common.runner import run_job
 
     try:
