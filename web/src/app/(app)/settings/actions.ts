@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { checkClaudeModel } from "@/lib/claude-model-check";
 import { z } from "zod";
 import { requireOwner, ForbiddenError } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-result";
@@ -110,7 +111,12 @@ export async function saveClaudePricesAction(input: z.input<typeof claudePricesI
   const parsed = claudePricesInput.safeParse(input);
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
-    return fail(field === "claude_model" ? "Type a model name like claude-sonnet-4-5 (small letters, numbers, dots and dashes)." : "This price is outside the allowed range.", field);
+    return fail(field === "claude_model" ? "Type a model name like claude-sonnet-5-5 (small letters, numbers, dots and dashes)." : "This price is outside the allowed range.", field);
+  }
+  // A model name Claude does not know would make every Claude job fail (bad_model): check it before saving.
+  const check = await checkClaudeModel(parsed.data.claude_model);
+  if (check === "unknown_model") {
+    return fail(`Claude does not know the model "${parsed.data.claude_model}". Check the name, for example claude-sonnet-5-5.`, "claude_model");
   }
   try {
     const before = await getSettings();
@@ -122,7 +128,15 @@ export async function saveClaudePricesAction(input: z.input<typeof claudePricesI
     );
     if (Object.keys(changes).length > 0) await writeAudit(me.id, "budget.changed", changes);
     revalidatePath("/", "layout");
-    return { ok: true, message: "Saved." };
+    const note =
+      check === "ok"
+        ? "Saved. Claude knows this model."
+        : check === "no_key"
+          ? "Saved. Add the Claude key in Settings → Keys so the model name can be checked."
+          : check === "bad_key"
+            ? "Saved, but Claude refused the key, so the model name was not checked."
+            : "Saved, but Claude did not answer, so the model name was not checked.";
+    return { ok: true, message: note };
   } catch {
     return fail("Could not save. Try again.");
   }

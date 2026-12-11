@@ -22,12 +22,22 @@ from .schemas import validate
 Sender = Callable[[dict[str, Any]], dict[str, Any]]
 
 MAX_PAUSE_TURNS = 3
+DEFAULT_MODEL = "claude-sonnet-5-5"
+
+
+def thinking_for(model: str) -> dict[str, Any] | None:
+    """These jobs ask for short JSON answers with small token limits, so thinking stays off.
+
+    Claude Sonnet 5.5 thinks by default and rejects {"type": "disabled"}; its way to turn thinking off is
+    {"type": "between_tools"}. Other models get no thinking field (older ones then run without thinking).
+    """
+    return {"type": "between_tools"} if re.match(r"^claude-sonnet-5-5(?:$|[^0-9])", model) else None
 
 
 @dataclass
 class Prices:
-    in_per_mtok: float = 3.0
-    out_per_mtok: float = 15.0
+    in_per_mtok: float = 2.0
+    out_per_mtok: float = 10.0
     search_per_1000: float = 10.0
     usd_inr_rate: float = 95.0
 
@@ -43,8 +53,8 @@ class Prices:
             return f if f >= 0 else d
 
         return cls(
-            in_per_mtok=num(p.get("in_per_mtok"), 3.0),
-            out_per_mtok=num(p.get("out_per_mtok"), 15.0),
+            in_per_mtok=num(p.get("in_per_mtok"), 2.0),
+            out_per_mtok=num(p.get("out_per_mtok"), 10.0),
             search_per_1000=num(p.get("search_per_1000"), 10.0),
             usd_inr_rate=num(data.get("usd_inr_rate"), 95.0) or 95.0,
         )
@@ -148,7 +158,7 @@ class ClaudeClient:
 
     @classmethod
     def for_job(cls, ctx: Any, data: dict[str, Any], *, sender: Sender | None = None) -> "ClaudeClient":
-        model = str(data.get("model") or "claude-sonnet-4-5")
+        model = str(data.get("model") or DEFAULT_MODEL)
         if not re.match(r"^[a-z0-9][a-z0-9.\-]{2,79}$", model):
             raise JobError("bad_model", "model name looks wrong")
         prices = Prices.from_input(data)
@@ -181,6 +191,9 @@ class ClaudeClient:
             req["system"] = system
         if tools:
             req["tools"] = tools
+        thinking = thinking_for(self.model)
+        if thinking:
+            req["thinking"] = thinking
         res = self._send(req)
         content = list(res.get("content") or [])
         turns = 0

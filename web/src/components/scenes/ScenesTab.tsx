@@ -60,6 +60,9 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
   const [musicOn, setMusicOn] = useState(data.musicOn);
   const [notes, setNotes] = useState(plan?.notes ?? "");
   const [planJob, setPlanJob] = useState<string | null>(data.job?.id ?? null);
+  // The plan buttons wait only while Claude is really planning; a failed or stopped job frees them again.
+  const [planRunning, setPlanRunning] = useState<boolean>(Boolean(data.job && (data.job.status === "queued" || data.job.status === "running")));
+  const planBusy = Boolean(planJob) && planRunning;
   const [redoJobs, setRedoJobs] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<SceneFilter>("all");
   // "Jump to scene" from a red check: shows every scene, then scrolls to it and outlines it for a moment.
@@ -194,16 +197,16 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
         {claudeGate(
           <>
             <Button
-              disabled={!canPlan || pending || Boolean(notesCheck.message) || data.claude.stopped || Boolean(planJob)}
+              disabled={!canPlan || pending || Boolean(notesCheck.message) || data.claude.stopped || planBusy}
               loading={pending}
-              onClick={() => act(() => planScenesAction(projectId, { look, characterStyle: style, musicOn, notes, paintedStyle: look === "painted" ? paintedStyle : null }), (d) => d?.jobId && (setPlanJob(d.jobId), setShowPlanCard(false)))}
+              onClick={() => act(() => planScenesAction(projectId, { look, characterStyle: style, musicOn, notes, paintedStyle: look === "painted" ? paintedStyle : null }), (d) => d?.jobId && (setPlanJob(d.jobId), setPlanRunning(true), setShowPlanCard(false)))}
             >
               Plan scenes with Claude
             </Button>
             {data.ready.ok ? <CostTag inr={data.costs.plan} /> : null}
           </>,
         )}
-        <Button variant="secondary" disabled={!canPlan || pending || Boolean(planJob) || data.scenes.length > 0} onClick={() => act(() => addSceneAction(projectId, null, { look, characterStyle: style, musicOn }))}>
+        <Button variant="secondary" disabled={!canPlan || pending || planBusy || data.scenes.length > 0} onClick={() => act(() => addSceneAction(projectId, null, { look, characterStyle: style, musicOn }))}>
           Start by hand
         </Button>
       </div>
@@ -389,6 +392,7 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
           initial={data.job && data.job.id === planJob ? data.job : null}
           onFinished={(j) => {
             void synced(planJob, "plan");
+            setPlanRunning(false);
             if (j.status === "done") setPlanJob(null);
           }}
         />
@@ -474,8 +478,8 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
                         <Button
                           size="sm"
                           variant="ghost"
-                          disabled={readOnly || pending || Boolean(planJob) || data.claude.stopped || !data.ready.ok}
-                          onClick={() => act(() => planScenesAction(projectId, { look: plan.look, characterStyle: plan.character_style, musicOn: plan.music_on, notes: plan.notes, chapterNo: c.no }), (d) => d?.jobId && setPlanJob(d.jobId))}
+                          disabled={readOnly || pending || planBusy || data.claude.stopped || !data.ready.ok}
+                          onClick={() => act(() => planScenesAction(projectId, { look: plan.look, characterStyle: plan.character_style, musicOn: plan.music_on, notes: plan.notes, chapterNo: c.no }), (d) => d?.jobId && (setPlanJob(d.jobId), setPlanRunning(true)))}
                         >
                           Plan this chapter
                         </Button>

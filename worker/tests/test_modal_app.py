@@ -21,7 +21,7 @@ def test_dry_run_prints_the_plan_without_modal():
     assert s["pools"]["run_gpu"]["gpu"] == "T4"
     assert s["pools"]["run_cpu"]["timeout"] == 1800
     assert s["idle_seconds"] == 120
-    assert s["volumes"] == {"/models": "dhamaka-models", "/cache": "dhamaka-cache"}
+    assert s["volumes"] == {"/vol/models": "dhamaka-models", "/vol/cache": "dhamaka-cache"}
     assert "SUPABASE" not in out.stdout.upper()
 
 
@@ -52,3 +52,11 @@ def test_purge_cache_deletes_only_files_older_than_24_hours(tmp_path):
     assert purge_older_than(tmp_path, 24, now) == 1
     assert not old.exists() and new.exists()
     assert purge_older_than(tmp_path / "missing", 24, now) == 0
+
+def test_model_cache_folders_are_not_image_env():
+    # Image env pointing into a volume made Modal fail GPU starts ("cannot mount volume on non-empty path").
+    src = (ROOT / "modal_app.py").read_text(encoding="utf-8")
+    env_block = src.split("ENV = {", 1)[1].split("}", 1)[0]
+    for name in ("HF_HOME", "TORCH_HOME", "XDG_CACHE_HOME"):
+        assert name not in env_block, name
+    assert "os.environ.update(MODEL_CACHE_ENV)" in src

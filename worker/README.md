@@ -78,7 +78,7 @@ provider and the speech check for the mock, so tests need no model, key or money
 (`studio_worker/jobs/voice.py`).
 
 The speech check uses faster-whisper `distil-large-v3` (English) and `large-v3` (Tamil). Models download once
-into the `dhamaka-models` volume (`HF_HOME=/models/huggingface`) on the first job, so the first voice job after a
+into the `dhamaka-models` volume (`HF_HOME=/vol/models/huggingface`) on the first job, so the first voice job after a
 deploy is slow.
 
 ### Testing the real models on the GPU (main session, after deploy)
@@ -177,7 +177,7 @@ to the job scratch folders).
 - Jobs (all CPU): `render.sample`, `render.full` (optionally one `part` of two halves), `render.join`,
   `render.contact_sheet`, `music.generate`, `music.ingest`.
 - Scenes are drawn in parallel processes (`WORKER_RENDER_PROCS`, default min(8, cores)) and cached by content in
-  `WORKER_RENDER_CACHE` (on Modal `/cache/render-scenes`, purged after 24 hours with the rest of `/cache`).
+  `WORKER_RENDER_CACHE` (on Modal `/vol/cache/render-scenes`, purged after 24 hours with the rest of `/vol/cache`).
   Changing one scene re-draws only that scene.
 - Fonts (Permanent Marker, Patrick Hand) and the 8 sound effects live in `worker/assets/` and are shipped to
   `/worker-assets` (`WORKER_ASSETS_DIR`). Inter and DejaVu Mono come from the image's apt fonts.
@@ -192,7 +192,7 @@ to the job scratch folders).
 - Engine interface: `studio_worker/render/engines/__init__.py` (`make(project)`, `prepare(project) -> ctx`,
   `frame(scene, local_t, progress, ctx)`, `stills(...)`). Looks: `doodle.py`, `cards.py` (comparison cards, drawn at
   15 fps and written at 30, the hook at 30), `maps.py` (dark maps). `recording` scenes work in any look (`shared.py`).
-- Screen recordings: each side's recording is extracted once at 15 fps, 1280 px wide, into `/cache/footage/<asset id>`
+- Screen recordings: each side's recording is extracted once at 15 fps, 1280 px wide, into `/vol/cache/footage/<asset id>`
   (purged after 24 hours with the rest of `/cache`); a scene loops only inside its marked section.
 - Map data: `assets/maps/` (Natural Earth, public domain), made by `scripts/prep_maps.py`; Barlow Condensed (OFL) is
   in `assets/fonts/`. No online map tiles.

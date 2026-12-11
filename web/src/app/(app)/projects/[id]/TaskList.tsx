@@ -38,7 +38,7 @@ function Tick({ state }: { state: StepState }) {
 
 export function TaskList({
   projectId,
-  steps,
+  steps: fromPage,
   current,
   isOwner,
   archived,
@@ -51,6 +51,9 @@ export function TaskList({
 }) {
   const router = useRouter();
   const toast = useToast();
+  // The steps the last action saved, shown until the page brings newer ones (so a change never looks unsaved).
+  const [saved, setSaved] = useState<{ steps: Step[]; from: Step[] } | null>(null);
+  const steps = saved && saved.from === fromPage ? saved.steps : fromPage;
   const [open, setOpen] = useState<Set<number>>(() => new Set([current]));
   const [dialog, setDialog] = useState<null | { no: number; kind: "skip" | "changes" }>(null);
   const [text, setText] = useState("");
@@ -68,6 +71,7 @@ export function TaskList({
         else toast(r.error, "error");
         return;
       }
+      if (r.data?.steps) setSaved({ steps: r.data.steps, from: fromPage });
       setDialog(null);
       setText("");
       router.refresh();

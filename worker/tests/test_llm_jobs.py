@@ -342,3 +342,23 @@ def test_a_failed_job_sends_its_claude_cost_to_the_app(monkeypatch):
     body = run_job(req, SECRET, http=http, min_interval=0)
     assert body is not None and body["status"] == "failed" and body["error_code"] == "bad_answer"
     assert body["usage"]["cost_usd"] > 0 and body["usage"]["compute_seconds"] >= 0
+
+
+def test_sonnet_5_5_runs_with_thinking_off_and_older_models_send_no_thinking_field():
+    from studio_worker.llm.client import DEFAULT_MODEL, thinking_for
+
+    assert DEFAULT_MODEL == "claude-sonnet-5-5"
+    assert thinking_for("claude-sonnet-5-5") == {"type": "between_tools"}
+    assert thinking_for("claude-sonnet-5") is None and thinking_for("claude-sonnet-4-6") is None
+    seen: list[dict[str, Any]] = []
+
+    def send(req):
+        seen.append(req)
+        return {"content": [{"type": "text", "text": "OK"}], "stop_reason": "end_turn", "usage": {"input_tokens": 3, "output_tokens": 1}}
+
+    ClaudeClient("claude-sonnet-5-5", Prices(), send).ask_text("Reply with the word OK.")
+    assert seen[0]["thinking"] == {"type": "between_tools"}
+    ClaudeClient("claude-haiku-4-5", Prices(), send).ask_text("Reply with the word OK.")
+    assert "thinking" not in seen[1]
+    # Defaults match the claude-sonnet-5-5 price: $2 in, $10 out per million tokens.
+    assert (Prices().in_per_mtok, Prices().out_per_mtok) == (2.0, 10.0)

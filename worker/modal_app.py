@@ -25,6 +25,10 @@ SECRET_NAME = "dhamaka-worker"
 MODELS_VOLUME = "dhamaka-models"
 CACHE_VOLUME = "dhamaka-cache"
 JOBS_DICT = "dhamaka-jobs"
+# Volumes mount under /vol. Modal refuses to mount a volume on a non-empty path, so nothing may
+# point into a volume before it is mounted (see MODEL_CACHE_ENV below).
+MODELS_DIR = "/vol/models"
+CACHE_DIR = "/vol/cache"
 IDLE_SECONDS = 120  # pools sleep after 2 minutes idle (Assumed A3.1)
 TIMEOUT_SECONDS = 30 * 60
 
@@ -35,12 +39,18 @@ POOLS: dict[str, dict[str, Any]] = {
 APT_PACKAGES = ["ffmpeg", "fonts-dejavu-core", "fonts-noto-core", "fonts-noto-ui-core", "fonts-inter"]
 GPU_PIP = ["torch", "faster-whisper", "kokoro", "chatterbox-tts"]
 ENV = {
-    "WORKER_SCRATCH_DIR": "/cache/scratch",
-    "HF_HOME": "/models/huggingface",
-    "TORCH_HOME": "/models/torch",
-    "XDG_CACHE_HOME": "/models/cache",
+    "WORKER_SCRATCH_DIR": f"{CACHE_DIR}/scratch",
     "WORKER_ASSETS_DIR": "/worker-assets",
-    "WORKER_RENDER_CACHE": "/cache/render-scenes",
+    "WORKER_RENDER_CACHE": f"{CACHE_DIR}/render-scenes",
+}
+# Model download folders live on the models volume. They are set only when a job starts (in _run),
+# NOT as image env: with them in the image env, the GPU container's start-up wrote into
+# /vol/models before the volume was mounted, and Modal failed every start with
+# "cannot mount volume on non-empty path" (run_gpu crash-looped, 11/12/2026).
+MODEL_CACHE_ENV = {
+    "HF_HOME": f"{MODELS_DIR}/huggingface",
+    "TORCH_HOME": f"{MODELS_DIR}/torch",
+    "XDG_CACHE_HOME": f"{MODELS_DIR}/cache",
 }
 
 
@@ -49,7 +59,7 @@ def summary() -> dict[str, Any]:
         "app": APP_NAME,
         "secret": SECRET_NAME,
         "secret_values": ["WORKER_SHARED_SECRET", "APP_BASE_URL"],
-        "volumes": {"/models": MODELS_VOLUME, "/cache": CACHE_VOLUME},
+        "volumes": {MODELS_DIR: MODELS_VOLUME, CACHE_DIR: CACHE_VOLUME},
         "pools": POOLS,
         "idle_seconds": IDLE_SECONDS,
         "apt": APT_PACKAGES,
@@ -94,6 +104,8 @@ gpu_image = (
 
 
 def _run(request: dict[str, Any]) -> None:
+    # Before any model library is imported, so they all read these (see MODEL_CACHE_ENV).
+    os.environ.update(MODEL_CACHE_ENV)
     from studio_worker.common.runner import run_job
 
     try:
@@ -115,7 +127,7 @@ def _run(request: dict[str, Any]) -> None:
     memory=POOLS["run_cpu"]["memory_mb"],
     timeout=TIMEOUT_SECONDS,
     secrets=[secret],
-    volumes={"/cache": cache},
+    volumes={CACHE_DIR: cache},
     scaledown_window=IDLE_SECONDS,
 )
 def run_cpu(request: dict[str, Any]) -> None:
@@ -127,19 +139,19 @@ def run_cpu(request: dict[str, Any]) -> None:
     gpu=POOLS["run_gpu"]["gpu"],
     timeout=TIMEOUT_SECONDS,
     secrets=[secret],
-    volumes={"/models": models, "/cache": cache},
+    volumes={MODELS_DIR: models, CACHE_DIR: cache},
     scaledown_window=IDLE_SECONDS,
 )
 def run_gpu(request: dict[str, Any]) -> None:
     _run(request)
 
 
-@app.function(image=cpu_image, volumes={"/cache": cache}, schedule=modal.Period(hours=1), timeout=600)
+@app.function(image=cpu_image, volumes={CACHE_DIR: cache}, schedule=modal.Period(hours=1), timeout=600)
 def purge_cache() -> int:
     from studio_worker.common.cache import purge_older_than
 
     cache.reload()
-    deleted = purge_older_than(Path("/cache"), 24)
+    deleted = purge_older_than(Path(CACHE_DIR), 24)
     cache.commit()
     return deleted
 

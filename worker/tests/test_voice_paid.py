@@ -86,20 +86,28 @@ def test_google_chirp_request_and_audio():
 
 def test_sarvam_request_and_audio():
     rec = Recorder(body=json.loads((FIX / "sarvam_tts.json").read_text()))
-    out = SarvamProvider(keys, http=rec.client()).synthesize("வணக்கம்.", "karun", VoiceSettings(speed=1.1), "ta")
+    out = SarvamProvider(keys, http=rec.client()).synthesize("வணக்கம்.", "gokul", VoiceSettings(speed=1.1), "ta")
     req = rec.requests[0]
     assert str(req.url) == "https://api.sarvam.ai/text-to-speech"
     assert req.headers["api-subscription-key"] == FAKE_KEYS["sarvam_api_key"]
     assert json.loads(req.content) == {
         "text": "வணக்கம்.",
-        "target_language_code": "ta-IN",
-        "speaker": "karun",
-        "model": "bulbul:v2",
+        "language_code": "ta-IN",
+        "speaker": "gokul",
+        "model": "bulbul:v3",
         "pace": 1.1,
         "speech_sample_rate": 22050,
         "enable_preprocessing": True,
     }
     assert audio.duration(audio.decode(out.audio, out.fmt)) == pytest.approx(0.5, abs=0.01)
+
+
+def test_sarvam_pace_stays_in_the_api_range_and_old_voices_are_refused():
+    rec = Recorder(body=json.loads((FIX / "sarvam_tts.json").read_text()))
+    SarvamProvider(keys, http=rec.client()).synthesize("x", "vijay", VoiceSettings(speed=3.0), "ta")
+    assert json.loads(rec.requests[0].content)["pace"] == 2.0
+    with pytest.raises(JobError):
+        SarvamProvider(keys, http=rec.client()).synthesize("x", "anushka", VoiceSettings(), "ta")
 
 
 @pytest.mark.parametrize(
@@ -117,7 +125,7 @@ def test_sarvam_request_and_audio():
 def test_service_answers_become_plain_codes(status, body, code):
     rec = Recorder(status=status, body=body)
     with pytest.raises(JobError) as e:
-        SarvamProvider(keys, http=rec.client()).synthesize("x", "anushka", VoiceSettings(), "ta")
+        SarvamProvider(keys, http=rec.client()).synthesize("x", "vijay", VoiceSettings(), "ta")
     assert e.value.code == code
     assert FAKE_KEYS["sarvam_api_key"] not in e.value.detail
 

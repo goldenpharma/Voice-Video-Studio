@@ -94,3 +94,17 @@ describe("helpers", () => {
     expect(scriptFromWords(words)).toBe("One. Two three.\n\nFour.");
   });
 });
+
+describe("owner override on a failed length check (11/12/2026)", () => {
+  const bad = [{ key: "length", level: "bad" }] as unknown as Parameters<typeof canAccept>[0];
+  it("blocks a too-short voiceover unless the owner overrides", () => {
+    expect(canAccept(bad, true).ok).toBe(false);
+    expect(canAccept(bad, true, { ownerOverride: true }).ok).toBe(true);
+  });
+  it("the override does not skip the listen tick or a check still running", () => {
+    const warn = [...bad, { key: "x", level: "warn" }] as unknown as Parameters<typeof canAccept>[0];
+    expect(canAccept(warn, false, { ownerOverride: true }).ok).toBe(false);
+    const wait = [...bad, { key: "y", level: "wait" }] as unknown as Parameters<typeof canAccept>[0];
+    expect(canAccept(wait, true, { ownerOverride: true }).ok).toBe(false);
+  });
+});

@@ -179,9 +179,12 @@ export function statusOf(rows: CheckRow[]): IntakeStatus {
 
 export type AcceptCheck = { ok: true } | { ok: false; reason: string };
 
-/** Accept voiceover: never while Length is red or the check is running; amber rows need "I have listened to these". */
-export function canAccept(rows: CheckRow[], listened: boolean): AcceptCheck {
-  if (rows.some((r) => r.level === "bad")) return { ok: false, reason: "The voiceover is too short. Add lines or re-record." };
+/**
+ * Accept voiceover: never while the check is running; amber rows need "I have listened to these". A red Length row
+ * blocks it unless the owner overrides (ticks "Use it anyway" or marked step 2 done).
+ */
+export function canAccept(rows: CheckRow[], listened: boolean, opts: { ownerOverride?: boolean } = {}): AcceptCheck {
+  if (rows.some((r) => r.level === "bad") && !opts.ownerOverride) return { ok: false, reason: "The voiceover is too short. Add lines or re-record." };
   if (rows.some((r) => r.level === "wait")) return { ok: false, reason: "Wait for the check to finish." };
   if (rows.some((r) => r.level === "warn") && !listened) return { ok: false, reason: "Tick “I have listened to these” first." };
   return { ok: true };

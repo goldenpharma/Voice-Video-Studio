@@ -31,6 +31,8 @@ export type SetStepOptions = {
   failWhat?: string | null;
   failTry?: string | null;
   skipReason?: string | null;
+  /** A rule failure: mark the step failed at once, with no automatic retry. */
+  noRetry?: boolean;
 };
 
 export type SetStepResult = { state: StepState; status: ProjectStatus; currentStep: number; autoRetry: boolean; promoted: number[] };
@@ -59,6 +61,7 @@ export async function setStep(
     failWhat: opts.failWhat,
     failTry: opts.failTry,
     skipReason: opts.skipReason,
+    noRetry: opts.noRetry,
   });
 
   const now = new Date().toISOString();

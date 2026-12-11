@@ -23,6 +23,10 @@ export const FAILURE_TEXT: Record<string, FailureText> = {
     what: "The worker and the app do not share the same secret.",
     try: "Ask the owner to paste the worker secret again in Settings.",
   },
+  worker_no_start: {
+    what: "The worker could not start - check Modal.",
+    try: "Open your Modal dashboard: the worker may be crashing or out of credit. Then press Test on the Worker card in Settings and try again.",
+  },
   worker_quiet: {
     what: "The worker went quiet.",
     try: "Try again. If it happens again, open Settings and press Test on the Worker card.",

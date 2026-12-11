@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDb } from "./helpers/fake-db";
-import { isQuiet, isSilent, jobFolder, modalCostUsd, pathInFolder, publicInput, toView, type JobRow } from "@/lib/jobs-core";
+import { isQuiet, isSilent, silentCode, jobFolder, modalCostUsd, pathInFolder, publicInput, toView, type JobRow } from "@/lib/jobs-core";
 import { jobVerdict, serverVerdict, TEST_TEXT } from "@/lib/worker-test";
 import { titleForPath } from "@/components/shell/nav";
 
@@ -51,6 +51,15 @@ describe("job rules", () => {
     expect(isQuiet(row({ status: "done", last_heard_at: ago(3600_000) }), NOW)).toBe(false);
   });
 
+  it("fails a job the worker never started after 6 minutes, and a started one after 10", () => {
+    const waiting = (ms: number) => row({ status: "queued", started_at: null, last_heard_at: null, created_at: ago(ms) });
+    expect(silentCode(waiting(5 * 60_000 + 59_000), NOW)).toBeNull();
+    expect(silentCode(waiting(6 * 60_000), NOW)).toBe("worker_no_start");
+    expect(silentCode(row({ last_heard_at: ago(7 * 60_000) }), NOW)).toBeNull();
+    expect(silentCode(row({ last_heard_at: ago(10 * 60_000) }), NOW)).toBe("worker_quiet");
+    expect(silentCode(row({ status: "failed", last_heard_at: null, started_at: null, created_at: ago(3600_000) }), NOW)).toBeNull();
+  });
+
   it("job folder is the project folder, else the tool folder", () => {
     expect(jobFolder({ project_id: "p1" }, { tool: "system" })).toBe("projects/p1/");
     expect(jobFolder({ project_id: null }, { tool: "system" })).toBe("tools/system/");
@@ -90,6 +99,13 @@ describe("a job silent for 10 minutes", () => {
     expect(v).toMatchObject({ status: "failed", errorWhat: "The worker went quiet.", errorCode: "worker_quiet" });
     expect(db.rows("jobs")[0]).toMatchObject({ status: "failed", attempt: 1 });
   });
+  it("says the worker could not start when it never reported at all (after 6 minutes)", async () => {
+    const created = new Date(Date.now() - 7 * 60_000).toISOString();
+    db.rows("jobs").push({ ...row(), status: "queued", started_at: null, last_heard_at: null, created_at: created });
+    const v = await jobs.getJobView(row().id);
+    expect(v).toMatchObject({ status: "failed", errorWhat: "The worker could not start - check Modal.", errorCode: "worker_no_start" });
+    expect(db.rows("jobs")).toHaveLength(1);
+  });
   it("is not retried automatically", async () => {
     db.rows("jobs").push({ ...row(), last_heard_at: new Date(Date.now() - 11 * 60_000).toISOString() });
     await jobs.listJobViews("running");
@@ -120,5 +136,30 @@ describe("Worker Test words", () => {
   });
   it("grey when nothing is saved", () => {
     expect(serverVerdict({ state: "not_connected" })).toMatchObject({ tone: "grey", text: "Not connected yet — add your key in Settings" });
+  });
+});
+
+describe("Try again on a Claude job uses today's Settings (11/12/2026)", () => {
+  const now = { model: "claude-sonnet-5-5", inPerMtok: 2, outPerMtok: 10, searchPer1000: 10, usdInrRate: 95 };
+  it("swaps in the current model and prices and re-prices the money held", async () => {
+    const { withCurrentClaude } = await import("@/lib/jobs-core");
+    const input = {
+      project_id: "p1",
+      model: "claude-sonnet-4-5",
+      prices: { in_per_mtok: 3, out_per_mtok: 15, search_per_1000: 10 },
+      usd_inr_rate: 90,
+      _spend: { meter: "claude", provider: "anthropic", action: "scene_plan", amountInr: 27, amountUsd: 0.3 },
+    };
+    const r = withCurrentClaude(input, now)!;
+    expect(r.input.model).toBe("claude-sonnet-5-5");
+    expect(r.input.prices).toEqual({ in_per_mtok: 2, out_per_mtok: 10, search_per_1000: 10 });
+    expect(r.input.usd_inr_rate).toBe(95);
+    expect(r.input.project_id).toBe("p1");
+    expect(r.spend?.amountUsd).toBeCloseTo(0.2, 6);
+    expect(r.spend?.amountInr).toBeCloseTo(19, 2);
+  });
+  it("leaves jobs that are not Claude jobs alone", async () => {
+    const { withCurrentClaude } = await import("@/lib/jobs-core");
+    expect(withCurrentClaude({ text: "hello", voice: "adam" }, now)).toBeNull();
   });
 });

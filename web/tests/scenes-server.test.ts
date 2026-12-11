@@ -203,7 +203,7 @@ describe("STOP 1 — only the owner approves", () => {
     seed();
     await planned();
     role = "owner";
-    expect(await stepAction(P, 4, "approve")).toEqual({ ok: true, message: "Scene plan approved." });
+    expect(await stepAction(P, 4, "approve")).toMatchObject({ ok: true, message: "Scene plan approved." });
     const a = db.rows("approvals")[0]!;
     expect(a).toMatchObject({ stop_no: 1, decision: "approved", decided_by: "m1" });
     expect((a.summary_lines as string[])[0]).toBe("4 scenes for 0:20 — about one every 5 seconds.");

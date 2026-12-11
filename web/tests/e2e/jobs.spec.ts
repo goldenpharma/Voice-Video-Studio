@@ -66,6 +66,7 @@ test("Jobs page shows a running job with its sentence and a failed one with what
             error_try: "Try again in a minute. If it keeps failing, open Settings and press Test on the Worker card.",
             finished_at: now,
           },
+          { ...base, id: crypto.randomUUID(), title: `Stopped job ${tag}`, status: "cancelled", percent: 10, message: "Stopped", finished_at: now },
         ],
       },
     });
@@ -76,6 +77,9 @@ test("Jobs page shows a running job with its sentence and a failed one with what
     const failed = page.getByTestId("job-card").filter({ hasText: `Broken job ${tag}` });
     await expect(failed.getByText("Try this instead:", { exact: false })).toBeVisible();
     await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
+    const stopped = page.getByTestId("job-card").filter({ hasText: `Stopped job ${tag}` });
+    await expect(stopped.getByText("This job was stopped before it finished.")).toBeVisible();
+    await expect(stopped.getByRole("button", { name: "Start again" })).toBeVisible();
     await expectNoSideScroll(page);
 
     await open(page, "/jobs?filter=failed");

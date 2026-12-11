@@ -101,9 +101,9 @@ async function brandMap(channelId: string): Promise<Record<string, string>> {
 
 // ---------------------------------------------------------------- steps
 
+/** A check rule failed (e.g. too short): the step is failed once, never retried automatically (it would fail the same way). */
 async function failStep(projectId: string, no: number, what: string, tryText: string, actor: Actor): Promise<void> {
-  const r = await setStep(projectId, no, "failed", undefined, { actor, failWhat: what, failTry: tryText });
-  if (r.autoRetry) await setStep(projectId, no, "failed", undefined, { actor, failWhat: what, failTry: tryText, activity: null });
+  await setStep(projectId, no, "failed", undefined, { actor, failWhat: what, failTry: tryText, noRetry: true });
 }
 
 /** A new or replaced voiceover re-opens steps 2–3 (step 10 wiring). Later built items compare against voiceover_changed_at. */
@@ -448,17 +448,20 @@ export async function onAlignComplete(job: JobRow, result: Record<string, unknow
 
 // ---------------------------------------------------------------- accept, changed lines
 
-export async function acceptVoiceover(member: Member, voiceoverId: string, listened: boolean): Promise<Ok | Fail> {
+export async function acceptVoiceover(member: Member, voiceoverId: string, listened: boolean, override = false): Promise<Ok | Fail> {
   const vo = await getVoiceover(voiceoverId);
   if (!vo || !vo.is_current) return NOT_HERE;
   if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted after 24 hours. Upload it again to continue." };
   const rows = checkRows(vo);
-  const can = canAccept(rows, listened);
+  const steps = await getSteps(vo.project_id);
+  // Only the owner can use a voiceover that failed a rule: by ticking "Use it anyway" or by marking step 2 done.
+  const ownerOverride = member.role === "owner" && (override || steps.find((s) => s.step_no === 2)?.state === "done");
+  const can = canAccept(rows, listened, { ownerOverride });
   if (!can.ok) return { ok: false, error: can.reason };
   const actor = actorOf(member);
   await patchVoiceover(vo.id, { accepted_by: member.id, accepted_at: new Date().toISOString(), intake_report: { ...vo.intake_report, listened } });
-  const summary = acceptSummary(Number(vo.duration_seconds ?? 0), rows);
-  const steps = await getSteps(vo.project_id);
+  const overridden = rows.some((r) => r.level === "bad");
+  const summary = overridden ? `${acceptSummary(Number(vo.duration_seconds ?? 0), rows)}; used by the owner although it failed the length check` : acceptSummary(Number(vo.duration_seconds ?? 0), rows);
   if (steps.find((s) => s.step_no === 2)?.state !== "done") await setStep(vo.project_id, 2, "done", summary, { actor });
   await autoTickStep3(vo.project_id, actor);
   return { ok: true, message: summary + "." };
@@ -573,6 +576,8 @@ export async function onSpliceComplete(job: JobRow, result: Record<string, unkno
 
 export type VoiceoverView = {
   vo: VoiceoverRow;
+  /** Step 2 is marked done (the owner's "Mark done" counts as using a failed voiceover anyway). */
+  step2Done: boolean;
   expired: boolean;
   expiresAt: string | null;
   job: JobView | null;
@@ -582,9 +587,9 @@ export type VoiceoverView = {
 export async function voiceoverView(projectId: string): Promise<VoiceoverView | null> {
   const vo = await getCurrentVoiceover(projectId);
   if (!vo) return null;
-  const [orig, job, align] = await Promise.all([fileState(vo.original_path), vo.job_id ? loadJob(vo.job_id) : Promise.resolve(null), getAlignment(projectId)]);
+  const [orig, job, align, steps] = await Promise.all([fileState(vo.original_path), vo.job_id ? loadJob(vo.job_id) : Promise.resolve(null), getAlignment(projectId), getSteps(projectId)]);
   const sentences = align && align.voiceover_id === vo.id ? effectiveSentences(align.sentences, align.overrides).map((s) => ({ i: s.i, text: s.text, t0: s.t0, t1: s.t1 })) : [];
-  return { vo, expired: fileGone(orig), expiresAt: orig?.expires_at ?? null, job: job ? toView(job) : null, sentences };
+  return { vo, step2Done: steps.find((s) => s.step_no === 2)?.state === "done", expired: fileGone(orig), expiresAt: orig?.expires_at ?? null, job: job ? toView(job) : null, sentences };
 }
 
 /** True when the browser's upload really landed in storage. */

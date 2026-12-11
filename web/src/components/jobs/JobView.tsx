@@ -81,9 +81,20 @@ export function JobCardView({
         />
       )}
 
+      {job.status === "cancelled" && onRetry ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="flex-1 text-sm text-zinc-500 dark:text-zinc-400">This job was stopped before it finished.</p>
+          <Button variant="secondary" onClick={() => void onRetry()}>
+            Start again
+          </Button>
+        </div>
+      ) : null}
+
       {active && job.quiet ? (
         <p className="text-sm text-amber-700 dark:text-amber-400" role="status">
-          Still working… no news for a while.
+          {job.status === "queued" && !job.startedAt
+            ? "The worker has not started yet. If it does not start within about 6 minutes, this job stops and says why."
+            : "Still working… no news for a while."}
         </p>
       ) : null}
 

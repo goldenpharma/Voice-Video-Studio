@@ -54,6 +54,8 @@ export type JobView = {
 
 export const QUIET_AFTER_MS = 90_000;
 export const SILENT_FAIL_AFTER_MS = 10 * 60_000;
+/** The worker sends its first news before it loads any model, so this long with none means it never started. */
+export const NOT_STARTED_FAIL_AFTER_MS = 6 * 60_000;
 export const POLL_MS = 4_000;
 
 export const STATE_LABELS: Record<JobStatus, string> = {
@@ -77,9 +79,28 @@ export function isQuiet(job: Pick<JobRow, "status" | "last_heard_at" | "started_
   return isActive(job.status) && now - lastNews(job) >= QUIET_AFTER_MS;
 }
 
-/** Ten minutes with no news: the job is marked failed when it is next looked at (no extra scheduled job). */
-export function isSilent(job: Pick<JobRow, "status" | "last_heard_at" | "started_at" | "created_at">, now = Date.now()): boolean {
-  return isActive(job.status) && now - lastNews(job) >= SILENT_FAIL_AFTER_MS;
+type SilenceFields = Pick<JobRow, "status" | "last_heard_at" | "started_at" | "created_at">;
+
+/** True while the worker has never reported on this job (it may not have started at all). */
+export function neverHeard(job: SilenceFields): boolean {
+  return job.status === "queued" && !job.last_heard_at && !job.started_at;
+}
+
+/**
+ * Why a job should now be marked failed for silence, or null. Checked when the job is next looked at
+ * (no extra scheduled job): 6 minutes with no word at all means the worker could not start;
+ * 10 minutes with no news after it started means it went quiet.
+ */
+export function silentCode(job: SilenceFields, now = Date.now()): "worker_no_start" | "worker_quiet" | null {
+  if (!isActive(job.status)) return null;
+  const silentFor = now - lastNews(job);
+  if (neverHeard(job) && silentFor >= NOT_STARTED_FAIL_AFTER_MS) return "worker_no_start";
+  if (silentFor >= SILENT_FAIL_AFTER_MS) return "worker_quiet";
+  return null;
+}
+
+export function isSilent(job: SilenceFields, now = Date.now()): boolean {
+  return silentCode(job, now) !== null;
 }
 
 /** The storage folder a job may write to and read from: its project, else its tool folder. */
@@ -128,4 +149,37 @@ export function toView(job: JobRow, names: { member?: string | null; project?: s
     quiet: isQuiet(job, now),
     result: job.status === "done" ? job.result : null,
   };
+}
+
+/** The Claude settings a Claude job is sent with (the same shape as ClaudePrices in claude-core). */
+export type ClaudeNow = { model: string; inPerMtok: number; outPerMtok: number; searchPer1000: number; usdInrRate: number };
+
+type SpendLike = { meter: string; provider: string; action: string; amountInr: number; amountUsd?: number | null };
+
+/**
+ * "Try again" on a Claude job re-reads Settings: the model and prices it is sent with are today's, not the ones
+ * the failed job carried (a model fixed in Settings must not fail again with bad_model). The money reserved is
+ * re-priced the same way: the old estimate scaled by the larger of the input/output price changes.
+ */
+export function withCurrentClaude(
+  input: Record<string, unknown>,
+  now: ClaudeNow,
+): { input: Record<string, unknown>; spend: SpendLike | null } | null {
+  if (typeof input.model !== "string" || !input.prices || typeof input.prices !== "object") return null;
+  const old = input.prices as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+  const oldIn = num(old.in_per_mtok);
+  const oldOut = num(old.out_per_mtok);
+  const factor = Math.max(oldIn ? now.inPerMtok / oldIn : 1, oldOut ? now.outPerMtok / oldOut : 1);
+  const next: Record<string, unknown> = {
+    ...input,
+    model: now.model,
+    prices: { in_per_mtok: now.inPerMtok, out_per_mtok: now.outPerMtok, search_per_1000: now.searchPer1000 },
+    usd_inr_rate: now.usdInrRate,
+  };
+  const spend = (input._spend as SpendLike | undefined) ?? null;
+  if (!spend || spend.meter !== "claude") return { input: next, spend };
+  const usd = typeof spend.amountUsd === "number" ? Math.round(spend.amountUsd * factor * 1e6) / 1e6 : null;
+  const inr = usd !== null ? Math.round(usd * now.usdInrRate * 100) / 100 : Math.round(spend.amountInr * factor * 100) / 100;
+  return { input: next, spend: { ...spend, amountInr: inr, ...(usd !== null ? { amountUsd: usd } : {}) } };
 }

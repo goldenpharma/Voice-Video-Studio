@@ -112,3 +112,35 @@ test("sidebar search finds a video by part of its title", async ({ page, request
   await results.getByRole("link", { name: new RegExp(title) }).click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });
+
+test("skipping a step with a reason saves it, shows it at once and logs it in Activity", async ({ page, request }, info) => {
+  const title = `Skip me ${info.project.name}`;
+  const id = await seedProject(request, { title, channel: "the-vanishing-road", status: "draft", currentStep: 1 });
+  await open(page, `/projects/${id}`);
+  // Step 1 is the current step, so it is already open.
+  await page.locator("#step-1").getByRole("button", { name: "Skip" }).click();
+  const dialog = page.getByRole("dialog", { name: "Skip this step?" });
+  await dialog.getByLabel("Why are you skipping it? (one line)").fill("Script written by hand");
+  await dialog.getByRole("button", { name: "Skip step" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#step-1").getByText("Skipped: Script written by hand")).toBeVisible();
+  await expect(page.getByText(/skipped Fact check: Script written by hand/)).toBeVisible();
+});
+
+test("video and Settings sections open with the keyboard and with a script's click", async ({ page, request }, info) => {
+  const id = await seedProject(request, { title: `Tabs ${info.project.name}`, channel: "the-vanishing-road", status: "draft", currentStep: 1 });
+  await open(page, `/projects/${id}`);
+  const sections = page.getByRole("navigation", { name: "Video sections" });
+  await expect(sections.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+  await sections.getByRole("link", { name: "Script" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/tab=script/);
+  await expect(sections.getByRole("link", { name: "Script" })).toHaveAttribute("aria-current", "page");
+  // What a screen reader or automation does: a click event with no pointer.
+  await sections.getByRole("link", { name: "Voice" }).evaluate((el: HTMLElement) => el.click());
+  await expect(page).toHaveURL(/tab=voice/);
+
+  await open(page, "/settings");
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "About" }).evaluate((el: HTMLElement) => el.click());
+  await expect(page).toHaveURL(/tab=about/);
+});
