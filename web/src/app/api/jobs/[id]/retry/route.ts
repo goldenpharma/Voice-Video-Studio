@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiMember } from "@/lib/api-member";
-import { retryJob } from "@/lib/jobs";
+import { loadJob, retryJob } from "@/lib/jobs";
+import { relinkPlanJob } from "@/lib/scenes";
 import { retryTake, takeIdForJob } from "@/lib/voice-takes";
 
 export const runtime = "nodejs";
@@ -19,8 +20,11 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       if (!t.ok) return NextResponse.json({ ok: false, error: t.error }, { status: 400 });
       return NextResponse.json({ ok: true, jobId: t.jobId });
     }
+    const before = await loadJob(id);
     const r = await retryJob(id, { id: me.id, name: me.display_name || me.email });
     if (!r.ok) return NextResponse.json({ ok: false, reason: r.reason, error: r.message }, { status: r.reason === "not_connected" ? 409 : 400 });
+    // A scene plan saves only its own job's result: point the plan at the new job.
+    if (before?.type === "llm.scene_plan") await relinkPlanJob(id, r.jobId);
     return NextResponse.json({ ok: true, jobId: r.jobId });
   } catch {
     return NextResponse.json({ ok: false, error: "Could not start the job again. Try again." }, { status: 500 });

@@ -86,7 +86,7 @@ function WhatsNext({ projectId, steps, current, isOwner, status }: { projectId: 
     line = "This video is finished. Nice work.";
     button = { href: "/", label: "Go Home" };
   } else if (failed) {
-    line = `${info.name} failed twice. Read what failed and what to try instead.`;
+    line = (failed.fail_count ?? 0) >= 2 ? `${info.name} failed twice. Read what failed and what to try instead.` : `${info.name} did not pass. Read what failed and what to try instead.`;
   } else if (waiting) {
     line = isOwner ? `${info.name} is waiting for your approval.` : `${info.name} is waiting for the owner.`;
     button = { href: `#step-${info.no}`, label: isOwner ? "Review and approve" : "Show step" };

@@ -26,6 +26,7 @@ import { UploadDrop } from "./UploadDrop";
 
 export type VoiceoverViewData = {
   vo: VoiceoverRow;
+  step2Done?: boolean;
   expired: boolean;
   expiresAt: string | null;
   job: JobView | null;
@@ -249,6 +250,7 @@ export function VoiceoverPanel({ projectId, isOwner, workerOn, canMakeLine, view
   const listenId = useId();
   const [showUpload, setShowUpload] = useState(false);
   const [listened, setListened] = useState(false);
+  const [useAnyway, setUseAnyway] = useState(false);
   const [replacing, setReplacing] = useState<{ i: number; text: string } | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -286,7 +288,9 @@ export function VoiceoverPanel({ projectId, isOwner, workerOn, canMakeLine, view
 
   const rows = checkRows(vo);
   const anyWarn = rows.some((r) => r.level === "warn");
-  const can = canAccept(rows, listened);
+  const failedRule = rows.some((r) => r.level === "bad");
+  const ownerOverride = isOwner && (useAnyway || Boolean(view?.step2Done));
+  const can = canAccept(rows, listened, { ownerOverride });
   const accepted = Boolean(vo.accepted_at);
   const exp = formatExpiresIn(view!.expiresAt);
   const runs = vo.intake_report?.unmatchedRuns ?? [];
@@ -302,7 +306,7 @@ export function VoiceoverPanel({ projectId, isOwner, workerOn, canMakeLine, view
     });
   const accept = () =>
     start(async () => {
-      const r = await acceptVoiceoverAction(vo.id, listened);
+      const r = await acceptVoiceoverAction(vo.id, listened, ownerOverride);
       if (!r.ok) return toast(r.error, "error");
       toast(r.message ?? "Voiceover accepted.", "ok");
       refresh();
@@ -439,6 +443,12 @@ export function VoiceoverPanel({ projectId, isOwner, workerOn, canMakeLine, view
                 <label htmlFor={listenId} className="flex min-h-11 items-center gap-2 text-sm">
                   <input id={listenId} type="checkbox" className="h-5 w-5" checked={listened} onChange={(e) => setListened(e.target.checked)} />
                   I have listened to these
+                </label>
+              ) : null}
+              {failedRule && isOwner && !view?.step2Done ? (
+                <label className="flex min-h-11 items-center gap-2 text-sm">
+                  <input type="checkbox" className="h-5 w-5" checked={useAnyway} onChange={(e) => setUseAnyway(e.target.checked)} />
+                  Use it anyway (owner)
                 </label>
               ) : null}
               <div className="flex flex-1 flex-wrap items-center gap-3 sm:justify-end">

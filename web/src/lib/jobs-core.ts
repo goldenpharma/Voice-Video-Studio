@@ -150,3 +150,36 @@ export function toView(job: JobRow, names: { member?: string | null; project?: s
     result: job.status === "done" ? job.result : null,
   };
 }
+
+/** The Claude settings a Claude job is sent with (the same shape as ClaudePrices in claude-core). */
+export type ClaudeNow = { model: string; inPerMtok: number; outPerMtok: number; searchPer1000: number; usdInrRate: number };
+
+type SpendLike = { meter: string; provider: string; action: string; amountInr: number; amountUsd?: number | null };
+
+/**
+ * "Try again" on a Claude job re-reads Settings: the model and prices it is sent with are today's, not the ones
+ * the failed job carried (a model fixed in Settings must not fail again with bad_model). The money reserved is
+ * re-priced the same way: the old estimate scaled by the larger of the input/output price changes.
+ */
+export function withCurrentClaude(
+  input: Record<string, unknown>,
+  now: ClaudeNow,
+): { input: Record<string, unknown>; spend: SpendLike | null } | null {
+  if (typeof input.model !== "string" || !input.prices || typeof input.prices !== "object") return null;
+  const old = input.prices as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+  const oldIn = num(old.in_per_mtok);
+  const oldOut = num(old.out_per_mtok);
+  const factor = Math.max(oldIn ? now.inPerMtok / oldIn : 1, oldOut ? now.outPerMtok / oldOut : 1);
+  const next: Record<string, unknown> = {
+    ...input,
+    model: now.model,
+    prices: { in_per_mtok: now.inPerMtok, out_per_mtok: now.outPerMtok, search_per_1000: now.searchPer1000 },
+    usd_inr_rate: now.usdInrRate,
+  };
+  const spend = (input._spend as SpendLike | undefined) ?? null;
+  if (!spend || spend.meter !== "claude") return { input: next, spend };
+  const usd = typeof spend.amountUsd === "number" ? Math.round(spend.amountUsd * factor * 1e6) / 1e6 : null;
+  const inr = usd !== null ? Math.round(usd * now.usdInrRate * 100) / 100 : Math.round(spend.amountInr * factor * 100) / 100;
+  return { input: next, spend: { ...spend, amountInr: inr, ...(usd !== null ? { amountUsd: usd } : {}) } };
+}

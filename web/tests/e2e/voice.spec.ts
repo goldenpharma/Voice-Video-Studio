@@ -89,7 +89,7 @@ test("Channel profile picks a default voice from the library", async ({ page }) 
   await expect(picker).toBeVisible();
   await expect(picker.locator("option", { hasText: "Heart" })).toHaveCount(1);
   // Tamil voices are not offered for an English channel; paid voices without a key are not offered at all.
-  await expect(picker.locator("option", { hasText: "Anushka" })).toHaveCount(0);
+  await expect(picker.locator("option", { hasText: "Vijay" })).toHaveCount(0);
   await expect(picker.locator("option", { hasText: "Kore" })).toHaveCount(0);
   await expectNoSideScroll(page);
 });

@@ -82,7 +82,7 @@ const tables = {
     voice("20000000-0000-4000-8000-000000000001", "kokoro", "af_heart", "Heart", "Warm narrator", "American", "Documentary"),
     voice("20000000-0000-4000-8000-000000000002", "kokoro", "am_michael", "Michael", "Deep storyteller", "American", "Storytelling"),
     voice("20000000-0000-4000-8000-000000000003", "google_chirp", "en-US-Chirp3-HD-Kore", "Kore", "Clear announcer", "American", "Announcer", { is_paid: true }),
-    voice("20000000-0000-4000-8000-000000000004", "sarvam", "anushka", "Anushka", "Friendly", "Indian", "Tamil", { is_paid: true, language: "ta" }),
+    voice("20000000-0000-4000-8000-000000000004", "sarvam", "vijay", "Vijay", "Narration", "Indian", "Tamil", { is_paid: true, language: "ta" }),
   ],
   voice_favourites: [],
   voice_takes: [],

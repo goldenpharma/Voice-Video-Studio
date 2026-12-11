@@ -316,7 +316,7 @@ def list_remote(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
 
 
 # One word per service for Settings → Test (Sarvam costs well under ₹1).
-TEST_WORDS = {"google_chirp": ("Hello.", "en-US-Chirp3-HD-Kore", "en-US"), "sarvam": ("வணக்கம்.", "anushka", "ta")}
+TEST_WORDS = {"google_chirp": ("Hello.", "en-US-Chirp3-HD-Kore", "en-US"), "sarvam": ("வணக்கம்.", "vijay", "ta")}
 
 
 def key_test(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:

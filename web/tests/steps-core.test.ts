@@ -192,3 +192,15 @@ describe("status pills", () => {
     expect(currentStep(withStates({ 1: "done", 2: "skipped" }))).toBe(3);
   });
 });
+
+describe("rule failures do not retry by themselves (11/12/2026)", () => {
+  it("a first failure retries, but not when the change says noRetry", () => {
+    const steps = withStates(all("done", [1]));
+    const plain = applyStepChange(steps, 2, { state: "failed", failWhat: "Too short" });
+    expect(plain.steps.find((s) => s.step_no === 2)?.state).not.toBe("failed");
+    const rule = applyStepChange(steps, 2, { state: "failed", failWhat: "Too short", noRetry: true });
+    const row = rule.steps.find((s) => s.step_no === 2)!;
+    expect(row.state).toBe("failed");
+    expect(row.fail_count).toBe(1);
+  });
+});

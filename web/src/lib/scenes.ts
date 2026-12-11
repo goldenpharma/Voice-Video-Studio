@@ -110,7 +110,22 @@ export async function getPlan(projectId: string): Promise<PlanRow | null> {
   const { data, error } = await studioDb().from("scene_plans").select(PLAN_COLUMNS).eq("project_id", projectId).order("version", { ascending: false }).limit(1);
   if (error) throw new Error("Could not read the scene plan");
   const row = ((data ?? []) as PlanRow[])[0];
-  return row ? { ...row, summary_lines: row.summary_lines ?? [], counts: row.counts ?? {} } : null;
+  if (!row) return null;
+  const plan: PlanRow = { ...row, summary_lines: row.summary_lines ?? [], counts: row.counts ?? {} };
+  return settleFailedPlanning(plan);
+}
+
+/**
+ * A plan still marked "Planning" whose Claude job failed or was stopped is not being planned any more: it goes
+ * back to a draft, so 'Plan scenes with Claude', 'Plan this chapter' and 'Start by hand' work again. The job
+ * link is kept, so the failure card still says what went wrong.
+ */
+async function settleFailedPlanning(plan: PlanRow): Promise<PlanRow> {
+  if (plan.status !== "planning" || !plan.job_id) return plan;
+  const job = await loadJob(plan.job_id);
+  if (!job || (job.status !== "failed" && job.status !== "cancelled")) return plan;
+  const { error } = await studioDb().from("scene_plans").update({ status: "draft", updated_at: new Date().toISOString() }).eq("id", plan.id).eq("status", "planning");
+  return error ? plan : { ...plan, status: "draft" };
 }
 
 export async function listScenes(planId: string): Promise<SceneRow[]> {
@@ -540,6 +555,17 @@ async function refreshPlan(ctx: Ctx, planIn: PlanRow, actor: Actor): Promise<{ r
     await setStep(ctx.project.id, 4, "needs_owner", lines.join("\n"), { actor, activity: `${REAPPROVAL_MESSAGE}. ${why ?? ""}`.trim() });
   }
   return { reopened, why };
+}
+
+/**
+ * "Try again" on a failed planning job starts a new job: the plan follows it (job link and "Planning"), so its
+ * result is saved into the plan. Only when the plan still points at the failed job (nothing newer started).
+ */
+export async function relinkPlanJob(oldJobId: string, newJobId: string): Promise<void> {
+  await studioDb()
+    .from("scene_plans")
+    .update({ job_id: newJobId, status: "planning", updated_at: new Date().toISOString() })
+    .eq("job_id", oldJobId);
 }
 
 /** Saves a finished planning job into the plan (once: the plan's job link is claimed first). */

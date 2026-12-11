@@ -92,12 +92,12 @@ export async function checkAgainAction(voiceoverId: string): Promise<ActionResul
   }
 }
 
-export async function acceptVoiceoverAction(voiceoverId: string, listened: boolean): Promise<ActionResult> {
+export async function acceptVoiceoverAction(voiceoverId: string, listened: boolean, override = false): Promise<ActionResult> {
   const me = await requireMember();
   try {
     const vo = await forVoiceover(voiceoverId);
     if (!vo || !(await openProject(vo.project_id))) return fail("That voiceover is not here.");
-    const r = await acceptVoiceover(me, voiceoverId, Boolean(listened));
+    const r = await acceptVoiceover(me, voiceoverId, Boolean(listened), override === true);
     revalidatePath(`/projects/${vo.project_id}`);
     revalidatePath("/");
     return r.ok ? { ok: true, message: r.message } : fail(r.error);

@@ -141,7 +141,7 @@ function ClaudePricesCard({ settings }: { settings: StudioSettings }) {
           save();
         }}
       >
-        <TextField label="Claude model" hint="For example claude-sonnet-4-5." value={model} onChange={(e) => setModel(e.target.value)} error={error?.field === "claude_model" ? error.text : null} />
+        <TextField label="Claude model" hint="For example claude-sonnet-5-5 ($2 in, $10 out per million tokens). It is checked with Claude when you save." value={model} onChange={(e) => setModel(e.target.value)} error={error?.field === "claude_model" ? error.text : null} />
         {PRICE_FIELDS.map((f) => (
           <TextField
             key={f.key}

@@ -82,7 +82,7 @@ beforeEach(() => {
   started.length = 0;
   db.rows("voices").push(
     voice(KOKORO, "kokoro", "af_heart"),
-    voice(SARVAM, "sarvam", "anushka"),
+    voice(SARVAM, "sarvam", "vijay"),
     voice(CLONE, "chatterbox", "clone-1", { sample_path: "tools/voice/sample.wav" }),
   );
   db.rows("price_table").push({ key: "sarvam.tts", price_inr: 0.0015, price_usd: null, free_units_per_month: 0 });

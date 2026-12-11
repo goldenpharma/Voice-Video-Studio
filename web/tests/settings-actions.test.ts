@@ -23,6 +23,8 @@ vi.mock("@/lib/settings", () => ({ saveSettings, getSettings: vi.fn() }));
 vi.mock("@/lib/team", () => ({ updateMember, listMembers, findMemberByEmail: vi.fn(), insertMember: vi.fn() }));
 vi.mock("@/lib/auth-admin", () => ({ createLoginIfMissing: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ writeAudit: vi.fn() }));
+const checkClaudeModel = vi.fn<(m: string) => Promise<string>>(async () => "ok");
+vi.mock("@/lib/claude-model-check", () => ({ checkClaudeModel: (m: string) => checkClaudeModel(m) }));
 
 const actions = await import("@/app/(app)/settings/actions");
 
@@ -72,7 +74,7 @@ describe("settings actions are owner-only on the server", () => {
 });
 
 describe("Claude model and prices (Phase 6)", () => {
-  const good = { claude_model: "claude-sonnet-4-5", claude_price_in_usd_per_mtok: 3, claude_price_out_usd_per_mtok: 15, claude_search_usd_per_1000: 10 };
+  const good = { claude_model: "claude-sonnet-5-5", claude_price_in_usd_per_mtok: 2, claude_price_out_usd_per_mtok: 10, claude_search_usd_per_1000: 10 };
 
   it("is owner-only", async () => {
     role = "editor";
@@ -86,7 +88,19 @@ describe("Claude model and prices (Phase 6)", () => {
     expect(await actions.saveClaudePricesAction({ ...good, claude_price_out_usd_per_mtok: -1 })).toMatchObject({ ok: false, field: "claude_price_out_usd_per_mtok" });
     const { getSettings } = await import("@/lib/settings");
     vi.mocked(getSettings).mockResolvedValue({ ...good, claude_model: "claude-haiku-4-5" } as never);
-    expect(await actions.saveClaudePricesAction(good)).toEqual({ ok: true, message: "Saved." });
+    expect(await actions.saveClaudePricesAction(good)).toEqual({ ok: true, message: "Saved. Claude knows this model." });
     expect(saveSettings).toHaveBeenCalledWith(good, "u1");
+  });
+
+  it("checks the model name with Claude and refuses one Claude does not know", async () => {
+    role = "owner";
+    checkClaudeModel.mockResolvedValueOnce("unknown_model");
+    expect(await actions.saveClaudePricesAction({ ...good, claude_model: "claude-sonnet-4-5" })).toMatchObject({ ok: false, field: "claude_model" });
+    expect(saveSettings).not.toHaveBeenCalled();
+    const { getSettings } = await import("@/lib/settings");
+    vi.mocked(getSettings).mockResolvedValue(good as never);
+    checkClaudeModel.mockResolvedValueOnce("no_key");
+    expect(await actions.saveClaudePricesAction(good)).toMatchObject({ ok: true, message: expect.stringContaining("Add the Claude key") });
+    expect(saveSettings).toHaveBeenCalled();
   });
 });

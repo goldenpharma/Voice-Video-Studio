@@ -63,7 +63,7 @@ beforeEach(() => {
   db.rows("channels").push({ ...base, seed: null });
   db.rows("voices").push(
     { id: VOICE, provider: "kokoro", provider_voice_id: "am_michael", name: "Michael", language: "en-US", enabled: true, is_clone: false },
-    { id: TAMIL, provider: "sarvam", provider_voice_id: "anushka", name: "Anushka", language: "ta", enabled: true, is_clone: false },
+    { id: TAMIL, provider: "sarvam", provider_voice_id: "vijay", name: "Vijay", language: "ta", enabled: true, is_clone: false },
   );
   role = "owner";
 });

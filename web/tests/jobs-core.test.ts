@@ -138,3 +138,28 @@ describe("Worker Test words", () => {
     expect(serverVerdict({ state: "not_connected" })).toMatchObject({ tone: "grey", text: "Not connected yet — add your key in Settings" });
   });
 });
+
+describe("Try again on a Claude job uses today's Settings (11/12/2026)", () => {
+  const now = { model: "claude-sonnet-5-5", inPerMtok: 2, outPerMtok: 10, searchPer1000: 10, usdInrRate: 95 };
+  it("swaps in the current model and prices and re-prices the money held", async () => {
+    const { withCurrentClaude } = await import("@/lib/jobs-core");
+    const input = {
+      project_id: "p1",
+      model: "claude-sonnet-4-5",
+      prices: { in_per_mtok: 3, out_per_mtok: 15, search_per_1000: 10 },
+      usd_inr_rate: 90,
+      _spend: { meter: "claude", provider: "anthropic", action: "scene_plan", amountInr: 27, amountUsd: 0.3 },
+    };
+    const r = withCurrentClaude(input, now)!;
+    expect(r.input.model).toBe("claude-sonnet-5-5");
+    expect(r.input.prices).toEqual({ in_per_mtok: 2, out_per_mtok: 10, search_per_1000: 10 });
+    expect(r.input.usd_inr_rate).toBe(95);
+    expect(r.input.project_id).toBe("p1");
+    expect(r.spend?.amountUsd).toBeCloseTo(0.2, 6);
+    expect(r.spend?.amountInr).toBeCloseTo(19, 2);
+  });
+  it("leaves jobs that are not Claude jobs alone", async () => {
+    const { withCurrentClaude } = await import("@/lib/jobs-core");
+    expect(withCurrentClaude({ text: "hello", voice: "adam" }, now)).toBeNull();
+  });
+});

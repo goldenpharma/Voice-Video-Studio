@@ -159,6 +159,8 @@ export function checkAction(steps: Step[], no: number, action: StepAction, role:
 
 export type StepChange = {
   state: StepState;
+  /** A rule failure (e.g. the voiceover is too short): trying again would fail the same way, so no automatic retry. */
+  noRetry?: boolean;
   summary?: string | null;
   failWhat?: string | null;
   failTry?: string | null;
@@ -197,7 +199,7 @@ export function applyStepChange(steps: Step[], no: number, change: StepChange): 
     next.fail_count = current.fail_count + 1;
     next.fail_what = change.failWhat ?? current.fail_what ?? "This step did not finish.";
     next.fail_try = change.failTry ?? current.fail_try ?? null;
-    if (next.fail_count < 2) {
+    if (next.fail_count < 2 && !change.noRetry) {
       next.state = "running";
       autoRetry = true;
     }

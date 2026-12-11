@@ -10,6 +10,7 @@ import { getWorkerConfig, type WorkerConfig } from "@/lib/worker-config";
 import { postSigned } from "@/lib/worker-client";
 import { jobTypeDef, type SpendSpec } from "@/lib/job-types";
 import { failureText, isRetryable } from "@/lib/job-errors";
+import { loadClaudePrices } from "@/lib/claude-money";
 import {
   DEFAULT_MODAL_PRICES,
   isActive,
@@ -17,6 +18,7 @@ import {
   modalCostUsd,
   publicInput,
   toView,
+  withCurrentClaude,
   type JobRow,
   type JobView,
   type ModalPrices,
@@ -373,7 +375,14 @@ export async function retryJob(id: string, actor: Actor): Promise<StartJobResult
   const job = await loadJob(id);
   if (!job) return { ok: false, reason: "failed", message: "That job is not here." };
   if (job.status !== "failed" && job.status !== "cancelled") return { ok: false, reason: "failed", message: "Only a failed or stopped job can be tried again." };
-  const input = job.input ?? {};
+  let input = job.input ?? {};
+  let spend = (input._spend as SpendSpec | undefined) ?? null;
+  // A Claude job is sent again with today's model and prices from Settings (not the ones it failed with).
+  const fresh = withCurrentClaude(input, await loadClaudePrices());
+  if (fresh) {
+    input = fresh.input;
+    spend = (fresh.spend as SpendSpec | null) ?? null;
+  }
   if (job.project_id && job.step_no) {
     try {
       await setStep(job.project_id, job.step_no, "todo", null, { actor, activity: null });
@@ -390,7 +399,7 @@ export async function retryJob(id: string, actor: Actor): Promise<StartJobResult
     files: (input._files as Record<string, string> | undefined) ?? undefined,
     keys: (input._keys as SecretName[] | undefined) ?? undefined,
     compute: job.compute,
-    spend: (input._spend as SpendSpec | undefined) ?? null,
+    spend,
     actor,
   });
 }

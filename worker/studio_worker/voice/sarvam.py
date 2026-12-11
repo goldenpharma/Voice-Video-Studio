@@ -1,4 +1,10 @@
-"""Sarvam Bulbul Tamil voices (model bulbul:v2, ta-IN, speakers Anushka and Karun — Assumed A4.9). CPU pool."""
+"""Sarvam Bulbul Tamil voices. CPU pool.
+
+Sarvam's text-to-speech API (checked 11/12/2026 against its API reference and official SDK): models are
+bulbul:v3 (the API default) and bulbul:v4-flash; bulbul:v2 is gone. The request field is `language_code`
+(not `target_language_code`), pace runs 0.5-2.0 and text is at most 2,500 characters. Speakers belong to one
+model: for bulbul:v3 we use Vijay and Gokul, the two voices Sarvam lists as Tamil narration voices.
+"""
 
 from __future__ import annotations
 
@@ -12,9 +18,10 @@ from . import http_util
 from .base import Capabilities, RemoteVoice, SynthResult, VoiceProvider, VoiceSettings
 
 URL = "https://api.sarvam.ai/text-to-speech"
-MODEL = "bulbul:v2"
+MODEL = "bulbul:v3"
+LANGUAGE = "ta-IN"
 KEY = "sarvam_api_key"
-SPEAKERS = ("anushka", "karun")
+SPEAKERS = ("vijay", "gokul")
 
 
 class SarvamProvider(VoiceProvider):
@@ -36,10 +43,10 @@ class SarvamProvider(VoiceProvider):
             headers={"api-subscription-key": self.key(KEY)},
             json={
                 "text": text,
-                "target_language_code": "ta-IN",
+                "language_code": LANGUAGE,
                 "speaker": voice,
                 "model": MODEL,
-                "pace": round(max(0.7, min(1.3, settings.speed)), 3),
+                "pace": round(max(0.5, min(2.0, settings.speed)), 3),
                 "speech_sample_rate": 22050,
                 "enable_preprocessing": True,
             },
