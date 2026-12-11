@@ -31,7 +31,8 @@ describe("job card", () => {
     expect(screen.getByText("Making voice — paragraph 3 of 12")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25");
     expect(screen.getByText("Working")).toBeInTheDocument();
-    expect(screen.getByText(/1:0[5-6]/)).toBeInTheDocument();
+    // Exactly the elapsed time: the start time ("1:06 pm") can share these digits when the test runs near 1:06 IST.
+    expect(screen.getByText(/^1:0[5-6]$/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open video/ })).toHaveAttribute("href", "/projects/p1");
     expect(screen.getByText(/Sidfiy/)).toBeInTheDocument();
   });

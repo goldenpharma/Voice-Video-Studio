@@ -79,8 +79,20 @@ describe("planner input and cost", () => {
     expect(chapterMaxTokens(1)).toBe(1500);
     expect(chapterMaxTokens(100)).toBe(6000);
     const e = planEstimate(planChapters([{ title: "Middle", sentence_index: 1 }], sentences, 15, "Start"));
-    expect(e.maxTokens).toBe(e.perChapter * 2);
-    expect(e.promptChars).toBeGreaterThan(19000);
+    // Two chapters, each with room for one repair round: 1.5 answers out; the prompt twice plus half an answer in.
+    expect(e.maxTokens).toBe(Math.round(e.perChapter * 2 * 1.5));
+    expect(e.promptChars).toBeGreaterThan(2 * 19000 + e.perChapter * 3);
+  });
+});
+
+describe("scene plan estimate matches a real run (11/12/2026)", () => {
+  it("one doodle chapter quotes about what it really cost", async () => {
+    const { estimateClaudeUsd } = await import("@/lib/claude-core");
+    // The real run: one chapter, 5,600-token limit, about 13,600 prompt characters → 13,306 tokens in, 8,214 out = $0.1088.
+    const e = { promptChars: Math.round(2 * 13_600 + 0.5 * 5_600 * 3), maxTokens: Math.round(1.5 * 5_600) };
+    const usd = estimateClaudeUsd(e, { model: "claude-sonnet-5-5", inPerMtok: 2, outPerMtok: 10, searchPer1000: 10, usdInrRate: 95 });
+    expect(usd).toBeGreaterThan(0.1);
+    expect(usd).toBeLessThan(0.13);
   });
 });
 

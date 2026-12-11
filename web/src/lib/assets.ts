@@ -14,7 +14,9 @@ import { addActivity, type Actor } from "@/lib/steps";
 import { creditLine, licenceOf, SOURCE_NAMES as SEARCH_SOURCE_NAMES, MIN_RESULT_WIDTH, type PhotoResult } from "@/lib/photo-search-core";
 import {
   attachProblem,
+  autoPickWhy,
   checkMediaFile,
+  defaultTreatment,
   gateFor,
   linkProblem,
   LINK_LICENCES,
@@ -23,6 +25,7 @@ import {
   searchWordsFor,
   slotsFor,
   slotState,
+  smallPhotoOk,
   uploadCredit,
   type AssetKind,
   type AssetSource,
@@ -265,7 +268,7 @@ export async function assetViews(assets: AssetRow[]): Promise<AssetView[]> {
   return views;
 }
 
-export type SlotView = { slot: Slot; words: string; state: SlotState; asset: AssetView | null };
+export type SlotView = { slot: Slot; words: string; state: SlotState; asset: AssetView | null; why?: string | null };
 export type PhotoSceneView = { id: string; idx: number; t0: number; t1: number; line: string; kind: string; description: string; need: "photo" | "recording"; slots: SlotView[]; tried: AssetView[] };
 export type PhotosView = {
   ready: boolean;
@@ -300,6 +303,7 @@ export async function photosView(projectId: string): Promise<PhotosView | null> 
     tried = tried.concat(((data ?? []) as AssetRow[]).map(normalise));
   }
   const views = new Map((await assetViews(tried)).map((v) => [v.id, v]));
+  const whyNot = await autoPickReasons(projectId);
   const out: PhotoSceneView[] = needing.map((s) => {
     const need = mediaNeedFor(s.kind, s.spec)!;
     const forScene = tried.filter((a) => a.for_scene_id === s.id);
@@ -315,11 +319,13 @@ export async function photosView(projectId: string): Promise<PhotosView | null> 
       slots: slotsFor(s.kind).map((slot) => {
         const row = slots.find((r) => r.scene_id === s.id && r.slot === slot) ?? null;
         const latest = forScene.find((a) => (a.for_slot ?? "main") === slot && a.fetch_state === "ready");
+        const state = slotState(row, latest?.gate ?? null);
         return {
           slot,
           words: searchWordsFor(s, slot),
-          state: slotState(row, latest?.gate ?? null),
+          state,
           asset: row?.asset_id ? (views.get(row.asset_id) ?? null) : null,
+          why: state === "to_find" ? (whyNot.get(`${s.id}:${slot}`) ?? null) : null,
         };
       }),
       tried: forScene.slice(0, 8).map((a) => views.get(a.id)!).filter(Boolean),
@@ -328,6 +334,20 @@ export async function photosView(projectId: string): Promise<PhotosView | null> 
   const done = out.filter((s) => s.slots.every((x) => x.state === "picked" || x.state === "auto_picked")).length;
   const autoJob = await latestAutoJob(projectId);
   return { ready: true, reason: null, scenes: out, total: out.length, done, credits: await projectCredits(projectId, scenes, slots), autoJob };
+}
+
+/** Why the last finished "Find photos for all" left each slot empty, keyed "sceneId:slot". */
+async function autoPickReasons(projectId: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const { data } = await studioDb().from("jobs").select("result").eq("project_id", projectId).eq("type", "asset.auto_pick").eq("status", "done").order("created_at", { ascending: false }).limit(1);
+  const result = (((data ?? []) as { result: unknown }[])[0]?.result ?? null) as { picks?: unknown } | null;
+  const picks = Array.isArray(result?.picks) ? (result!.picks as Record<string, unknown>[]) : [];
+  for (const p of picks) {
+    if (!p || p.found === true || typeof p.scene_id !== "string") continue;
+    const why = autoPickWhy(p.reasons);
+    if (why) out.set(`${p.scene_id}:${String(p.slot ?? "main")}`, why);
+  }
+  return out;
 }
 
 async function latestAutoJob(projectId: string): Promise<JobView | null> {
@@ -635,7 +655,9 @@ async function applyAutoPick(job: JobRow, r: Record<string, unknown>): Promise<v
     const width = num(p.width);
     const sharp = num(p.sharpness);
     const path = typeof p.original_path === "string" ? p.original_path : null;
-    if (!source || !lic || !path || !width || sharp === null || gateFor(width, sharp) !== "pass") continue;
+    const gate = width && sharp !== null ? gateFor(width, sharp) : "reject";
+    if (!source || !lic || !path || !width || sharp === null || !(gate === "pass" || (gate === "small_only" && smallPhotoOk(scene.kind)))) continue;
+    const height = num(p.height) ? Math.round(num(p.height)!) : null;
     const fileUrl = String(res.file_url ?? "");
     const pageUrl = String(res.page_url ?? "");
     if (linkProblem(fileUrl) || (pageUrl && linkProblem(pageUrl))) continue;
@@ -653,13 +675,13 @@ async function applyAutoPick(job: JobRow, r: Record<string, unknown>): Promise<v
       licence_url: typeof res.licence_url === "string" ? res.licence_url.slice(0, 500) : null,
       credit_line: creditLine(title, author, lic.label, pageUrl, SEARCH_SOURCE_NAMES[source]),
       width: Math.round(width),
-      height: num(p.height) ? Math.round(num(p.height)!) : null,
+      height,
       sharpness: sharp,
-      gate: "pass",
+      gate,
       gate_message: qualityLines(width, sharp).join("\n"),
       path,
       preview_path: typeof p.preview_path === "string" ? p.preview_path : null,
-      treatment: "full",
+      treatment: gate === "pass" ? "full" : (defaultTreatment({ kind: "photo", gate, width, height }, scene.kind) ?? "photo_card"),
       auto_picked: true,
       for_scene_id: scene.id,
       for_slot: slot,
@@ -684,7 +706,8 @@ export async function onAssetJobComplete(job: JobRow, result: Record<string, unk
 }
 
 /** "Find photos for all": one free job that searches for every photo slot still empty and pre-picks the first
- *  result passing licence, width >= 2,400 px and sharpness >= 90 (up to 5 checked each). */
+ *  result passing licence, width and sharpness >= 90 (up to 5 checked each). Full-screen scenes need 2,400 px;
+ *  scenes that show the photo smaller take 1,000 px and up (rule 18). */
 export async function startAutoPick(me: Member, projectId: string): Promise<R<{ jobId: string; count: number }>> {
   const bad = await openProject(projectId);
   if (bad) return bad;
@@ -693,13 +716,13 @@ export async function startAutoPick(me: Member, projectId: string): Promise<R<{ 
   const running = await latestAutoJob(projectId);
   if (running && isActive(running.status)) return no("Already finding photos. Wait for it to finish.");
   const [scenes, slots] = await Promise.all([listScenes(plan.id), slotRows(projectId)]);
-  const todo: { scene_id: string; slot: Slot; words: string }[] = [];
+  const todo: { scene_id: string; slot: Slot; words: string; small_ok: boolean }[] = [];
   for (const s of scenes) {
     if (mediaNeedFor(s.kind, s.spec) !== "photo") continue;
     for (const slot of slotsFor(s.kind)) {
       if (slots.some((x) => x.scene_id === s.id && x.slot === slot)) continue;
       const words = searchWordsFor(s, slot).trim();
-      if (words) todo.push({ scene_id: s.id, slot, words: words.slice(0, 120) });
+      if (words) todo.push({ scene_id: s.id, slot, words: words.slice(0, 120), small_ok: smallPhotoOk(s.kind) });
     }
   }
   if (!todo.length) return no("Every photo scene already has a photo (or is waiting for the owner).");

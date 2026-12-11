@@ -1,8 +1,8 @@
 """Photo quality gate (rule 18). Same answers as web/src/lib/assets-core.ts (shared/photo-gate-vectors.json).
 
-Sharpness is measured as in the owner's doodle-documentary skill: grey, resize to 900 px wide, 3×3 Laplacian
-kernel, variance — on the inner part of the photo only (5% trimmed from each edge, and the filter's own unfiltered
-1-px rim dropped), so a sharp frame, border or edge line around a soft photo cannot lift the number past the gate. Below 90 the photo is rejected; narrower than 2,400 px it is only used smaller (photo card, cut-out
+Sharpness follows the owner's doodle-documentary skill (grey copy, 3×3 Laplacian, ~90 needed) but is measured
+fairly (11/12/2026): the photo is fitted into the 1,280-px box it is shown at, 5% is trimmed from each edge (so a
+sharp frame around a soft photo cannot lift it), and only the subject is scored, not a plain studio background. Below 90 the photo is rejected; narrower than 2,400 px it is only used smaller (photo card, cut-out
 or portrait pan, drawn at most width ÷ 1.15); otherwise it passes. The numbers are always in the message.
 """
 
@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from typing import Literal
 
-from PIL import Image, ImageFilter, ImageStat
+import numpy as np
+from PIL import Image
 
 MIN_SHARPNESS = 90
 FULL_WIDTH = 2400
@@ -20,21 +21,46 @@ Gate = Literal["pass", "small_only", "reject"]
 
 
 EDGE_TRIM = 0.05
+# Fair measure (11/12/2026: sharp Wikimedia studio shots on white read 42): the photo is first fitted into the
+# 1,280-px box it is roughly shown at, and only the tiles that hold something (the subject, not a plain background)
+# are scored.
+WORK_BOX = 1280
+TILE = 32
+FLAT_STD = 3.0  # a tile whose grey and Laplacian both vary less than this is plain background
+MIN_BUSY_SHARE = 0.05
 
 
 def sharpness(im: Image.Image) -> float:
-    """Laplacian variance on a 900-px-wide grey copy (the skill's recipe), measured inside the edges."""
-    w, h = im.size
-    g = im.convert("L").resize((900, max(1, int(900 * h / w))), Image.LANCZOS)
-    gw, gh = g.size
+    """Laplacian energy of the subject: grey copy fitted into 1,280 × 1,280 px, 5% trimmed from each edge, 3×3
+    Laplacian, then the mean squared response over the 32-px tiles that are not plain background. A big clean
+    product photo on white scores on its product, and the number no longer falls as the photo gets bigger.
+    (With almost no busy tiles the whole picture is scored, as before.)"""
+    g = im.convert("L")
+    w, h = g.size
+    k = min(WORK_BOX / w, WORK_BOX / h)
+    g = g.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
+    a = np.asarray(g, dtype=np.float64)
+    gh, gw = a.shape
     mx, my = max(2, round(gw * EDGE_TRIM)), max(2, round(gh * EDGE_TRIM))
     if gw - 2 * mx >= 16 and gh - 2 * my >= 16:
-        g = g.crop((mx, my, gw - mx, gh - my))
-    lap = g.filter(ImageFilter.Kernel((3, 3), [0, 1, 0, 1, -4, 1, 0, 1, 0], scale=1))
-    lw, lh = lap.size
-    if lw > 4 and lh > 4:
-        lap = lap.crop((1, 1, lw - 1, lh - 1))  # Pillow leaves the outer 1-px rim unfiltered
-    return float(ImageStat.Stat(lap).stddev[0] ** 2)
+        a = a[my : gh - my, mx : gw - mx]
+    if a.shape[0] < 3 or a.shape[1] < 3:
+        return 0.0
+    lap = a[:-2, 1:-1] + a[2:, 1:-1] + a[1:-1, :-2] + a[1:-1, 2:] - 4 * a[1:-1, 1:-1]
+    src = a[1:-1, 1:-1]
+    lh, lw = lap.shape
+    th, tw = lh // TILE, lw // TILE
+    if th < 2 or tw < 2:
+        return float(lap.var())
+
+    def tiles(x: np.ndarray) -> np.ndarray:
+        return x[: th * TILE, : tw * TILE].reshape(th, TILE, tw, TILE).swapaxes(1, 2).reshape(th * tw, -1)
+
+    lt, st = tiles(lap), tiles(src)
+    busy = (st.std(axis=1) >= FLAT_STD) | (lt.std(axis=1) >= FLAT_STD)
+    if busy.sum() < max(4, MIN_BUSY_SHARE * len(busy)):
+        return float(lap.var())
+    return float(np.mean(lt[busy] ** 2))
 
 
 def indian(n: int) -> str:

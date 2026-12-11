@@ -16,7 +16,7 @@ import { fixedWords } from "@/lib/editor-core";
 import { readOptions, toStored, validOptions, type CaptionOptions } from "@/lib/captions-core";
 import { voiceMoney, voiceMoneyInfo } from "@/lib/voice-money";
 import { getVoiceRow, listVoiceCards, providerConnections, usableVoices } from "@/lib/voices";
-import { PROVIDERS, capReachedText, cleanSettings } from "@/lib/voice-core";
+import { PROVIDERS, capReachedText, cleanSettings, voiceJobCompute } from "@/lib/voice-core";
 import { RENDER_COLUMNS, type RenderRow } from "@/lib/render-core";
 import { keepRanges, type TextPause, type TextWord, type TextEditState } from "@/lib/text-edit-ranges";
 import {
@@ -631,7 +631,7 @@ export async function startRevoice(
     },
     files,
     keys: info.key ? [info.key] : [],
-    compute: info.compute,
+    compute: voiceJobCompute(voice.provider, row.language),
     spend: money.plan.paid ? money.spend : null,
     actor: actorOf(member),
   });

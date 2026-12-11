@@ -13,6 +13,7 @@ import { effectiveSentences } from "@/lib/timings-core";
 import { getPlan, listScenes, type PlanRow, type SceneRow } from "@/lib/scenes";
 import { planChapters, type TimedSentence } from "@/lib/scenes/edit";
 import { onScreenTexts, spellingProblems } from "@/lib/scenes/validate";
+import { loadSpeller } from "@/lib/spell";
 import { secretStatus } from "@/lib/secrets";
 import { guardContent } from "@/lib/content-check-server";
 import { registerFile } from "@/lib/storage";
@@ -990,10 +991,11 @@ async function spellingFor(projectId: string, input: Record<string, unknown>): P
   const channel = project ? await getChannelById(project.channel_id) : null;
   const scenes = Array.isArray(input.scenes) ? (input.scenes as { idx: number; spec: Record<string, unknown> }[]) : [];
   const tEnd = Number(input.t_end) || 0;
+  const isWord = await loadSpeller();
   return spellingCheck(
     scenes
       .filter((s) => !tEnd || Number((s as { t0?: number }).t0 ?? 0) < tEnd)
-      .map((s) => ({ idx: s.idx, words: spellingProblems(onScreenTexts(s.spec ?? {}), project?.script_text ?? "", channel?.brand_terms ?? []) })),
+      .map((s) => ({ idx: s.idx, words: spellingProblems(onScreenTexts(s.spec ?? {}), project?.script_text ?? "", channel?.brand_terms ?? [], isWord) })),
   );
 }
 

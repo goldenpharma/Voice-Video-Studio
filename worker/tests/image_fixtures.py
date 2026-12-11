@@ -58,3 +58,32 @@ def save(im: Image.Image, path: Path, exif_gps: bool = False, fmt: str = "JPEG")
 
 def jpeg_bytes(im: Image.Image, tmp: Path, name: str = "x.jpg", **kw) -> bytes:
     return save(im, tmp / name, **kw).read_bytes()
+
+
+def product_on_white(width: int = 1500, height: int = 2400) -> Image.Image:
+    """A crisp studio product shot on plain white (like Wikimedia's 'Game-Boy-Original', 1,500 × 2,400): a shaded
+    handheld with a screen, buttons and small print, drawn at 2× and scaled down, with a little sensor noise."""
+    import numpy as np
+
+    s = 2
+    im = Image.new("RGB", (width * s, height * s), (255, 255, 255))
+    d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = int(width * s * 0.2), int(height * s * 0.18), int(width * s * 0.8), int(height * s * 0.82)
+    for k in range(y0, y1, 4):  # soft vertical shading of the body
+        g = int(205 - 25 * (k - y0) / (y1 - y0))
+        d.rectangle([x0, k, x1, k + 4], fill=(g, g, g - 6))
+    d.rounded_rectangle([x0, y0, x1, y1], radius=60 * s, outline=(150, 150, 150), width=3 * s)
+    mid = y0 + (y1 - y0) // 2
+    d.rectangle([x0 + 120 * s, y0 + 120 * s, x1 - 120 * s, mid - 60 * s], fill=(70, 72, 80))
+    d.rectangle([x0 + 180 * s, y0 + 180 * s, x1 - 180 * s, mid - 120 * s], fill=(150, 160, 110))
+    cx, cy = x0 + 250 * s, y1 - 500 * s
+    d.rectangle([cx - 90 * s, cy - 28 * s, cx + 90 * s, cy + 28 * s], fill=(40, 40, 40))
+    d.rectangle([cx - 28 * s, cy - 90 * s, cx + 28 * s, cy + 90 * s], fill=(40, 40, 40))
+    for bx, dy in ((x1 - 330 * s, 40 * s), (x1 - 170 * s, -40 * s)):
+        d.ellipse([bx - 55 * s, cy - 55 * s + dy, bx + 55 * s, cy + 55 * s + dy], fill=(140, 30, 70))
+    for i in range(6):
+        d.line([x1 - 300 * s + i * 40 * s, y1 - 200 * s, x1 - 250 * s + i * 40 * s, y1 - 120 * s], fill=(120, 120, 120), width=8 * s)
+    d.text((x0 + 200 * s, y0 + 60 * s), "GAME CONSOLE", fill=(30, 30, 120))
+    im = im.resize((width, height), Image.LANCZOS)
+    arr = np.asarray(im).astype(float) + np.random.default_rng(1).normal(0, 0.8, (height, width, 3))
+    return Image.fromarray(np.clip(arr, 0, 255).astype("uint8"))

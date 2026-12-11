@@ -16,6 +16,7 @@ from typing import Any, Callable, Protocol
 
 import numpy as np
 
+from ..align.loanwords import cross_script, spell_initials
 from ..common.errors import JobError
 from . import mock
 from .base import mock_mode
@@ -53,7 +54,9 @@ def _say_number(token: str, lang: str) -> str:
 
 
 def normalise(text: str, lang: str = "en-US") -> list[str]:
-    """Lower case, numbers said as words, punctuation and hyphens dropped."""
+    """Lower case, numbers said as words, punctuation and hyphens dropped (Tamil: initialisms as one word)."""
+    if lang != "en-US":
+        text = re.sub(r"(?<![\w.])(?:[A-Z]\.?){2,4}(?![\w])", lambda m: spell_initials(m.group(0)) or m.group(0), text)
     t = text.lower().replace("-", " ").replace("—", " ").replace("–", " ")
     t = _NUMBER.sub(lambda m: f" {_say_number(m.group(0), lang)} ", t)
     t = t.replace("-", " ")
@@ -83,6 +86,9 @@ def _first(text: str, n: int = FIRST_WORDS) -> str:
 def compare(expected: str, heard: str, lang: str = "en-US") -> CheckResult:
     exp = normalise(expected, lang)
     got = normalise(heard, lang)
+    if lang != "en-US":
+        # A Tamil-script loanword and the English letters the speech check wrote for it are the same word.
+        exp, got = cross_script(exp, got)
     if not exp:
         return CheckResult(True, heard, 100.0, True, None)
     head = exp[:FIRST_WORDS]

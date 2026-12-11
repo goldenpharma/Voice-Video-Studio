@@ -6,7 +6,8 @@ import { AlertTriangle } from "lucide-react";
 import { Button, Card, CardHint, CardTitle, inputClass, useToast } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { formatDuration } from "@/lib/format";
-import { countWords, estimateSeconds, paragraphs } from "@/lib/projects-core";
+import { paragraphs } from "@/lib/projects-core";
+import { spokenLength } from "@/lib/script-length";
 import { saveScriptAction } from "../actions";
 
 export function ScriptTab({
@@ -41,8 +42,9 @@ export function ScriptTab({
     return () => window.removeEventListener("beforeunload", onUnload);
   }, [text, saved]);
 
-  const words = countWords(text);
-  const secs = estimateSeconds(words, wpm);
+  const len = spokenLength(text, wpm);
+  const words = len.words;
+  const secs = len.seconds;
   const paras = paragraphs(text);
 
   const save = () =>
@@ -107,7 +109,7 @@ export function ScriptTab({
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <p className="flex-1 text-sm text-zinc-500 dark:text-zinc-400">
-          {paras.length} paragraphs · {words.toLocaleString("en-IN")} words · about {formatDuration(secs)} at {wpm} words a minute
+          {paras.length} paragraphs · {len.tamil ? `${len.chars.toLocaleString("en-IN")} characters` : `${words.toLocaleString("en-IN")} words`} · about {formatDuration(secs)} {len.rateLine}
           {words > 0 && secs < minSeconds ? (
             <span className="block text-amber-600 dark:text-amber-400">
               This script is about {formatDuration(secs)}. This channel needs at least {formatDuration(minSeconds)}.

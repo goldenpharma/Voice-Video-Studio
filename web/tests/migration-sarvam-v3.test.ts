@@ -56,3 +56,27 @@ describe("Sarvam v3 / Claude default migration", () => {
     expect(new Set(schemas)).toEqual(new Set(["studio"]));
   });
 });
+
+describe("Sarvam price migration (₹2 per 1,000 characters)", () => {
+  let db: PGlite;
+  const PRICE = "20261211000200_studio_sarvam_price_v3.sql";
+  beforeAll(async () => {
+    db = await freshDb();
+    for (const f of BEFORE) await db.exec(migrationSql(f));
+  }, 60_000);
+  afterAll(async () => {
+    await db.close();
+  });
+
+  it("moves the seeded ₹1.50 price to ₹2, twice is fine, and keeps a price the owner changed", async () => {
+    const read = async () => Number((await db.query<{ price_inr: string }>("select price_inr from studio.price_table where key = 'sarvam.tts'")).rows[0]!.price_inr);
+    expect(await read()).toBe(0.0015);
+    await db.exec(migrationSql(PRICE));
+    await db.exec(migrationSql(PRICE));
+    expect(await read()).toBe(0.002);
+    await db.exec("update studio.price_table set price_inr = 0.003 where key = 'sarvam.tts'");
+    await db.exec(migrationSql(PRICE));
+    expect(await read()).toBe(0.003);
+    expect(migrationSql(PRICE)).not.toMatch(/\b(public|auth|storage)\./);
+  });
+});
