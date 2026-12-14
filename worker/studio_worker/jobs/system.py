@@ -21,7 +21,7 @@ def ping(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     ctx.progress(30, "Worker is awake")
     time.sleep(max(0.0, min(pause, 10.0)))
     path = ctx.scratch / "worker-test.txt"
-    line = "Khasim's Dhamaka Studio worker test file.\n"
+    line = "Sidfiy Studio worker test file.\n"
     text = (line * (TEST_FILE_BYTES // len(line) + 1))[:TEST_FILE_BYTES]
     path.write_text(text, encoding="ascii")
     ctx.progress(70, "Saving a test file", force=True)

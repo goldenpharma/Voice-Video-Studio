@@ -5,7 +5,7 @@ import "./globals.css";
 import { Providers } from "@/components/theme/Providers";
 
 export const metadata: Metadata = {
-  title: { default: "Khasim's Dhamaka Studio", template: "%s · Khasim's Dhamaka Studio" },
+  title: { default: "Sidfiy Studio", template: "%s · Sidfiy Studio" },
   description: "Private voiceover and video studio.",
   robots: { index: false, follow: false },
   icons: { icon: "/icon.svg" },

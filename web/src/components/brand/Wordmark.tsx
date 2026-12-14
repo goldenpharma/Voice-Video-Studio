@@ -1,6 +1,6 @@
 import { cn } from "@/components/ui/cn";
 
-export const APP_NAME = "Khasim's Dhamaka Studio";
+export const APP_NAME = "Sidfiy Studio";
 
 /** Small red spark, drawn for this app. */
 export function Spark({ className }: { className?: string }) {
