@@ -22,6 +22,7 @@ import {
   LINK_LICENCES,
   mediaNeedFor,
   qualityLines,
+  samePhoneModel,
   searchWordsFor,
   slotsFor,
   slotState,
@@ -696,7 +697,45 @@ async function applyAutoPick(job: JobRow, r: Record<string, unknown>): Promise<v
     slots.push(row);
     touched.set(scene.id, scene);
   }
+  await reuseSamePhone(job, picks, scenes, slots, touched);
   for (const scene of touched.values()) await refreshScene(job.project_id, scene);
+}
+
+/**
+ * A phone scene the search found nothing for gets a photo already on another scene of the same phone model
+ * ("LG Prada KE850 phone screen" reuses the "LG KE850 Prada phone" photo), marked "Picked — please check".
+ * Only photos from the free photo sites are reused (never an upload), and only when the scene can show it.
+ */
+async function reuseSamePhone(job: JobRow, picks: AutoPick[], scenes: SceneRow[], slots: SceneAssetRow[], touched: Map<string, SceneRow>): Promise<void> {
+  if (!job.project_id) return;
+  const wordsOf = (sceneId: string, slot: Slot) => {
+    const sc = scenes.find((s) => s.id === sceneId);
+    return sc ? searchWordsFor(sc, slot) : "";
+  };
+  const donors = slots.filter((x) => x.asset_id).map((x) => ({ words: wordsOf(x.scene_id, x.slot), assetId: x.asset_id! }));
+  if (!donors.length) return;
+  const cache = new Map<string, AssetRow | null>();
+  for (const p of picks) {
+    if (p.found === true) continue;
+    const scene = scenes.find((s) => s.id === p.scene_id);
+    const slot = String(p.slot ?? "main") as Slot;
+    if (!scene || mediaNeedFor(scene.kind, scene.spec) !== "photo" || !slotsFor(scene.kind).includes(slot)) continue;
+    if (slots.some((x) => x.scene_id === scene.id && x.slot === slot)) continue;
+    const words = searchWordsFor(scene, slot);
+    for (const id of donors.filter((d) => samePhoneModel(words, d.words)).map((d) => d.assetId)) {
+      if (!cache.has(id)) cache.set(id, await getAsset(id));
+      const a = cache.get(id);
+      if (!a || a.project_id !== job.project_id || (a.source !== "wikimedia" && a.source !== "openverse") || a.real_person_owner_supplied) continue;
+      if (a.kind !== "photo" || a.fetch_state !== "ready" || !(a.gate === "pass" || (a.gate === "small_only" && smallPhotoOk(scene.kind)))) continue;
+      if (!(await fileAlive(a.path))) continue;
+      const row = { scene_id: scene.id, slot, project_id: job.project_id, asset_id: a.id, state: "auto_picked" as const, created_by: job.created_by ?? null, updated_at: new Date().toISOString() };
+      const { error } = await studioDb().from("scene_assets").upsert(row, { onConflict: "scene_id,slot" });
+      if (error) break;
+      slots.push(row);
+      touched.set(scene.id, scene);
+      break;
+    }
+  }
 }
 
 export async function onAssetJobComplete(job: JobRow, result: Record<string, unknown>): Promise<void> {

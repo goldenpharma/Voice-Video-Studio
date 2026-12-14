@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDb } from "./helpers/fake-db";
 import { DEFAULT_SETTINGS } from "@/lib/settings-schema";
 import type { PhotoResult } from "@/lib/photo-search-core";
+import { samePhoneModel } from "@/lib/assets-core";
 
 let db: FakeDb;
 let jobSeq = 0;
@@ -358,5 +359,36 @@ describe("media library", () => {
     const r = await A.attachAsset(EDITOR, { projectId: P, sceneId: S2, slot: "main" }, other, { treatment: "full", creditLine: "Phone — photo by Jane", privacyChecked: false });
     expect(r.ok).toBe(true);
     expect(db.rows("assets").find((a) => a.id === other)!.project_id).toBe(P);
+  });
+});
+
+describe("Find photos for all — same phone model reused (fix 24)", () => {
+  it("puts a photo already picked for the same phone on a phone scene the search found nothing for", async () => {
+    const S4 = "33333333-3333-4333-8333-333333333334";
+    const S5 = "33333333-3333-4333-8333-333333333335";
+    const S6 = "33333333-3333-4333-8333-333333333336";
+    const S7 = "33333333-3333-4333-8333-333333333337";
+    const base = db.rows("scenes").find((s) => s.id === S2)!;
+    const add = (id: string, idx: number, q: string) => db.rows("scenes").push({ ...base, id, idx, spec: { photo_query: q, move: "push_in" }, needs: ["photo"] });
+    add(S4, 4, "LG Prada KE850 phone");
+    add(S5, 5, "LG KE850 Prada phone screen");
+    add(S6, 6, "LG G Flex phone back");
+    add(S7, 7, "LG G Flex smartphone");
+    const prada = readyAsset({ for_scene_id: S4 });
+    db.rows("scene_assets").push({ scene_id: S4, slot: "main", project_id: P, asset_id: prada, state: "attached", created_by: "m1" });
+    // An owner's upload of the G Flex is never reused automatically.
+    const upload = readyAsset({ for_scene_id: S7, source: "upload" });
+    expect(samePhoneModel("LG G Flex phone back", "LG G Flex smartphone")).toBe(true);
+    db.rows("scene_assets").push({ scene_id: S7, slot: "main", project_id: P, asset_id: upload, state: "attached", created_by: "m1" });
+
+    const r = await A.startAutoPick(EDITOR, P);
+    const job = db.rows("jobs").find((j) => j.id === (r.ok ? r.data.jobId : ""))!;
+    const result = { picks: [{ scene_id: S5, slot: "main", found: false, reasons: ["No free photos found."] }, { scene_id: S6, slot: "main", found: false, reasons: [] }] };
+    job.status = "done";
+    job.result = result;
+    await A.onAssetJobComplete(job as never, result);
+    expect(db.rows("scene_assets").find((x) => x.scene_id === S5)).toMatchObject({ state: "auto_picked", asset_id: prada });
+    expect(db.rows("scene_assets").some((x) => x.scene_id === S6)).toBe(false);
+    expect(db.rows("assets").filter((a) => a.auto_picked)).toHaveLength(0);
   });
 });

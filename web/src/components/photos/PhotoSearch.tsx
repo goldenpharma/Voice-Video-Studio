@@ -7,7 +7,7 @@ import { indian } from "@/lib/assets-core";
 import { PHOTO_SOURCES, hiddenLines, type PhotoResult, type PhotoSource } from "@/lib/photo-search-core";
 import { searchPhotosAction } from "@/app/(app)/projects/[id]/photos-actions";
 
-type Answer = { results: PhotoResult[]; hiddenLicence: number; hiddenPeople: number; empty: string | null };
+type Answer = { results: PhotoResult[]; hiddenLicence: number; hiddenPeople: number; empty: string | null; note?: string | null };
 
 /** Search row + results grid. Only reusable licences are shown; small photos are greyed "Too small". */
 export function PhotoSearch({ initialWords, canUse, usingId, onUse }: { initialWords: string; canUse: boolean; usingId: string | null; onUse: (r: PhotoResult) => void }) {
@@ -89,6 +89,7 @@ export function PhotoSearch({ initialWords, canUse, usingId, onUse }: { initialW
       ) : answer ? (
         <div className="space-y-2">
           {answer.empty ? <p className="text-sm">{answer.empty}</p> : null}
+          {answer.note ? <p className="text-sm text-zinc-500 dark:text-zinc-400">{answer.note}</p> : null}
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {answer.results.map((r) => (
               <li key={r.id} className={cn("flex min-w-0 flex-col overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800", r.tooSmall && "opacity-50")}>
