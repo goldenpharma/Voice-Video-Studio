@@ -11,7 +11,7 @@ vi.mock("@/lib/channels", () => ({
 }));
 vi.mock("@/lib/voices", () => ({ listPronunciations: async () => [] }));
 
-const { acceptVoiceover, addVoiceover, onScriptChanged } = await import("@/lib/voiceovers");
+const { acceptVoiceover, addVoiceover, alignPauses, onScriptChanged, startAlign } = await import("@/lib/voiceovers");
 
 const P = "11111111-1111-4111-8111-111111111111";
 const VO = "22222222-2222-4222-8222-222222222222";
@@ -81,5 +81,25 @@ describe("step wiring", () => {
     expect(db.rows("voiceovers").filter((v) => v.is_current)).toHaveLength(1);
     expect(db.rows("projects")[0]!.voiceover_changed_at).toBeTruthy();
     expect(startJob.mock.calls[0]![0]).toMatchObject({ type: "voice.intake", files: { audio: `projects/${P}/voiceover/b.mp3` } });
+  });
+});
+
+describe("fix 22: pauses for the cut check", () => {
+  it("sends the kept voice file so the worker can measure the short pauses again", async () => {
+    db.rows("voiceovers")[0]!.wav_path = `projects/${P}/voiceover_wav/a.wav`;
+    db.rows("media_files").push({ id: "f2", path: `projects/${P}/voiceover_wav/a.wav`, expires_at: new Date(Date.now() + 3600_000).toISOString(), deleted_at: null });
+    expect((await startAlign(P, { id: "m1", name: "Faizan" })).ok).toBe(true);
+    expect(startJob.mock.calls[0]![0]).toMatchObject({ type: "align.run", files: { audio: `projects/${P}/voiceover_wav/a.wav` } });
+  });
+
+  it("still times the sentences when the voice file is gone (saved pauses only)", async () => {
+    expect((await startAlign(P, { id: "m1", name: "Faizan" })).ok).toBe(true);
+    expect(startJob.mock.calls[0]![0].files).toEqual({});
+  });
+
+  it("keeps the worker's pause list, dropping anything malformed", () => {
+    expect(alignPauses([[1.35, 1.86], [3.78, 3.9], ["x", 2], [5, 4], [1]])).toEqual([[1.35, 1.86], [3.78, 3.9]]);
+    expect(alignPauses(undefined)).toBeNull();
+    expect(alignPauses([])).toBeNull();
   });
 });

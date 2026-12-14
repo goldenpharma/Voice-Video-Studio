@@ -7,8 +7,13 @@
 - The connection is pinned to the address that was checked, so a second DNS answer cannot switch it to an internal
   machine. The URL keeps its name, so the Host header and TLS SNI / certificate check stay correct.
 - A size cap (60 MB for photos) is enforced while streaming.
-- One quiet retry; a second failure ends the job with `download_failed` ("Could not download this photo.").
-- A generic User-Agent with no personal details.
+- One quiet retry (after the site's Retry-After on 429/503, at most 20 s); a second failure ends the job with
+  `download_failed`, and the reason in plain words ("Wikimedia answered 429 - too many requests") goes with it.
+- A User-Agent that follows Wikimedia's policy: a name and the project's public address, no personal details.
+- Wikimedia originals (4,000–5,000 px files were refused live, 11/12/2026): a Wikimedia thumbnail of
+  min(original width, 3,840) px is downloaded instead (its address from the Commons API, else built by hand);
+  the original only if that fails. 3,840 px still passes the 2,400-px full-frame rule. Tracking (utm_) parts of
+  an address are dropped.
 """
 
 from __future__ import annotations
@@ -19,14 +24,18 @@ import socket
 import time
 from pathlib import Path
 from typing import Any, Callable, Iterable
-from urllib.parse import urljoin, urlparse
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlparse, urlunparse
 
 import httpcore
 import httpx
 
 from ..common.errors import JobError
 
-USER_AGENT = "studio-media-fetcher/1.0"
+USER_AGENT = "DhamakaStudio/1.0 (https://github.com/goldenpharma/Voice-Video-Studio)"
+WIKIMEDIA_UPLOAD = "upload.wikimedia.org"
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+THUMB_WIDTH = 3840  # one of Wikimedia's standard thumbnail sizes
+RETRY_AFTER_CAP = 20.0
 PHOTO_MAX_BYTES = 60 * 1024 * 1024
 MAX_REDIRECTS = 5
 BLOCKED_SUFFIXES = (".localhost", ".internal", ".local")
@@ -182,17 +191,136 @@ def _once(url: str, dest: Path, max_bytes: int) -> Path:
         raise JobError("download_failed", "too many redirects")
 
 
-def fetch(url: str, dest: Path, max_bytes: int = PHOTO_MAX_BYTES, retry_wait: float = 1.0) -> Path:
-    if not safe_url(url):
-        raise JobError("bad_link", "not an http(s) address on the open internet")
+def clean_url(url: str) -> str:
+    """The address without tracking parts (utm_source, utm_campaign …)."""
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return url
+    if not u.query:
+        return url
+    pairs = parse_qsl(u.query, keep_blank_values=True)
+    kept = [(k, v) for k, v in pairs if not k.lower().startswith("utm_")]
+    if len(kept) == len(pairs):
+        return url
+    return urlunparse(u._replace(query=urlencode(kept)))
+
+
+_REASONS = {
+    400: "did not accept the request", 401: "asked for a sign-in", 403: "refused the download", 404: "no longer has this file",
+    410: "no longer has this file", 429: "too many requests", 500: "had a problem", 502: "had a problem",
+    503: "is busy", 504: "did not answer in time",
+}
+
+
+def site_name(url: str) -> str:
+    host = (urlparse(url).hostname or "").lower()
+    if host.endswith("wikimedia.org") or host.endswith("wikipedia.org"):
+        return "Wikimedia"
+    if host.endswith("openverse.org"):
+        return "Openverse"
+    if host.endswith("staticflickr.com") or host.endswith("flickr.com"):
+        return "Flickr"
+    return host.removeprefix("www.") or "The site"
+
+
+def status_reason(url: str, status: int) -> str:
+    """'Wikimedia answered 429 - too many requests'."""
+    words = _REASONS.get(status) or ("had a problem" if status >= 500 else "refused the download")
+    return f"{site_name(url)} answered {status} - {words}"
+
+
+def retry_after(res: httpx.Response | None, default: float) -> float:
+    """Seconds to wait before the second try: the site's Retry-After on 429/503 (at most 20 s), else the default."""
+    if res is None or res.status_code not in (429, 503):
+        return default
+    raw = (res.headers.get("retry-after") or "").strip()
+    if not raw:
+        return default
+    if raw.isdigit():
+        return min(RETRY_AFTER_CAP, float(raw))
+    try:
+        from email.utils import parsedate_to_datetime
+
+        when = parsedate_to_datetime(raw)
+        return max(0.0, min(RETRY_AFTER_CAP, when.timestamp() - time.time()))
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return min(RETRY_AFTER_CAP, max(default, 5.0))
+
+
+def _commons_file(url: str) -> tuple[str, str] | None:
+    """(hash path 'a/ab', file name) for an original on upload.wikimedia.org/wikipedia/commons/a/ab/Name.jpg."""
+    u = urlparse(url)
+    if (u.hostname or "").lower() != WIKIMEDIA_UPLOAD:
+        return None
+    m = re.match(r"^/wikipedia/commons/([0-9a-f])/([0-9a-f]{2})/([^/]+)$", u.path)
+    if not m:
+        return None
+    return f"{m.group(1)}/{m.group(2)}", m.group(3)
+
+
+def built_thumb(url: str, width: int = THUMB_WIDTH) -> str | None:
+    """The /thumb/ address Wikimedia serves for an original (TIFF thumbnails are JPEGs)."""
+    f = _commons_file(url)
+    if f is None:
+        return None
+    path, name = f
+    thumb = f"{width}px-{name}" + (".jpg" if re.search(r"\.tiff?$", name, re.I) else "")
+    return f"https://{WIKIMEDIA_UPLOAD}/wikipedia/commons/thumb/{path}/{name}/{thumb}"
+
+
+def wikimedia_thumb(url: str) -> str | None:
+    """Thumbnail address for a Wikimedia original wider than 3,840 px; None when the original is small enough (or
+    this is not a Wikimedia original). Asks the Commons API first; if it does not answer, builds the address."""
+    f = _commons_file(url)
+    if f is None:
+        return None
+    name = unquote(f[1])
+    params = {"action": "query", "format": "json", "formatversion": "2", "prop": "imageinfo", "iiprop": "url|size", "iiurlwidth": str(THUMB_WIDTH), "titles": f"File:{name}"}
+    try:
+        with api_client() as http:
+            res = http.get(f"{COMMONS_API}?{urlencode(params, quote_via=quote)}", headers={"User-Agent": USER_AGENT}, timeout=20.0)
+        if res.status_code < 400:
+            pages = (res.json().get("query") or {}).get("pages") or []
+            info = ((pages[0] if pages else {}).get("imageinfo") or [{}])[0]
+            width = int(info.get("width") or 0)
+            if width and width <= THUMB_WIDTH:
+                return None
+            thumb = str(info.get("thumburl") or "")
+            if thumb.startswith("https://") and thumb != info.get("url"):
+                return thumb
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError, IndexError, KeyError):
+        pass
+    return built_thumb(url)
+
+
+def _two_tries(url: str, dest: Path, max_bytes: int, retry_wait: float) -> Path:
     last = ""
     for attempt in (1, 2):
         try:
             return _once(url, dest, max_bytes)
         except JobError:
             raise
-        except (httpx.HTTPError, OSError) as e:  # noqa: PERF203 - two tries only
-            last = type(e).__name__
+        except httpx.HTTPStatusError as e:  # noqa: PERF203 - two tries only
+            last = status_reason(url, e.response.status_code)
+            if attempt == 1:
+                time.sleep(retry_after(e.response, retry_wait))
+        except (httpx.HTTPError, OSError) as e:
+            last = f"{site_name(url)} did not answer ({type(e).__name__})"
             if attempt == 1:
                 time.sleep(retry_wait)
-    raise JobError("download_failed", f"download failed twice ({last})")
+    raise JobError("download_failed", last)
+
+
+def fetch(url: str, dest: Path, max_bytes: int = PHOTO_MAX_BYTES, retry_wait: float = 1.0) -> Path:
+    url = clean_url(url)
+    if not safe_url(url):
+        raise JobError("bad_link", "not an http(s) address on the open internet")
+    thumb = wikimedia_thumb(url)
+    if thumb and safe_url(thumb):
+        try:
+            return _two_tries(thumb, dest, max_bytes, retry_wait)
+        except JobError as e:
+            if e.code != "download_failed":
+                raise
+    return _two_tries(url, dest, max_bytes, retry_wait)

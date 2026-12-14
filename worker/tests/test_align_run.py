@@ -173,3 +173,42 @@ def test_align_run_without_words_fails_with_no_speech(tmp_path):
     req = {"job_id": JOB, "type": "align.run", "compute": "cpu", "input": {"script": "Hi there.", "words": [], "duration": 3}, "sealed_keys": None, "callback_base": "https://app.test/api/worker"}
     body = run_job(req, SECRET, http=app.client(), min_interval=0, scratch=tmp_path)
     assert body["status"] == "failed" and body["error_code"] == "no_speech"
+
+
+def test_align_run_measures_short_pauses_from_the_voice_file(tmp_path):
+    """Fix 22: 0.2 s gaps between sentences are too short for the -38 dB / 0.4 s rule. With the voice file sent,
+    align.run measures them against the voice's own floor and every cut lands on one."""
+    said = ["The first phone was heavy.", "It weighed more than a brick.", "Then everything changed for good.", "This is their story."]
+    samples, words, starts = fx.speech(said, pause=0.2)
+    duration = len(samples) / fx.RATE
+    saved = measured(samples)
+    assert not any(a <= starts[1] <= b + 0.05 for a, b in saved)  # the old rule missed the gap
+    # Heard words that touch, as whisper gives them for the Tamil sample: the gap is only in the audio.
+    hw = heard_words(samples, words)
+    for x, y in zip(hw, hw[1:]):
+        x["e"] = y["s"]
+    app = FakeApp(SECRET)
+    app.files["projects/p/voiceover_wav/vo.wav"] = fx.wav(samples)
+    req = {
+        "job_id": JOB,
+        "type": "align.run",
+        "compute": "cpu",
+        "input": {
+            "voiceover_id": "v1",
+            "script": " ".join(said),
+            "words": hw,
+            "pauses": saved,
+            "duration": duration,
+            "language": "en-US",
+            "file_urls": {"audio": "https://app.test/files/projects/p/voiceover_wav/vo.wav"},
+        },
+        "sealed_keys": None,
+        "callback_base": "https://app.test/api/worker",
+    }
+    body = run_job(req, SECRET, http=app.client(), min_interval=0, scratch=tmp_path)
+    assert body["status"] == "done", body
+    r = body["result"]
+    assert all(s["in_pause"] for s in r["sentences"])
+    for s in r["sentences"][1:]:
+        assert starts[s["i"]] - 0.25 <= s["t0"] <= starts[s["i"]] + 0.01
+        assert any(a - 0.05 <= s["t0"] <= b + 0.05 for a, b in r["pauses"])

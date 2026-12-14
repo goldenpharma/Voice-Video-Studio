@@ -168,7 +168,7 @@ export async function handleComplete(raw: string, headers: Headers): Promise<Rep
   const computeSeconds = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
 
   if (d.status === "failed") {
-    const outcome = await handleFailure(job, d.error_code || "job_error", { computeSeconds, seq: d.seq, usage: d.usage ?? null });
+    const outcome = await handleFailure(job, d.error_code || "job_error", { computeSeconds, seq: d.seq, usage: d.usage ?? null, detail: d.error_detail ?? null });
     return reply(200, { ok: true, outcome });
   }
 

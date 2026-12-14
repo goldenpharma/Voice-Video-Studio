@@ -4,12 +4,17 @@ are checked against the recorded answers in shared/photo-search/.
 - Keeps only public domain, CC0, CC BY and CC BY-SA (no NC, ND, GFDL-only or fair use).
 - Hides Commons files categorised as a portrait of a named person. Nothing else about people, faces or animals is
   filtered (rule 1 was removed by the owner).
-- Neither source needs a key. A generic User-Agent, no personal details.
+- Neither source needs a key. A User-Agent with the project's public address (Wikimedia policy), no personal details.
+- Openverse's free (anonymous) limit is small: calls are spaced at least 1 s apart, a 429/503 is retried once after
+  its Retry-After (at most 20 s), and after a second 429 Openverse is rested for 60 s. Every refusal is logged with
+  its HTTP status and said in plain words ("Openverse answered 429 - too many requests").
 """
 
 from __future__ import annotations
 
+import logging
 import re
+import time
 from typing import Any
 from urllib.parse import urlencode
 
@@ -17,7 +22,13 @@ import httpx
 
 from . import fetch as fetch_mod
 
+log = logging.getLogger(__name__)
+
 MIN_RESULT_WIDTH = 1200
+MIN_GAP = {"openverse": 1.0}  # seconds between calls to the same site
+REST_AFTER_429 = 60.0
+_last_call: dict[str, float] = {}
+_rest_until: dict[str, float] = {}
 RESULTS_WANTED = 30
 SOURCES = ("wikimedia", "openverse")
 SOURCE_NAMES = {"wikimedia": "Wikimedia Commons", "openverse": "Openverse"}
@@ -199,16 +210,43 @@ def parse_for(source: str, data: Any) -> dict[str, Any]:
     return parse_wikimedia(data) if source == "wikimedia" else parse_openverse(data)
 
 
-def search(source: str, words: str) -> dict[str, Any] | None:
-    """One search; None when the site does not answer (auto-pick then tries the next source)."""
+def search_with_reason(source: str, words: str) -> tuple[dict[str, Any] | None, str | None]:
+    """One search: (results, None), or (None, why) when the site does not answer (auto-pick tries the next source)."""
     if not words.strip():
-        return _empty()
+        return _empty(), None
+    name = SOURCE_NAMES.get(source, source)
+    now = time.monotonic()
+    if _rest_until.get(source, 0.0) > now:
+        return None, f"{name} is resting after too many requests"
+    url = search_url(source, words)
+    res: httpx.Response | None = None
     try:
         with fetch_mod.api_client() as http:
-            res = http.get(search_url(source, words), headers={"User-Agent": fetch_mod.USER_AGENT}, timeout=20.0)
-            if res.status_code >= 400:
-                return None
-            return parse_for(source, res.json())
-    except (httpx.HTTPError, ValueError):
-        return None
+            for attempt in (1, 2):
+                gap = MIN_GAP.get(source, 0.0) - (time.monotonic() - _last_call.get(source, -1e9))
+                if gap > 0:
+                    time.sleep(gap)
+                _last_call[source] = time.monotonic()
+                res = http.get(url, headers={"User-Agent": fetch_mod.USER_AGENT, "Accept": "application/json"}, timeout=20.0)
+                if res.status_code < 400:
+                    return parse_for(source, res.json()), None
+                log.warning("photo search %s answered HTTP %s", source, res.status_code)
+                if attempt == 1 and res.status_code in (429, 503):
+                    time.sleep(fetch_mod.retry_after(res, 1.0))
+                    continue
+                break
+    except httpx.HTTPError as e:
+        log.warning("photo search %s did not answer: %s", source, type(e).__name__)
+        return None, f"{name} did not answer ({type(e).__name__})"
+    except ValueError:
+        log.warning("photo search %s sent an answer that is not JSON", source)
+        return None, f"{name} sent an answer that could not be read"
+    assert res is not None
+    if res.status_code == 429:
+        _rest_until[source] = time.monotonic() + REST_AFTER_429
+    return None, fetch_mod.status_reason(url, res.status_code).replace(fetch_mod.site_name(url), name, 1)
 
+
+def search(source: str, words: str) -> dict[str, Any] | None:
+    """One search; None when the site does not answer."""
+    return search_with_reason(source, words)[0]

@@ -186,6 +186,18 @@ describe("worker callbacks refuse what they should", () => {
     expect(job()).toMatchObject({ status: "failed", error_code: "bad_result" });
     expect(db.rows("media_files")).toHaveLength(0);
   });
+
+  it("a photo download failure shows the real reason the worker gave (fix 21)", async () => {
+    seedJob({ type: "asset.ingest" });
+    await call(cb.handleComplete, { job_id: J, seq: 1, status: "failed", error_code: "download_failed", error_detail: "Wikimedia answered 429 - too many requests" });
+    expect(job()).toMatchObject({ status: "failed", error_code: "download_failed", error_what: "Could not download this photo: Wikimedia answered 429 - too many requests." });
+  });
+
+  it("other codes never show the worker's detail", () => {
+    const base = { what: "Could not draw the picture.", try: "Try again." };
+    expect(jobs.withDetail(base, "render_failed", "KeyError")).toEqual(base);
+    expect(jobs.withDetail(base, "download_failed", "  ")).toEqual(base);
+  });
 });
 
 describe("startJob", () => {

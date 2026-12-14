@@ -20,8 +20,11 @@ JOB = "11111111-2222-4333-8444-aaaaaaaaaaaa"
 
 
 @pytest.fixture(autouse=True)
-def _no_live_calls():
+def _no_live_calls(monkeypatch):
     fetch_mod.HTTP_FACTORY = None
+    search._rest_until.clear()
+    search._last_call.clear()
+    monkeypatch.setattr(search.time, "sleep", lambda s: None)
     yield
     fetch_mod.HTTP_FACTORY = None
 
@@ -123,7 +126,7 @@ def test_auto_pick_leaves_a_scene_to_find_when_nothing_passes_and_a_site_is_down
     picks = body["result"]["picks"]
     assert [p["found"] for p in picks] == [False, False]
     assert picks[0]["slot"] == "a"
-    assert "Openverse did not answer." in picks[0]["reasons"]
+    assert "Openverse answered 503 - is busy." in picks[0]["reasons"]
     assert any(r.startswith('No free photos found for "zzzz"') for r in picks[0]["reasons"])
     assert picks[1]["reasons"] == ["This scene has no photo words to search with."]
     assert body["result"]["found"] == 0
