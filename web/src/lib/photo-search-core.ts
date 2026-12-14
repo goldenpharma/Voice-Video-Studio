@@ -21,6 +21,8 @@ export const SOURCE_NAMES: Record<PhotoSource, string> = { wikimedia: "Wikimedia
 
 export const MIN_RESULT_WIDTH = 1200;
 export const RESULTS_WANTED = 30;
+/** Openverse answers 401 ("sign in") to anonymous callers asking for more than 20 results a page. */
+export const OPENVERSE_PAGE_SIZE = 20;
 export const USER_AGENT = "DhamakaStudio/1.0 (https://github.com/goldenpharma/Voice-Video-Studio)";
 
 export type PhotoResult = {
@@ -214,8 +216,56 @@ export function searchUrl(source: PhotoSource, words: string): string {
     });
     return `https://commons.wikimedia.org/w/api.php?${p.toString()}`;
   }
-  const p = new URLSearchParams({ q, license_type: "commercial", page_size: String(RESULTS_WANTED) });
+  const p = new URLSearchParams({ q, license_type: "commercial", page_size: String(OPENVERSE_PAGE_SIZE) });
   return `https://api.openverse.org/v1/images/?${p.toString()}`;
+}
+
+/**
+ * Wikimedia sometimes answers "200 OK" but with an error or a "search is too busy" warning and no files (its search
+ * servers turn away shared cloud addresses when busy). That is not "nothing found": it returns the reason instead.
+ */
+export function wikimediaProblem(json: unknown): string | null {
+  const j = (json ?? {}) as { error?: { code?: unknown; info?: unknown }; warnings?: Record<string, unknown>; query?: { pages?: unknown } };
+  if (j.error) return `Wikimedia refused the search (${String(j.error.code ?? j.error.info ?? "error").slice(0, 60)})`;
+  const pages = j.query?.pages;
+  const hasPages = !!pages && typeof pages === "object" && Object.keys(pages as object).length > 0;
+  if (!hasPages && j.warnings && Object.keys(j.warnings).length) {
+    const text = JSON.stringify(j.warnings).toLowerCase();
+    if (/busy|too many|rate|limit|timed? ?out|backend|error|reject/.test(text)) return "Wikimedia was too busy to search just now";
+  }
+  return null;
+}
+
+/** Plain words that narrow a search without naming the thing (Commons needs every word to match). */
+const FILLER = new Set(
+  ("a an the of and with in on at for close closeup up shot photo photograph image picture view front back rear side top " +
+    "screen display lit design detail details panel smartphone phone phones mobile cell handset device black white silver " +
+    "grey gray red blue gold pink home stack pile booth review modern old vintage new").split(" "),
+);
+
+/**
+ * The searches to try, most exact first: the words as given, then without filler words, then dropping words from
+ * the end one at a time — but never dropping the first two words or a word with a digit (a phone model number),
+ * so "LG G Flex 2 smartphone" stops at "LG G Flex 2", not "LG G".
+ */
+export function queryVariants(words: string): string[] {
+  const full = words.replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!full) return [];
+  const out = [full];
+  const tokens = full.split(" ");
+  let core = tokens.filter((t, i) => i === 0 || !FILLER.has(t.toLowerCase()));
+  if (core.length < 2) core = tokens.slice(0, 2);
+  const add = (t: string[]) => {
+    const q = t.join(" ");
+    if (q.length >= 2 && !out.some((o) => o.toLowerCase() === q.toLowerCase())) out.push(q);
+  };
+  add(core);
+  const keep = (t: string, i: number) => i < 2 || /\d/.test(t);
+  while (core.length > 2 && !keep(core[core.length - 1]!, core.length - 1)) {
+    core = core.slice(0, -1);
+    add(core);
+  }
+  return out.slice(0, 4);
 }
 
 export function parseFor(source: PhotoSource, json: unknown): SearchOutcome {
@@ -228,6 +278,14 @@ export function hiddenLines(o: Pick<SearchOutcome, "hiddenLicence" | "hiddenPeop
   if (o.hiddenLicence > 0) out.push(`${o.hiddenLicence} result${o.hiddenLicence === 1 ? "" : "s"} hidden (licence does not allow this use)`);
   if (o.hiddenPeople > 0) out.push("Photos of named people are not sourced by the app — the owner can upload them.");
   return out;
+}
+
+export function busyLine(problem: string): string {
+  return `${problem}. Try again in a minute, or upload a photo.`;
+}
+
+export function fewerWordsLine(asked: string, used: string): string {
+  return `Nothing for '${asked.trim()}' — showing results for '${used}'.`;
 }
 
 export function nothingFound(words: string): string {

@@ -12,6 +12,7 @@ are checked against the recorded answers in shared/photo-search/.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -25,10 +26,15 @@ from . import fetch as fetch_mod
 log = logging.getLogger(__name__)
 
 MIN_RESULT_WIDTH = 1200
-MIN_GAP = {"openverse": 1.0}  # seconds between calls to the same site
+MIN_GAP = {"openverse": 1.0, "wikimedia": 0.5}  # seconds between calls to the same site
 REST_AFTER_429 = 60.0
+REST_AFTER_401 = 3600.0  # a sign-in refusal will not change during one "Find photos for all"
+BUSY_WAIT = 3.0  # seconds before trying a "too busy" Wikimedia answer again
+# Openverse answers 401 ("sign in") to anonymous callers asking for more than 20 results a page.
+OPENVERSE_PAGE_SIZE = 20
 _last_call: dict[str, float] = {}
 _rest_until: dict[str, float] = {}
+_rest_why: dict[str, str] = {}
 RESULTS_WANTED = 30
 SOURCES = ("wikimedia", "openverse")
 SOURCE_NAMES = {"wikimedia": "Wikimedia Commons", "openverse": "Openverse"}
@@ -203,7 +209,59 @@ def search_url(source: str, words: str) -> str:
             "origin": "*",
         }
         return f"https://commons.wikimedia.org/w/api.php?{urlencode(params)}"
-    return f"https://api.openverse.org/v1/images/?{urlencode({'q': q, 'license_type': 'commercial', 'page_size': str(RESULTS_WANTED)})}"
+    return f"https://api.openverse.org/v1/images/?{urlencode({'q': q, 'license_type': 'commercial', 'page_size': str(OPENVERSE_PAGE_SIZE)})}"
+
+
+def wikimedia_problem(data: Any) -> str | None:
+    """Wikimedia sometimes answers 200 with an error or a "too busy" warning and no files (its search servers turn
+    away shared cloud addresses when busy). That is not "nothing found": the reason is returned instead."""
+    if not isinstance(data, dict):
+        return None
+    err = data.get("error")
+    if err:
+        code = (err.get("code") or err.get("info") or "error") if isinstance(err, dict) else "error"
+        return f"Wikimedia refused the search ({str(code)[:60]})"
+    pages = (data.get("query") or {}).get("pages") if isinstance(data.get("query"), dict) else None
+    warnings = data.get("warnings")
+    if not pages and warnings:
+        text = json.dumps(warnings).lower()
+        if re.search(r"busy|too many|rate|limit|timed? ?out|backend|error|reject", text):
+            return "Wikimedia was too busy to search just now"
+    return None
+
+
+# Plain words that narrow a search without naming the thing (Commons needs every word to match).
+FILLER = set(
+    (
+        "a an the of and with in on at for close closeup up shot photo photograph image picture view front back rear side top "
+        "screen display lit design detail details panel smartphone phone phones mobile cell handset device black white silver "
+        "grey gray red blue gold pink home stack pile booth review modern old vintage new"
+    ).split()
+)
+
+
+def query_variants(words: str) -> list[str]:
+    """The searches to try, most exact first: the words as given, then without filler words, then dropping words from
+    the end one at a time - never the first two words or a word with a digit (a phone model number)."""
+    full = re.sub(r"\s+", " ", words).strip()[:120]
+    if not full:
+        return []
+    out = [full]
+    tokens = full.split(" ")
+    core = [t for i, t in enumerate(tokens) if i == 0 or t.lower() not in FILLER]
+    if len(core) < 2:
+        core = tokens[:2]
+
+    def add(t: list[str]) -> None:
+        q = " ".join(t)
+        if len(q) >= 2 and all(o.lower() != q.lower() for o in out):
+            out.append(q)
+
+    add(core)
+    while len(core) > 2 and not re.search(r"\d", core[-1]):
+        core = core[:-1]
+        add(core)
+    return out[:4]
 
 
 def parse_for(source: str, data: Any) -> dict[str, Any]:
@@ -217,7 +275,7 @@ def search_with_reason(source: str, words: str) -> tuple[dict[str, Any] | None, 
     name = SOURCE_NAMES.get(source, source)
     now = time.monotonic()
     if _rest_until.get(source, 0.0) > now:
-        return None, f"{name} is resting after too many requests"
+        return None, _rest_why.get(source) or f"{name} is resting after too many requests"
     url = search_url(source, words)
     res: httpx.Response | None = None
     try:
@@ -229,7 +287,15 @@ def search_with_reason(source: str, words: str) -> tuple[dict[str, Any] | None, 
                 _last_call[source] = time.monotonic()
                 res = http.get(url, headers={"User-Agent": fetch_mod.USER_AGENT, "Accept": "application/json"}, timeout=20.0)
                 if res.status_code < 400:
-                    return parse_for(source, res.json()), None
+                    data = res.json()
+                    problem = wikimedia_problem(data) if source == "wikimedia" else None
+                    if not problem:
+                        return parse_for(source, data), None
+                    log.warning("photo search %s: %s", source, problem)
+                    if attempt == 1:
+                        time.sleep(BUSY_WAIT)
+                        continue
+                    return None, problem
                 log.warning("photo search %s answered HTTP %s", source, res.status_code)
                 if attempt == 1 and res.status_code in (429, 503):
                     time.sleep(fetch_mod.retry_after(res, 1.0))
@@ -244,6 +310,10 @@ def search_with_reason(source: str, words: str) -> tuple[dict[str, Any] | None, 
     assert res is not None
     if res.status_code == 429:
         _rest_until[source] = time.monotonic() + REST_AFTER_429
+        _rest_why[source] = f"{name} is resting after too many requests"
+    elif res.status_code in (401, 403) and source == "openverse":
+        _rest_until[source] = time.monotonic() + REST_AFTER_401
+        _rest_why[source] = f"{name} asked for a sign-in, so it was skipped for the rest of this search"
     return None, fetch_mod.status_reason(url, res.status_code).replace(fetch_mod.site_name(url), name, 1)
 
 

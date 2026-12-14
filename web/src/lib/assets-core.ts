@@ -148,6 +148,49 @@ export function autoPickWhy(reasons: unknown): string | null {
   return `Not found automatically: ${shown.join(" ")}${lines.length > 4 ? ` (and ${lines.length - 4} more)` : ""}`;
 }
 
+const PHONE_BRANDS = new Set(
+  ("lg samsung apple iphone nokia motorola moto htc sony ericsson blackberry google pixel huawei xiaomi oneplus oppo vivo " +
+    "nextel palm kyocera sanyo siemens alcatel asus zte lenovo nexus galaxy optimus razr treo").split(" "),
+);
+const PHONE_WORDS = /\b(phone|phones|smartphone|handset|iphone|cellphone|mobile)\b/i;
+const MODEL_FILLER = new Set(
+  ("a an the of and with in on at for close closeup up shot photo photograph image picture view front back rear side top screen " +
+    "display lit design detail details panel smartphone phone phones mobile cell handset device black white silver grey gray red " +
+    "blue gold pink home review modern old vintage new original first generation box boot logo menu touchscreen camera keyboard " +
+    "keypad open closed hand held holding").split(" "),
+);
+
+/**
+ * "Find photos for all" found nothing for a phone scene: a photo already picked for the same phone model may be reused.
+ * The model words are the brand and model words, in any order, without plain words like "phone", "screen", "back".
+ * Null when the words do not name a phone brand plus a model.
+ */
+export function phoneModelWords(words: string): string[] | null {
+  const tokens = words.toLowerCase().replace(/[^a-z0-9+ ]+/g, " ").split(/\s+/).filter(Boolean);
+  if (!tokens.some((t) => PHONE_BRANDS.has(t))) return null;
+  if (!PHONE_WORDS.test(words) && !tokens.some((t) => /\d/.test(t))) return null;
+  const core = [...new Set(tokens.filter((t) => !MODEL_FILLER.has(t)))].sort();
+  if (core.length < 2 || core.every((t) => PHONE_BRANDS.has(t))) return null;
+  return core;
+}
+
+/**
+ * Same phone? One side's model words all appear in the other's ("LG Optimus 2X back plastic" and "LG Optimus 2X"),
+ * and model numbers agree: a plain number must match exactly ("G Flex 2" is not "G Flex"); a model code like KG800
+ * may be missing on one side ("LG Chocolate phone" and "LG Chocolate KG800").
+ */
+export function samePhoneModel(a: string, b: string): boolean {
+  const x = phoneModelWords(a);
+  const y = phoneModelWords(b);
+  if (!x || !y) return false;
+  const [small, big] = x.length <= y.length ? [x, y] : [y, x];
+  if (!small.every((t) => big.includes(t))) return false;
+  const numbers = (t: string[]) => t.filter((w) => /^\d+$/.test(w)).join(" ");
+  if (numbers(x) !== numbers(y)) return false;
+  const codes = (t: string[]) => t.filter((w) => /\d/.test(w) && !/^\d+$/.test(w)).join(" ");
+  return codes(x) === codes(y) || codes(small) === "";
+}
+
 export function slotsFor(kind: string): Slot[] {
   return kind === "photo_pair" || kind === "split" ? ["a", "b"] : ["main"];
 }

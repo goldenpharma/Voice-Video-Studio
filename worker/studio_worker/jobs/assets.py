@@ -183,18 +183,33 @@ def _candidates(words: str, small_ok: bool) -> tuple[list[dict[str, Any]], list[
     reasons: list[str] = []
     narrow: list[int] = []
     total = 0
+    variants = search.query_variants(words)
+    tried: list[str] = []
     for source in search.SOURCES:
-        outcome, why = search.search_with_reason(source, words)
-        if outcome is None:
-            reasons.append(f"{why or SOURCE_NAMES.get(source, source) + ' did not answer'}.")
+        results: list[dict[str, Any]] = []
+        failed = False
+        # Commons needs every word to match: when the words find nothing, shorter versions are tried.
+        for v in variants:
+            outcome, why = search.search_with_reason(source, v)
+            if outcome is None:
+                reasons.append(f"{why or SOURCE_NAMES.get(source, source) + ' did not answer'}.")
+                failed = True
+                break
+            if v not in tried:
+                tried.append(v)
+            results = [r for r in outcome["results"] if r.get("file_url")]
+            if results or outcome["hidden_licence"] or outcome["hidden_people"]:
+                break
+        if failed and not results:
             continue
-        results = [r for r in outcome["results"] if r.get("file_url")]
         total += len(results)
         ok = [r for r in results if (r["width"] or 0) >= need]
         narrow += [int(r["width"] or 0) for r in results if (r["width"] or 0) < need]
         found += ok
-    if total == 0 and len(reasons) < len(search.SOURCES):
-        reasons.append(f'No free photos found for "{words}". Try other photo words.')
+    if total == 0 and tried:
+        also = [f'"{t}"' for t in tried[1:]]
+        more = f" (also tried {', '.join(also)})" if also else ""
+        reasons.append(f'No free photos found for "{words}"{more}. Try other photo words.')
     if narrow:
         widest = max(narrow)
         where = "for a photo card" if small_ok else "for full screen"
