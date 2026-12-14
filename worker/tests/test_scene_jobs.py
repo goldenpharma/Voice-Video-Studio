@@ -195,3 +195,83 @@ def test_scene_plan_runs_end_to_end_and_reports_claude_cost(monkeypatch):
     assert body is not None and body["status"] == "done"
     assert len(body["result"]["scenes"]) == 9 and body["usage"]["cost_inr"] > 0
     assert FAKE_KEY not in json.dumps(app.calls)
+
+
+# ---------------------------------------------------------------- fix 23: answers cut off at the token limit
+
+
+def cut_then(base_calls: int):
+    """The first `base_calls` answers stop at the token limit mid-JSON; later ones come from the mock planner."""
+    base = mock_sender()
+    calls: list[dict[str, Any]] = []
+
+    def send(req: dict[str, Any]) -> dict[str, Any]:
+        calls.append(req)
+        if len(calls) <= base_calls:
+            return {"content": [{"type": "text", "text": '{"scenes": [{"start": 0.0, "kind": "doodle", "descr'}], "stop_reason": "max_tokens", "usage": {"input_tokens": 1000, "output_tokens": req["max_tokens"]}}
+        return base(req)
+
+    return send, calls
+
+
+def test_a_cut_off_answer_is_asked_again_with_twice_the_room():
+    scene_jobs.SENDER, calls = cut_then(1)
+    data = plan_input("doodle", max_tokens=2720)  # what the app sent for the 12-sentence chapter 2 that failed 3 times
+    out = scene_jobs.scene_plan(Ctx(), data)
+    first, again = calls[0]["max_tokens"], calls[1]["max_tokens"]
+    assert first == scene_jobs.part_tokens(3) and again == 2 * first
+    assert out["scenes"]
+
+
+def test_a_plan_cut_off_twice_fails_with_the_real_reason():
+    scene_jobs.SENDER, _calls = cut_then(99)
+    with pytest.raises(JobError) as e:
+        scene_jobs.scene_plan(Ctx(), plan_input("doodle"))
+    assert e.value.code == "bad_answer"
+    assert e.value.detail == "Chapter 1 of 3: Claude's answer was cut off at the 12,000-token limit"  # 6,000, then twice that
+
+
+def test_the_real_reason_reaches_the_app(monkeypatch):
+    scene_jobs.SENDER, _calls = cut_then(99)
+    app = FakeApp(SECRET)
+    http = httpx.Client(transport=httpx.MockTransport(app.handler))
+    req = {
+        "job_id": JOB,
+        "type": "llm.scene_plan",
+        "compute": "cpu",
+        "input": plan_input("doodle"),
+        "sealed_keys": seal(derive_keys(SECRET).seal, JOB, {"anthropic_api_key": FAKE_KEY}),
+        "callback_base": "http://app.test/api/worker",
+    }
+    body = run_job(req, SECRET, http=http, min_interval=0)
+    assert body is not None and body["status"] == "failed" and body["error_code"] == "bad_answer"
+    assert "cut off at the" in body["error_detail"] and body["error_detail"].startswith("Chapter 1 of 3")
+
+
+def test_a_whole_video_with_no_chapters_is_planned_in_parts(monkeypatch):
+    """The LG video (161 sentences) was sent as one chapter: one answer could never hold it. It goes in parts of at
+    most 20 sentences now, each with room for its own size, and the scenes still tile the video."""
+    monkeypatch.setenv("LLM_MOCK", "1")
+    calls: list[dict[str, Any]] = []
+    scene_jobs.SENDER = spy(calls)
+    chapters, pauses, duration = make_chapters(n=1, per=161, length=3.7)
+    ctx = Ctx()
+    out = scene_jobs.scene_plan(ctx, {**plan_input("doodle"), "chapters": chapters, "pauses": pauses, "duration": duration, "max_tokens": 6000})
+    assert len(calls) == 9
+    assert all(scene_jobs.part_tokens(17) <= c["max_tokens"] <= 16000 for c in calls)
+    assert "Planning scenes — chapter 1 of 1, part 9 of 9" in ctx.messages
+    rows = out["scenes"]
+    assert rows[0]["t0"] == 0 and rows[-1]["t1"] == duration
+    assert all(a["t1"] == b["t0"] for a, b in zip(rows, rows[1:]))
+    assert {s["chapter_no"] for s in rows} == {1}
+
+
+def test_chapter_parts_and_room():
+    chapters, _p, _d = make_chapters(n=1, per=45)
+    parts = scene_jobs.chapter_parts(chapters[0])
+    assert [len(p["sentences"]) for p in parts] == [15, 15, 15]
+    assert parts[0]["t0"] == chapters[0]["t0"] and parts[-1]["t1"] == chapters[0]["t1"]
+    assert all(a["t1"] == b["t0"] for a, b in zip(parts, parts[1:]))
+    assert scene_jobs.chapter_parts(make_chapters(n=1, per=20)[0][0])[0].get("parts") is None
+    # Chapter 1 of the LG video (25 sentences) needed about 4,800 tokens of answer; a part of 20 has room for 8,500.
+    assert scene_jobs.part_tokens(20) == 8500 and scene_jobs.part_tokens(3) == 3000 and scene_jobs.part_tokens(100) == 16000

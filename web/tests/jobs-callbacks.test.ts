@@ -193,6 +193,16 @@ describe("worker callbacks refuse what they should", () => {
     expect(job()).toMatchObject({ status: "failed", error_code: "download_failed", error_what: "Could not download this photo: Wikimedia answered 429 - too many requests." });
   });
 
+  it("a scene plan Claude could not finish says why and where (fix 23)", async () => {
+    seedJob({ type: "llm.scene_plan", attempt: 2 });
+    await call(cb.handleComplete, { job_id: J, seq: 1, status: "failed", error_code: "bad_answer", error_detail: "Chapter 2 of 10: Claude's answer was cut off at the 5,700-token limit" });
+    expect(job()).toMatchObject({
+      status: "failed",
+      error_code: "bad_answer",
+      error_what: "Claude could not finish the plan: Chapter 2 of 10: Claude's answer was cut off at the 5,700-token limit.",
+    });
+  });
+
   it("other codes never show the worker's detail", () => {
     const base = { what: "Could not draw the picture.", try: "Try again." };
     expect(jobs.withDetail(base, "render_failed", "KeyError")).toEqual(base);

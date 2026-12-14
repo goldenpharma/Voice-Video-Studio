@@ -124,6 +124,13 @@ test("script tab shows sentence times, chapters, the chapter rule and the transc
   await timings.getByRole("button", { name: "Make this a chapter start" }).nth(2).click();
   await expect(timings.getByTestId("chapter-check")).toHaveAttribute("data-ok", "yes");
   await expect(timings.getByTestId("chapter-row")).toHaveCount(3);
+  // Fix 23: a typed chapter title is kept when the box loses focus (no Enter, no button), and after a reload.
+  const second = timings.getByRole("textbox", { name: "Chapter 2 title" });
+  await second.fill("The taco phone");
+  await timings.getByText(/^3 chapters\./).click();
+  await expect(page.getByText("Chapter title saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("main").getByTestId("timings-panel").getByRole("textbox", { name: "Chapter 2 title" })).toHaveValue("The taco phone");
 
   const transcript = page.getByRole("main").getByTestId("transcript-panel");
   await expect(transcript.getByText("UK spelling fixed: colour → color")).toBeVisible();

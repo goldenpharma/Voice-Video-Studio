@@ -211,7 +211,9 @@ export async function spentOnFailure(usage: Record<string, unknown> | null | und
 }
 
 /** Codes whose worker detail is a plain sentence meant for people (fix 21: "Wikimedia answered 429 - too many requests"). */
-const SHOWN_DETAIL_CODES = new Set(["download_failed"]);
+// Fix 21: why a photo download failed. Fix 23: why Claude's answer could not be used (for example "Chapter 2 of 10:
+// Claude's answer was cut off at the 6,000-token limit"). Both are short, plain and hold no keys.
+const SHOWN_DETAIL_CODES = new Set(["download_failed", "bad_answer"]);
 
 export function withDetail(text: FailureText, code: string, detail: string | null | undefined): FailureText {
   const d = (detail ?? "").replace(/\s+/g, " ").trim().slice(0, 160);

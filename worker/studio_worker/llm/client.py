@@ -34,6 +34,10 @@ def thinking_for(model: str) -> dict[str, Any] | None:
     return {"type": "between_tools"} if re.match(r"^claude-sonnet-5-5(?:$|[^0-9])", model) else None
 
 
+# The most output room any job asks for in one answer.
+MAX_ANSWER_TOKENS = 16000
+
+
 @dataclass
 class Prices:
     in_per_mtok: float = 2.0
@@ -219,14 +223,20 @@ class ClaudeClient:
         tools = [web_search_tool(self.model, searches)] if searches > 0 else None
         messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
         problem = ""
+        limit = max_tokens
         for attempt in range(2):
-            content, stop = self._run(system, messages, max_tokens, tools)
+            content, stop = self._run(system, messages, limit, tools)
             text = text_of(content)
             try:
                 data = extract_json(text)
                 problem = validate(data, schema) or (check(data) if check else None) or ""
             except (ValueError, json.JSONDecodeError):
-                problem = "the answer was not one JSON object" + (" (it was cut off)" if stop == "max_tokens" else "")
+                problem = "the answer was not one JSON object"
+            if stop == "max_tokens" and problem:
+                problem = f"Claude's answer was cut off at the {limit:,}-token limit"
+                if attempt == 0:
+                    # Asking again with the same room would be cut off again: give it twice the room (at most 16,000).
+                    limit = min(MAX_ANSWER_TOKENS, limit * 2)
             if not problem:
                 return data
             if attempt == 0:
@@ -237,7 +247,7 @@ class ClaudeClient:
                     {"role": "user", "content": f"That answer cannot be used: {problem}. Reply again with only the corrected JSON object, nothing else."},
                 ]
                 tools = None
-        raise JobError("bad_answer", f"answer did not fit: {problem}"[:300])
+        raise JobError("bad_answer", problem[:300])
 
     def ask_text(self, prompt: str, *, max_tokens: int = 5) -> str:
         content, _ = self._run("", [{"role": "user", "content": prompt}], max_tokens, None)
