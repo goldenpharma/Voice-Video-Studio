@@ -152,27 +152,50 @@ export function planChapters(chapters: { no?: number; title: string; sentence_in
   });
 }
 
-/** Output room for planning one chapter: about 160 tokens a sentence, between 1,500 and 6,000. */
-export function chapterMaxTokens(sentences: number): number {
-  return Math.max(1500, Math.min(6000, 800 + 160 * Math.max(0, sentences)));
+/** Fix 23: the worker plans a long chapter in even parts of at most 20 sentences (one Claude answer each). */
+export const PART_SENTENCES = 20;
+
+/** The sizes of the parts a chapter of this many sentences is planned in (same rule as the worker). */
+export function partSizes(sentences: number): number[] {
+  if (sentences <= PART_SENTENCES) return [Math.max(0, sentences)];
+  const count = Math.ceil(sentences / PART_SENTENCES);
+  const per = Math.ceil(sentences / count);
+  const out: number[] = [];
+  for (let left = sentences; left > 0; left -= per) out.push(Math.min(per, left));
+  return out;
 }
 
-/** Fixed prompt size per chapter (rules, look, kinds and their schemas) used for the cost estimate. */
+/** Output room for one answer: about 350 tokens a sentence, between 3,000 and 16,000 (same rule as the worker). */
+export function partTokens(sentences: number): number {
+  return Math.max(3000, Math.min(16000, 1500 + 350 * Math.max(0, sentences)));
+}
+
+/** The output limit sent for a chapter: room for its largest part. */
+export function chapterMaxTokens(sentences: number): number {
+  return Math.max(...partSizes(sentences).map(partTokens));
+}
+
+/** What an answer really uses: about 190 tokens a sentence plus 300 (the LG video's chapter 1: 25 sentences, about 4,800). */
+export function expectedAnswerTokens(sentences: number): number {
+  return 300 + 190 * Math.max(0, sentences);
+}
+
 export const PLAN_PROMPT_CHARS = 9500;
 export const REDO_PROMPT_CHARS = 7600;
 export const REDO_MAX_TOKENS = 1500;
 
-/** Cost estimate inputs for planning these chapters (the worker uses one output limit for every chapter). */
 /**
- * Cost estimate inputs for planning these chapters (the worker uses one output limit for every chapter).
- * A chapter often needs a repair round (the answer does not fit its kinds' shape): the prompt goes again with the
- * first answer. So the quote counts the prompt twice plus half an answer as input, and one and a half answers as
- * output. Checked on 11/12/2026 against a real one-chapter plan: 13,306 tokens in, 8,214 out with a 5,600 limit.
+ * Cost estimate inputs for planning these chapters. Each part of a chapter is one Claude call, and a part often
+ * needs a repair round (the answer does not fit its kinds' shape): the prompt goes again with the first answer. So
+ * the quote counts the prompt twice plus half an answer as input, and one and a half answers as output, using what
+ * an answer really uses (not the limit, which leaves room on purpose). Checked on 11/12/2026 against a real
+ * one-chapter plan (13,306 tokens in, 8,214 out) and on 14/12/2026 (25 sentences: 13,689 in, 9,556 out).
  */
 export function planEstimate(chapters: PlanChapter[], extraChars = 0): { promptChars: number; maxTokens: number; perChapter: number } {
-  const perChapter = Math.max(1500, ...chapters.map((c) => chapterMaxTokens(c.sentences.length)));
+  const parts = chapters.flatMap((c) => partSizes(c.sentences.length));
+  const perChapter = Math.max(...parts.map(partTokens));
   const text = chapters.reduce((n, c) => n + c.sentences.reduce((m, s) => m + s.text.length + 30, 0), 0);
-  const oneRound = chapters.length * PLAN_PROMPT_CHARS + text + extraChars;
-  const answers = perChapter * chapters.length;
+  const oneRound = parts.length * PLAN_PROMPT_CHARS + text + extraChars;
+  const answers = parts.reduce((n, size) => n + expectedAnswerTokens(size), 0);
   return { promptChars: Math.round(2 * oneRound + 0.5 * answers * CHARS_PER_TOKEN), maxTokens: Math.round(1.5 * answers), perChapter };
 }

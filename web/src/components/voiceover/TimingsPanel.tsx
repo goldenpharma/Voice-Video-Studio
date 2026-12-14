@@ -34,8 +34,11 @@ function ChapterTitle({ projectId, chapter, readOnly }: { projectId: string; cha
   const toast = useToast();
   const [title, setTitle] = useState(chapter.title);
   const [pending, start] = useTransition();
-  const changed = title.trim() !== chapter.title;
+  const changed = title.trim() !== chapter.title && title.trim().length > 0;
+  // Fix 23: a typed title used to be kept only after Enter or "Save title"; leaving the box lost it on reload.
+  // It now saves when the box loses focus too (once: a save already running is not started again).
   const save = () =>
+    !pending &&
     start(async () => {
       const r = await renameChapterAction(projectId, chapter.id!, title);
       if (!r.ok) return toast(r.error, "error");
@@ -64,6 +67,7 @@ function ChapterTitle({ projectId, chapter, readOnly }: { projectId: string; cha
         disabled={readOnly || pending}
         onChange={(e) => setTitle(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && changed && save()}
+        onBlur={() => changed && !readOnly && save()}
       />
       {readOnly ? null : (
         <>
@@ -164,7 +168,7 @@ export function TimingsPanel({ projectId, data, readOnly }: { projectId: string;
           const chapter = chapterAt.get(s.i);
           return (
             <li key={s.i} className="space-y-1">
-              {chapter ? <ChapterTitle projectId={projectId} chapter={chapter} readOnly={readOnly} /> : null}
+              {chapter ? <ChapterTitle key={`${chapter.id}:${chapter.title}`} projectId={projectId} chapter={chapter} readOnly={readOnly} /> : null}
               <div className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg px-1 py-2 sm:grid-cols-[3rem_6.5rem_minmax(0,1fr)_auto]", chapter && "font-semibold")} data-testid="timing-row">
                 <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400 sm:pt-3">{k + 1}</span>
                 <div className="flex items-center gap-2 sm:block">

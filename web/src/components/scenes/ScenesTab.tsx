@@ -399,8 +399,8 @@ export function ScenesTab({ projectId, data, isOwner, workerOn, readOnly }: { pr
       ) : null}
       {data.planFailed ? (
         <Card className="border-accent/40">
-          <p className="font-medium">Claude could not finish the plan.</p>
-          <p className="mt-1 text-sm">Try this instead: plan one chapter at a time with &apos;Plan this chapter&apos;, or add scenes by hand.</p>
+          <p className="font-medium">{data.job?.errorWhat || "Claude could not finish the plan."}</p>
+          <p className="mt-1 text-sm">{data.job?.errorTry || "Try this instead: plan one chapter at a time with 'Plan this chapter', or add scenes by hand."}</p>
         </Card>
       ) : null}
       {showPlanCard || !plan ? (

@@ -54,6 +54,34 @@ def _max_tokens(data: dict[str, Any], default: int) -> int:
     return max(256, min(v, 16000))
 
 
+# Fix 23: one answer per 20 sentences at most. A chapter of 25 sentences already needed about 4,800 tokens of
+# answer, and a video planned with no chapters marked sent all 161 sentences in one call that could never fit.
+PART_SENTENCES = 20
+
+
+def part_tokens(sentences: int) -> int:
+    """Output room for planning this many sentences: about 350 tokens a sentence (a doodle scene with its items is
+    about 200), at least 3,000, at most 16,000."""
+    return max(3000, min(16000, 1500 + 350 * max(0, sentences)))
+
+
+def chapter_parts(ch: dict[str, Any], size: int = PART_SENTENCES) -> list[dict[str, Any]]:
+    """A long chapter split into parts of at most `size` sentences, in even parts, each cut at a sentence start; a
+    short chapter is one part. Parts keep the chapter's number and title; their times tile the chapter."""
+    sentences = sorted(ch["sentences"], key=lambda x: float(x["t0"]))
+    if len(sentences) <= size:
+        return [{**ch, "sentences": sentences}]
+    count = -(-len(sentences) // size)
+    per = -(-len(sentences) // count)
+    groups = [sentences[i : i + per] for i in range(0, len(sentences), per)]
+    out: list[dict[str, Any]] = []
+    for g, group in enumerate(groups):
+        t0 = float(ch["t0"]) if g == 0 else float(group[0]["t0"])
+        t1 = float(groups[g + 1][0]["t0"]) if g + 1 < len(groups) else float(ch["t1"])
+        out.append({**ch, "sentences": group, "t0": round(t0, 3), "t1": round(t1, 3), "part": g + 1, "parts": len(groups)})
+    return out
+
+
 def _look(data: dict[str, Any]) -> str:
     look = str(data.get("look") or "")
     if look not in ("doodle", "cards", "maps", "painted"):
@@ -251,14 +279,17 @@ def scene_plan(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     brand_terms = ", ".join(channel.get("brand_terms") or []) or "none"
     music = "Background music: on — keep sound effects light under it." if data.get("music_on") else "Background music: off."
     notes = clip(str(data.get("notes") or "").strip(), 1500) or "none"
-    per_chapter_tokens = _max_tokens(data, 6000)
+    asked_tokens = _max_tokens(data, 6000)
     total = len(chapters)
     planned: list[dict[str, Any]] = []
     attention = 0
+    work = [(k, part) for k, ch in enumerate(chapters) for part in chapter_parts(ch)]
 
-    for k, ch in enumerate(chapters):
-        ctx.progress(5 + 90 * k / total, f"Planning scenes — chapter {k + 1} of {total}", force=True)
-        sentences = sorted(ch["sentences"], key=lambda s: float(s["t0"]))
+    for step, (k, ch) in enumerate(work):
+        where = f"chapter {k + 1} of {total}" + (f", part {ch['part']} of {ch['parts']}" if ch.get("parts") else "")
+        ctx.progress(5 + 90 * step / len(work), f"Planning scenes — {where}", force=True)
+        sentences = ch["sentences"]
+        per_chapter_tokens = max(asked_tokens, part_tokens(len(sentences)))
         cuts = cut_points(ch, pauses)
         clips_left = max(0, cap - clips_used)
         prompt = fill(
@@ -266,7 +297,8 @@ def scene_plan(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
             {
                 "chapter_no": k + 1,
                 "chapter_count": total,
-                "chapter_title": clip(str(ch.get("title") or f"Chapter {k + 1}"), 100),
+                "chapter_title": clip(str(ch.get("title") or f"Chapter {k + 1}"), 100)
+                + (f' — part {ch["part"]} of {ch["parts"]}, the other parts are planned separately' if ch.get("parts") else ""),
                 "chapter_start": f"{float(ch['t0']):.2f}",
                 "chapter_end": f"{float(ch['t1']):.2f}",
                 "look_name": SCHEMAS[look]["label"],
@@ -283,7 +315,13 @@ def scene_plan(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
                 "kinds": kinds,
             },
         )
-        out = client.ask_json(system, prompt, schemas.SCENE_PLAN, max_tokens=per_chapter_tokens)
+        try:
+            out = client.ask_json(system, prompt, schemas.SCENE_PLAN, max_tokens=per_chapter_tokens)
+        except JobError as exc:
+            # Say where and why, so the app can show the real reason instead of only "could not finish".
+            if exc.code == "bad_answer":
+                raise JobError("bad_answer", f"{where[0].upper()}{where[1:]}: {exc.detail}"[:300]) from exc
+            raise
         scenes = _arrange(out["scenes"], ch, cuts)
         problems = _problems(look, scenes)
         if problems or not scenes:

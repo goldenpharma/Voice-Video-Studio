@@ -297,7 +297,7 @@ describe("after approval", () => {
     await up.onYoutubeUploadFailed({ id: jobId, input: { upload_id: db.rows("uploads")[0]!.id } } as never, "yt_quota");
     expect(db.rows("uploads")[0]).toMatchObject({ status: "failed", error_code: "yt_quota", fail_count: 1 });
     expect((await up.switchToHandoff(EDITOR, P)).ok).toBe(false);
-    expect(await up.switchToHandoff(OWNER, P)).toMatchObject({ ok: true });
+    expect(await up.switchToHandoff(OWNER, P, fetch, NOW)).toMatchObject({ ok: true }); // the test clock: real "now" passed the 12/12 slot
     expect(db.rows("uploads")[0]).toMatchObject({ status: "approved_handoff", mode: "handoff" });
   });
 });

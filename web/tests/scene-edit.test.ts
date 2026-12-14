@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addSceneAt, chapterMaxTokens, cutsInside, handPlan, mergeWithNext, planChapters, planEstimate, splitScene, textKind, type EditScene } from "@/lib/scenes/edit";
+import { addSceneAt, chapterMaxTokens, cutsInside, expectedAnswerTokens, handPlan, mergeWithNext, partSizes, partTokens, planChapters, planEstimate, splitScene, textKind, type EditScene } from "@/lib/scenes/edit";
 import { matchesFilter, parseClock, templateSpec, timeLabel } from "@/lib/scenes/ui";
 import { validateSpec } from "@/lib/scenes/schema";
 import { onPause } from "@/lib/scenes/validate";
@@ -76,12 +76,29 @@ describe("planner input and cost", () => {
   });
 
   it("sizes the output by sentences and charges every chapter", () => {
-    expect(chapterMaxTokens(1)).toBe(1500);
-    expect(chapterMaxTokens(100)).toBe(6000);
+    expect(chapterMaxTokens(1)).toBe(3000);
+    expect(chapterMaxTokens(20)).toBe(8500);
     const e = planEstimate(planChapters([{ title: "Middle", sentence_index: 1 }], sentences, 15, "Start"));
-    // Two chapters, each with room for one repair round: 1.5 answers out; the prompt twice plus half an answer in.
-    expect(e.maxTokens).toBe(Math.round(e.perChapter * 2 * 1.5));
-    expect(e.promptChars).toBeGreaterThan(2 * 19000 + e.perChapter * 3);
+    // Two chapters (1 and 2 sentences), each with room for one repair round: 1.5 answers out; the prompt twice plus half an answer in.
+    expect(e.perChapter).toBe(3000);
+    expect(e.maxTokens).toBe(Math.round(1.5 * (expectedAnswerTokens(1) + expectedAnswerTokens(2))));
+    expect(e.promptChars).toBeGreaterThan(2 * 19000);
+  });
+
+  it("fix 23: plans long chapters in parts with room for each answer (the LG video)", () => {
+    // 161 sentences with no chapter marked: 9 parts of at most 18, never one call for everything.
+    expect(partSizes(161)).toEqual([18, 18, 18, 18, 18, 18, 18, 18, 17]);
+    expect(partSizes(25)).toEqual([13, 12]);
+    expect(partSizes(12)).toEqual([12]);
+    // Chapter 2 (12 sentences) was sent with 2,720 tokens and cut off three times; chapter 1 (25) needed about 4,800.
+    expect(chapterMaxTokens(12)).toBe(5700);
+    expect(chapterMaxTokens(25)).toBe(6050);
+    expect(partTokens(12)).toBeGreaterThan(2 * 2720);
+    expect(expectedAnswerTokens(25)).toBeGreaterThan(4700);
+    const lg = Array.from({ length: 161 }, (_, i) => ({ i, text: "LG built a phone.", t0: i * 3.7, t1: (i + 1) * 3.7 }));
+    const e = planEstimate(planChapters([], lg, 602, "Every FAILED LG Phone"));
+    expect(e.perChapter).toBeLessThanOrEqual(16000);
+    expect(e.maxTokens).toBe(Math.round(1.5 * partSizes(161).reduce((n, s) => n + expectedAnswerTokens(s), 0)));
   });
 });
 
