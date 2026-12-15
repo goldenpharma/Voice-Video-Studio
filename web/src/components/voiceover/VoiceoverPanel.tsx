@@ -327,7 +327,7 @@ export function VoiceoverPanel({ projectId, isOwner, workerOn, canMakeLine, view
           <div className="min-w-0">
             <CardTitle>Voiceover</CardTitle>
             <p className="break-words text-sm text-zinc-500 dark:text-zinc-400">
-              {vo.name || "Voiceover"} · {vo.duration_seconds != null ? formatDuration(Number(vo.duration_seconds)) : "measuring"} · {statusLine(vo.intake_status, vo.accepted_at)}
+              {vo.name || "Voiceover"} · {vo.duration_seconds != null ? formatDuration(Number(vo.duration_seconds)) : "measuring"} · {statusLine(vo.intake_status, vo.accepted_at, vo.intake_report?.autoCheck)}
             </p>
           </div>
           {exp && !view!.expired ? <span className={cn("text-xs", exp.soon ? "text-amber-600 dark:text-amber-400" : "text-zinc-500 dark:text-zinc-400")}>{exp.text}</span> : null}

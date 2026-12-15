@@ -27,6 +27,8 @@ export type IntakeReport = {
   rerecord?: number[];
   /** Ticked "I have listened to these" when accepting with amber rows. */
   listened?: boolean;
+  /** Phase A2: accepted by an automatic video's checker ("Passed the automatic check"), not by a person listening. */
+  autoCheck?: string;
 };
 
 export type VoiceoverRow = {
@@ -200,8 +202,8 @@ export function acceptSummary(duration: number, rows: CheckRow[]): string {
 export const VOICEOVER_EXPIRED = "This voiceover was deleted by the 10-day cleanup. Upload it again to continue.";
 
 /** Short sentence for a voiceover row's state (Voice tab header). */
-export function statusLine(status: IntakeStatus, acceptedAt: string | null): string {
-  if (acceptedAt) return "Accepted";
+export function statusLine(status: IntakeStatus, acceptedAt: string | null, autoCheck?: string | null): string {
+  if (acceptedAt) return autoCheck ? `Accepted — ${autoCheck.charAt(0).toLowerCase()}${autoCheck.slice(1)}` : "Accepted";
   return { checking: "Checking", pass: "Checked — no problems", warn: "Checked — listen to the amber items", fail: "Too short" }[status];
 }
 

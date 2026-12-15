@@ -111,10 +111,12 @@ describe("stages", () => {
     expect(nextStage("ready")).toBeNull();
   });
 
-  it("every stage is in the registry; in A1 each one fails as not built yet", async () => {
+  it("every stage is in the registry; A2 built script, voice and voice check, the rest still fail as not built yet", async () => {
+    const built: StageId[] = ["script", "voice", "voice_check"];
     for (const id of STAGE_ORDER) {
       expect(STAGES[id].id).toBe(id);
       expect(STAGES[id].label).toMatch(/^[A-Z]/);
+      if (built.includes(id)) continue;
       expect(await STAGES[id].start({} as never)).toEqual({ fail: NOT_BUILT_YET });
     }
   });
@@ -196,12 +198,37 @@ describe("advanceRun", () => {
     expect(hints).toEqual([null, "The script was too short"]);
   });
 
-  it("in A1 the real registry stops at the first stage after 3 tries", async () => {
-    const f = fake(STAGES);
+  it("with the real registry, a run that gets past A2's stages stops at the first stage not built yet", async () => {
+    const stages = { ...STAGES, script: instant("script"), voice: instant("voice"), voice_check: instant("voice_check") };
+    const f = fake(stages);
     expect(await advanceRun(f.deps, "run-1")).toBe("failed");
-    expect(f.run()).toMatchObject({ status: "failed", stage: "script" });
+    expect(f.run()).toMatchObject({ status: "failed", stage: "scenes" });
     expect(f.run().fail_what).toContain(NOT_BUILT_YET);
     expect(f.notified).toHaveLength(1);
+  });
+
+  it("a stage that moves on to new work while waiting keeps its notes and its new job (A2)", async () => {
+    const stages = allInstant();
+    let step = 0;
+    stages.voice = {
+      ...instant("voice"),
+      start: async () => ({ jobId: "job-1", detail: { queue: [2, 5] } }),
+      poll: async (ctx): Promise<StagePoll> => {
+        step++;
+        if (step === 1) return { waiting: true, jobId: "job-2", detail: { queue: [5] } };
+        if (step === 2) {
+          expect(ctx.jobId).toBe("job-2");
+          expect(ctx.detail.queue).toEqual([5]);
+          return "waiting";
+        }
+        return "done";
+      },
+    };
+    const f = fake(stages);
+    expect(await advanceRun(f.deps, "run-1")).toBe("waiting");
+    expect(f.run()).toMatchObject({ stage: "voice", stage_job_id: "job-2", stage_detail: { queue: [5] } });
+    expect(await advanceRun(f.deps, "run-1")).toBe("waiting");
+    expect(await advanceRun(f.deps, "run-1")).toBe("ready");
   });
 
   it("a stage that throws counts as a failed try, never as a crash", async () => {

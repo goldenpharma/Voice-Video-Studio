@@ -128,12 +128,14 @@ const CLAUDE_TEXT: Record<string, FailureText> = {
   bad_input: { what: "Claude did not accept this request.", try: "Try again. If it fails again, write this part in Claude chat and paste it." },
   missing_key: { what: "The Claude key is not saved.", try: "Ask the owner to add the Claude key in Settings." },
 };
-for (const t of ["llm.angles", "llm.titles", "llm.script_part", "llm.rewrite_line", "llm.fact_list", "llm.fact_check", "llm.key_test"]) {
+for (const t of ["llm.angles", "llm.titles", "llm.script_part", "llm.auto_script", "llm.rewrite_line", "llm.fact_list", "llm.fact_check", "llm.key_test"]) {
   FAILURE_TEXT_BY_TYPE[t] = CLAUDE_TEXT;
 }
 // Phase 7 — when the scene plan fails twice, offer the ways that need no Claude.
 const PLAN_FAILED: FailureText = { what: "Claude could not finish the plan.", try: "Try this instead: plan one chapter at a time with 'Plan this chapter', or add scenes by hand." };
 FAILURE_TEXT_BY_TYPE["llm.scene_plan"] = { ...CLAUDE_TEXT, bad_answer: PLAN_FAILED, worker_timeout: PLAN_FAILED, bad_input: { what: "There are no timed sentences to plan.", try: "Check the voiceover on the Voice tab first." } };
+// Phase A2 — the automatic script: the run tries again by itself, so the advice is about the idea or writing it by hand.
+FAILURE_TEXT_BY_TYPE["llm.auto_script"] = { ...CLAUDE_TEXT, bad_answer: { what: "Claude could not write a usable script.", try: "Make the idea a little more specific, or start a normal video and paste your own script." } };
 FAILURE_TEXT_BY_TYPE["llm.scene_redo"] = { ...CLAUDE_TEXT, bad_answer: { what: "Claude could not plan this scene again.", try: "Try again with a short hint, or edit the scene by hand." } };
 // Phase 14 — "Ask Claude to pick" Shorts moments: the free "Find moments" always works instead.
 const PICK_FAILED: FailureText = { what: "Claude could not pick the moments.", try: "Try this instead: press Find moments (free), or add your own with 'Add my own'." };
