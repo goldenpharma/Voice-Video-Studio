@@ -4,8 +4,8 @@ import { expectNoSideScroll, open } from "./helpers";
 test("signed-out visitors are sent to the login page", async ({ page }) => {
   await open(page, "/");
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page).toHaveTitle(/Khasim's Dhamaka Studio/);
-  await expect(page.getByText("Khasim's Dhamaka Studio").first()).toBeVisible();
+  await expect(page).toHaveTitle(/Sidfiy Studio/);
+  await expect(page.getByText("Sidfiy Studio").first()).toBeVisible();
   await expect(page.getByText("Private studio. Sign in with the email the owner added.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expectNoSideScroll(page);

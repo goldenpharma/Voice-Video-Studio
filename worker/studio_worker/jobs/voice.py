@@ -259,7 +259,7 @@ def preview(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
 
 
 # A fixed sentence for the clone preview (the same for every clone, so they can be compared).
-CLONE_TEST_SENTENCE = "This is my own voice, made in Khasim's Dhamaka Studio. Every word here was read from a script."
+CLONE_TEST_SENTENCE = "This is my own voice, made in Sidfiy Studio. Every word here was read from a script."
 
 
 def clone_check(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:

@@ -1,4 +1,4 @@
-# Khasim's Dhamaka Studio
+# Sidfiy Studio
 
 Private voiceover + video studio (repo: voice-video-studio). See `CLAUDE.md` for the rules and `docs/plans/roadmap.md` for the phases.
 

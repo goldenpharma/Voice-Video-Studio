@@ -1,4 +1,4 @@
-# Khasim's Dhamaka Studio — owner guide
+# Sidfiy Studio — owner guide
 
 Two pages, plain words. For the one-time set-up the main session does (database, Vercel, worker), see "Going live" in
 `README.md`.
