@@ -1,7 +1,9 @@
 /**
  * Upload pack (Phase 15): thumbnail checks. Pure (browser, server, tests).
  *
- * Rule 13: the owner makes up to 3 thumbnails in ChatGPT or Gemini and uploads them; the app never makes them.
+ * Rule 13: the owner makes up to 3 thumbnails in ChatGPT or Gemini and uploads them. Changed by the owner 15/12/2026:
+ * an automatic video's thumbnails are drawn by the studio from the video's real photos plus big words (made_with
+ * "other", no person as maker — shown as "Made by the studio"); the owner's uploads replace them.
  * Each must be exactly 1280 × 720, JPG or PNG, at most 2 MB (YouTube's limit, A15.1). They are judged at 246 px wide,
  * YouTube's browse size, where more than about six words is hard to read (upload skill). Two near-identical pictures
  * (perceptual hash distance under 10) teach nothing in an A/B test (warning only, A15.3).

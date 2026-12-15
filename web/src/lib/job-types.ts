@@ -487,6 +487,17 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Checking a thumbnail",
   },
+  // Phase A6 — the automatic video draws thumbnails A/B/C from its own real photos plus big words (free, Pillow only,
+  // never an AI picture — owner rule change 15/12/2026, CLAUDE.md rule 13). Saved as the pack's thumbnails.
+  "thumb.make": {
+    compute: "cpu",
+    keys: [],
+    uploads: { thumbnail: "working" },
+    tool: "upload",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Drawing the thumbnails",
+  },
   "llm.description_bits": {
     paid: "always",
     compute: "cpu",

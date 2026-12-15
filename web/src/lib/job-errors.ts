@@ -228,6 +228,10 @@ FAILURE_TEXT_BY_TYPE["thumb.check"] = {
   input_missing: { what: "This thumbnail was deleted by the 10-day cleanup.", try: "Upload it again." },
   image_unreadable: { what: "The thumbnail could not be read.", try: "Try this instead: save it again as a JPG or PNG (1280 × 720) and upload it again." },
 };
+FAILURE_TEXT_BY_TYPE["thumb.make"] = {
+  bad_input: { what: "There were no words to put on the thumbnails.", try: "Try this instead: write the three titles first, or upload your own thumbnails." },
+  upload_failed: { what: "The thumbnails could not be saved.", try: "Try again in a minute, or upload your own thumbnails." },
+};
 const BITS_FAILED: FailureText = { what: "Claude could not write the description pieces.", try: "Try this instead: type the hook, tags and pinned comment by hand." };
 FAILURE_TEXT_BY_TYPE["llm.description_bits"] = { ...CLAUDE_TEXT, bad_answer: BITS_FAILED, worker_timeout: BITS_FAILED, bad_input: { what: "There is no script or title to write from.", try: "Try this instead: write a title first, or type the pieces by hand." } };
 // Phase 16 — schedule and upload (texts from the plan's error table).

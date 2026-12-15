@@ -134,28 +134,34 @@ function SlotCard({ t, projectId, readOnly, workerOn }: { t: ThumbView; projectI
           {t.countdown && !t.gone ? <p className={cn("text-xs", soon ? "text-amber-600" : "text-zinc-500 dark:text-zinc-400")}>{t.countdown}</p> : null}
           {t.job ? <JobProgress jobId={t.job.id} initial={t.job} onFinished={() => router.refresh()} /> : null}
           {!t.checked && !t.job && !workerOn && t.ok ? <p className="text-xs text-zinc-500 dark:text-zinc-400">Size read by the app. The picture comparison runs once the worker is connected.</p> : null}
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium">Made with</span>
-            <select
-              className={inputClass}
-              value={madeWith}
-              disabled={readOnly || pending}
-              onChange={(e) => {
-                const v = e.target.value as MadeWith;
-                setMadeWith(v);
-                start(async () => {
-                  const r = await updateThumbnailAction(projectId, t.slot, { madeWith: v });
-                  if (!r.ok) toast(r.error, "error");
-                });
-              }}
-            >
-              {Object.entries(MADE_WITH).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
+          {t.byStudio ? (
+            <p className="text-sm text-zinc-600 dark:text-zinc-300" data-testid={`thumb-studio-${t.slot}`}>
+              Made by the studio from the video&apos;s real photos. Upload your own to replace it.
+            </p>
+          ) : (
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">Made with</span>
+              <select
+                className={inputClass}
+                value={madeWith}
+                disabled={readOnly || pending}
+                onChange={(e) => {
+                  const v = e.target.value as MadeWith;
+                  setMadeWith(v);
+                  start(async () => {
+                    const r = await updateThumbnailAction(projectId, t.slot, { madeWith: v });
+                    if (!r.ok) toast(r.error, "error");
+                  });
+                }}
+              >
+                {Object.entries(MADE_WITH).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {readOnly ? null : (
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" className="w-full sm:w-auto" disabled={pending || busy !== null} onClick={() => input.current?.click()}>
