@@ -84,6 +84,24 @@ def test_google_chirp_request_and_audio():
     assert audio.duration(audio.decode(out.audio, out.fmt)) == pytest.approx(0.5, abs=0.01)
 
 
+def test_google_chirp_speaks_tamil_with_tamil_voices():
+    rec = Recorder(body=json.loads((FIX / "google_synthesize.json").read_text()))
+    GoogleChirpProvider(keys, http=rec.client()).synthesize("வணக்கம்.", "ta-IN-Chirp3-HD-Charon", VoiceSettings(), "ta")
+    assert json.loads(rec.requests[0].content)["voice"] == {"languageCode": "ta-IN", "name": "ta-IN-Chirp3-HD-Charon"}
+    assert "ta" in GoogleChirpProvider.capabilities.languages
+    tamil = [v for v in GoogleChirpProvider(keys, http=rec.client()).list_voices() if v.language == "ta"]
+    assert [v.voice_id for v in tamil] == ["ta-IN-Chirp3-HD-Charon", "ta-IN-Chirp3-HD-Orus", "ta-IN-Chirp3-HD-Kore", "ta-IN-Chirp3-HD-Aoede"]
+
+
+def test_google_chirp_never_mixes_a_voice_and_a_language():
+    rec = Recorder(body={})
+    with pytest.raises(JobError):
+        GoogleChirpProvider(keys, http=rec.client()).synthesize("x", "en-US-Chirp3-HD-Kore", VoiceSettings(), "ta")
+    with pytest.raises(JobError):
+        GoogleChirpProvider(keys, http=rec.client()).synthesize("x", "ta-IN-Chirp3-HD-Kore", VoiceSettings(), "en-US")
+    assert rec.requests == []
+
+
 def test_sarvam_request_and_audio():
     rec = Recorder(body=json.loads((FIX / "sarvam_tts.json").read_text()))
     out = SarvamProvider(keys, http=rec.client()).synthesize("வணக்கம்.", "gokul", VoiceSettings(speed=1.1), "ta")

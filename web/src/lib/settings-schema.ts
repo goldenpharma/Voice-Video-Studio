@@ -31,6 +31,11 @@ export const settingsSchema = z.object({
   supabase_egress_quota_gb: z.number().min(1).max(100_000),
   selftest_pretend: z.boolean(),
   selftest_auto_approve: z.boolean(),
+  // G3 (15/12/2026) — Gemini looks at each photo before "Find photos for all" picks it (Google key, paid per look).
+  gemini_photo_check: z.boolean(),
+  gemini_model: z.string().trim().min(3).max(80).regex(/^[a-z0-9][a-z0-9.\-]*$/),
+  gemini_price_in_usd_per_mtok: z.number().min(0).max(1000),
+  gemini_price_out_usd_per_mtok: z.number().min(0).max(1000),
 });
 
 export type StudioSettings = z.infer<typeof settingsSchema>;
@@ -62,6 +67,10 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   supabase_egress_quota_gb: 250,
   selftest_pretend: true,
   selftest_auto_approve: true,
+  gemini_photo_check: true,
+  gemini_model: "gemini-2.5-flash",
+  gemini_price_in_usd_per_mtok: 0.3,
+  gemini_price_out_usd_per_mtok: 2.5,
 };
 
 /** Merges stored rows over the defaults, ignoring unknown keys and bad values. */

@@ -218,6 +218,52 @@ def _candidates(words: str, small_ok: bool) -> tuple[list[dict[str, Any]], list[
     return found, reasons
 
 
+class _GeminiCheck:
+    """G3: Gemini looks at each photo that passed size and sharpness before it is picked (right subject, no real
+    person, no watermark). Paid per look: the spend is reported as it goes and stops at the money the app set aside.
+    If Gemini cannot be asked (key, switched off, unknown model, limit), nothing more is picked: a photo is never
+    auto-picked unchecked while the check is on."""
+
+    STOPPING = ("bad_key", "gemini_off", "bad_model", "provider_quota", "missing_key")
+
+    def __init__(self, ctx: Any, cfg: dict[str, Any], http: Any = None) -> None:
+        from ..assets import photo_check
+
+        self.pc = photo_check
+        self.ctx = ctx
+        self.model = str(cfg.get("model") or "gemini-2.5-flash")
+        self.prices = photo_check.Prices(float(cfg.get("price_in_usd_per_mtok") or 0), float(cfg.get("price_out_usd_per_mtok") or 0))
+        self.rate = float(cfg.get("usd_inr_rate") or 95)
+        self.budget_inr = float(cfg.get("budget_inr") or 0)
+        self.http = http or photo_check.client()
+        self.spent_usd = 0.0
+        self.looks = 0
+        self.stopped: str | None = None
+
+    def spent_inr(self) -> float:
+        return round(self.spent_usd * self.rate, 2)
+
+    def look(self, src: Path, words: str) -> str | None:
+        """None when the photo may be picked, else the plain reason it may not."""
+        if self.stopped:
+            return self.stopped
+        if self.spent_inr() >= self.budget_inr:
+            self.stopped = "the money set aside for the Gemini photo check was used up, so no more photos were picked"
+            return self.stopped
+        try:
+            v = self.pc.check(media.open_image(src), words, self.ctx.key("google_api_key"), self.model, self.http)
+        except JobError as e:
+            if e.code in self.STOPPING:
+                self.stopped = f"the Gemini photo check could not run ({e.detail or e.code}), so no photos were picked"
+                return self.stopped
+            return f"Gemini could not check it ({e.detail or e.code})"
+        self.looks += 1
+        self.spent_usd += self.prices.usd(v.tokens_in, v.tokens_out)
+        # Recorded as it goes: if the job fails later, what was already spent is still charged (rule 4).
+        self.ctx.usage.update({"cost_usd": round(self.spent_usd, 5), "cost_inr": self.spent_inr(), "units": self.looks, "unit_label": "photo checks"})
+        return None if v.ok else v.why
+
+
 def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     """asset.auto_pick ("Find photos for all"): for each scene, search with its words and keep the first result that
     passes licence, width and sharpness >= 90 (up to 5 checked). Full-screen scenes need 2,400 px; scenes that show
@@ -227,6 +273,8 @@ def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
         raise JobError("bad_input", "no scenes")
     picks: list[dict[str, Any]] = []
     n = len(scenes)
+    cfg = data.get("photo_check")
+    gemini = _GeminiCheck(ctx, cfg) if isinstance(cfg, dict) else None
     for i, sc in enumerate(scenes, start=1):
         ctx.progress(int(5 + 90 * (i - 1) / n), f"Finding photos — scene {i} of {n}", force=True)
         words = str(sc.get("words") or "").strip()
@@ -256,6 +304,15 @@ def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
                 pick["reasons"].append(f"{cand['title']}: {why_one}.")
                 dest.unlink(missing_ok=True)
                 continue
+            if gemini:
+                no = gemini.look(src, words)
+                if no:
+                    dest.unlink(missing_ok=True)
+                    if gemini.stopped:
+                        pick["reasons"].insert(0, f"Not picked: {gemini.stopped}.")
+                        break
+                    pick["reasons"].append(f"{cand['title']}: {no}.")
+                    continue
             stored = check_photo(ctx, src, upload=True)
             dest.unlink(missing_ok=True)
             pick.update(
@@ -268,4 +325,7 @@ def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
             break
         picks.append(pick)
     ctx.progress(98, "Saving the picks", force=True)
-    return {"picks": picks, "found": sum(1 for p in picks if p["found"]), "scenes": n}
+    out: dict[str, Any] = {"picks": picks, "found": sum(1 for p in picks if p["found"]), "scenes": n}
+    if gemini:
+        out["photo_check"] = {"looks": gemini.looks, "cost_inr": gemini.spent_inr(), "stopped": gemini.stopped}
+    return out
