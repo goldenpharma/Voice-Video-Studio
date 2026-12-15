@@ -167,6 +167,7 @@ AUTO_SMALL_MIN_WIDTH = 1000
 AUTO_MAX_CANDIDATES = 5
 AUTO_MAX_SCENES = 200
 SOURCE_NAMES = {"wikimedia": "Wikimedia Commons", "openverse": "Openverse"}
+UNCHECKED = "Picked with the free checks only (size, sharpness, licence) because Gemini did not look at it — please check it."
 
 
 def _px(n: float) -> str:
@@ -221,8 +222,9 @@ def _candidates(words: str, small_ok: bool) -> tuple[list[dict[str, Any]], list[
 class _GeminiCheck:
     """G3: Gemini looks at each photo that passed size and sharpness before it is picked (right subject, no real
     person, no watermark). Paid per look: the spend is reported as it goes and stops at the money the app set aside.
-    If Gemini cannot be asked (key, switched off, unknown model, limit), nothing more is picked: a photo is never
-    auto-picked unchecked while the check is on."""
+    A4: if Gemini cannot be asked (key refused or limited, switched off, unknown model, limit, money used up), the
+    pick carries on with the free checks only (size, sharpness, licence, credit) and each such pick says plainly that
+    Gemini did not look at it, so it is checked by a person ("Picked — please check")."""
 
     STOPPING = ("bad_key", "key_limited", "gemini_off", "bad_model", "provider_quota", "missing_key")
 
@@ -242,6 +244,11 @@ class _GeminiCheck:
         # A4: the separate Gemini key (Google AI Studio) when the app sent it, else the Google Cloud key.
         self.key_names = ("gemini_api_key", "google_api_key") if cfg.get("key") != "google" else ("google_api_key",)
         self.key_used: str | None = None
+        # Nothing spent yet: a job where Gemini never ran settles its set-aside money at ₹0 (rule 4).
+        self._report()
+
+    def _report(self) -> None:
+        self.ctx.usage.update({"cost_usd": round(self.spent_usd, 5), "cost_inr": self.spent_inr(), "units": self.looks, "unit_label": "photo checks"})
 
     def _key(self) -> str:
         for name in self.key_names:
@@ -261,19 +268,20 @@ class _GeminiCheck:
         if self.stopped:
             return self.stopped
         if self.spent_inr() >= self.budget_inr:
-            self.stopped = "the money set aside for the Gemini photo check was used up, so no more photos were picked"
+            self.stopped = "The money set aside for the Gemini photo check was used up."
             return self.stopped
         try:
             v = self.pc.check(media.open_image(src), words, self._key(), self.model, self.http, own_key=self.key_used == "gemini_api_key")
         except JobError as e:
             if e.code in self.STOPPING:
-                self.stopped = f"the Gemini photo check could not run ({e.detail or e.code}), so no photos were picked"
+                why = (e.detail or e.code).rstrip(".")
+                self.stopped = f"The Gemini photo check could not run. {why[0].upper() + why[1:]}."
                 return self.stopped
             return f"Gemini could not check it ({e.detail or e.code})"
         self.looks += 1
         self.spent_usd += self.prices.usd(v.tokens_in, v.tokens_out)
         # Recorded as it goes: if the job fails later, what was already spent is still charged (rule 4).
-        self.ctx.usage.update({"cost_usd": round(self.spent_usd, 5), "cost_inr": self.spent_inr(), "units": self.looks, "unit_label": "photo checks"})
+        self._report()
         return None if v.ok else v.why
 
 
@@ -319,13 +327,13 @@ def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
                 continue
             if gemini:
                 no = gemini.look(src, words)
-                if no:
+                if no and not gemini.stopped:
                     dest.unlink(missing_ok=True)
-                    if gemini.stopped:
-                        pick["reasons"].insert(0, f"Not picked: {gemini.stopped}.")
-                        break
                     pick["reasons"].append(f"{cand['title']}: {no}.")
                     continue
+                if gemini.stopped:
+                    # A4: carry on with the free checks; a person checks this one.
+                    pick["unchecked"] = f"{UNCHECKED} {gemini.stopped}"
             stored = check_photo(ctx, src, upload=True)
             dest.unlink(missing_ok=True)
             pick.update(
@@ -340,5 +348,20 @@ def auto_pick(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     ctx.progress(98, "Saving the picks", force=True)
     out: dict[str, Any] = {"picks": picks, "found": sum(1 for p in picks if p["found"]), "scenes": n}
     if gemini:
-        out["photo_check"] = {"looks": gemini.looks, "cost_inr": gemini.spent_inr(), "stopped": gemini.stopped}
+        unchecked = sum(1 for p in picks if p.get("unchecked"))
+        out["photo_check"] = {
+            "looks": gemini.looks,
+            "cost_inr": gemini.spent_inr(),
+            "stopped": gemini.stopped,
+            "unchecked": unchecked,
+            "key": {"gemini_api_key": "gemini", "google_api_key": "google"}.get(gemini.key_used or "", None),
+        }
+        if gemini.stopped:
+            out["photo_check"]["note"] = skipped_note(gemini.stopped, unchecked)
     return out
+
+
+def skipped_note(stopped: str, unchecked: int) -> str:
+    """A4: the plain line the job result and the Photos tab show when Gemini was skipped."""
+    n = f"{unchecked} photo{'s were' if unchecked != 1 else ' was'}"
+    return f"Gemini was skipped: {stopped} {n} picked with the free checks only (size, sharpness, licence, credit) — please check them."

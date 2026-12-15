@@ -16,6 +16,8 @@ import { creditLine, licenceOf, SOURCE_NAMES as SEARCH_SOURCE_NAMES, MIN_RESULT_
 import {
   attachProblem,
   autoPickWhy,
+  autoPickUnchecked,
+  geminiSkippedNote,
   checkMediaFile,
   defaultTreatment,
   gateFor,
@@ -298,6 +300,8 @@ export type PhotosView = {
   autoJob: JobView | null;
   /** G3: "Find photos for all" asks Gemini about each photo first (paid): what the next run would cost. */
   photoCheck?: PhotoCheckPlan | null;
+  /** A4: the last "Find photos for all" ran without Gemini: why, and that its picks need a person's check. */
+  geminiSkipped?: string | null;
 };
 
 export type PhotoCheckPlan = {
@@ -361,7 +365,7 @@ export async function photosView(projectId: string): Promise<PhotosView | null> 
     tried = tried.concat(((data ?? []) as AssetRow[]).map(normalise));
   }
   const views = new Map((await assetViews(tried)).map((v) => [v.id, v]));
-  const whyNot = await autoPickReasons(projectId);
+  const { whyNot, unchecked, geminiSkipped } = await autoPickReasons(projectId);
   const out: PhotoSceneView[] = needing.map((s) => {
     const need = mediaNeedFor(s.kind, s.spec)!;
     const forScene = tried.filter((a) => a.for_scene_id === s.id);
@@ -383,7 +387,12 @@ export async function photosView(projectId: string): Promise<PhotosView | null> 
           words: searchWordsFor(s, slot),
           state,
           asset: row?.asset_id ? (views.get(row.asset_id) ?? null) : null,
-          why: state === "to_find" ? (whyNot.get(`${s.id}:${slot}`) ?? null) : null,
+          why:
+            state === "to_find"
+              ? (whyNot.get(`${s.id}:${slot}`) ?? null)
+              : state === "auto_picked" && row?.asset_id && unchecked.get(`${s.id}:${slot}`)?.assetPath === (tried.find((a) => a.id === row.asset_id)?.path ?? null)
+                ? (unchecked.get(`${s.id}:${slot}`)?.text ?? null)
+                : null,
         };
       }),
       tried: forScene.slice(0, 8).map((a) => views.get(a.id)!).filter(Boolean),
@@ -393,21 +402,32 @@ export async function photosView(projectId: string): Promise<PhotosView | null> 
   const autoJob = await latestAutoJob(projectId);
   const left = autoPickTodo(scenes, slots).length;
   const photoCheck = left ? await photoCheckPlan(left) : null;
-  return { ready: true, reason: null, scenes: out, total: out.length, done, credits: await projectCredits(projectId, scenes, slots), autoJob, photoCheck };
+  return { ready: true, reason: null, scenes: out, total: out.length, done, credits: await projectCredits(projectId, scenes, slots), autoJob, photoCheck, geminiSkipped };
 }
 
-/** Why the last finished "Find photos for all" left each slot empty, keyed "sceneId:slot". */
-async function autoPickReasons(projectId: string): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+/**
+ * The last finished "Find photos for all": why it left each slot empty, and (A4) which picks Gemini did not look at
+ * (keyed "sceneId:slot", with the picked file so an older note never sticks to a newer photo), and the plain
+ * "Gemini was skipped: …" line when Gemini could not run.
+ */
+async function autoPickReasons(projectId: string): Promise<{ whyNot: Map<string, string>; unchecked: Map<string, { text: string; assetPath: string | null }>; geminiSkipped: string | null }> {
+  const whyNot = new Map<string, string>();
+  const unchecked = new Map<string, { text: string; assetPath: string | null }>();
   const { data } = await studioDb().from("jobs").select("result").eq("project_id", projectId).eq("type", "asset.auto_pick").eq("status", "done").order("created_at", { ascending: false }).limit(1);
   const result = (((data ?? []) as { result: unknown }[])[0]?.result ?? null) as { picks?: unknown } | null;
   const picks = Array.isArray(result?.picks) ? (result!.picks as Record<string, unknown>[]) : [];
   for (const p of picks) {
-    if (!p || p.found === true || typeof p.scene_id !== "string") continue;
+    if (!p || typeof p.scene_id !== "string") continue;
+    const key = `${p.scene_id}:${String(p.slot ?? "main")}`;
+    if (p.found === true) {
+      const text = autoPickUnchecked(p.unchecked);
+      if (text) unchecked.set(key, { text, assetPath: typeof p.original_path === "string" ? p.original_path : null });
+      continue;
+    }
     const why = autoPickWhy(p.reasons);
-    if (why) out.set(`${p.scene_id}:${String(p.slot ?? "main")}`, why);
+    if (why) whyNot.set(key, why);
   }
-  return out;
+  return { whyNot, unchecked, geminiSkipped: geminiSkippedNote(result) };
 }
 
 async function latestAutoJob(projectId: string): Promise<JobView | null> {

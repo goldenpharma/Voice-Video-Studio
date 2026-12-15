@@ -190,17 +190,45 @@ def test_auto_pick_skips_a_photo_with_a_person_and_takes_the_next(tmp_path, monk
     assert FAKE_KEY not in json.dumps(body)
 
 
-def test_auto_pick_picks_nothing_when_gemini_cannot_be_asked(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "reason, words",
+    [
+        ("SERVICE_DISABLED", "Gemini is switched off for this key's project."),
+        ("API_KEY_SERVICE_BLOCKED", "Your Google key is limited to some Google services."),
+        ("API_KEY_HTTP_REFERRER_BLOCKED", "Your Google key only works from certain websites."),
+        ("API_KEY_IP_ADDRESS_BLOCKED", "Your Google key only works from certain IP addresses"),
+    ],
+)
+def test_a4_auto_pick_carries_on_with_the_free_checks_when_gemini_cannot_be_asked(tmp_path, monkeypatch, reason, words):
     nextel(tmp_path)
-    off = httpx.Response(403, json={"error": {"details": [{"reason": "SERVICE_DISABLED"}]}})
+    off = httpx.Response(403, json={"error": {"status": "PERMISSION_DENIED", "details": [{"reason": reason}]}})
     monkeypatch.setattr(photo_check, "client", lambda: gemini([off]))
     body = run(tmp_path, {"scenes": SCENE["scenes"] + [{"scene_id": "s2", "slot": "main", "words": "Nextel phone"}], "photo_check": CFG}, {"google_api_key": FAKE_KEY})
     assert body["status"] == "done", body
     picks = body["result"]["picks"]
-    assert [p["found"] for p in picks] == [False, False]
-    assert any("Gemini photo check could not run (Gemini is switched off for this key's project" in r for r in picks[0]["reasons"])
-    assert body["files"] == []
-    assert body["result"]["photo_check"]["looks"] == 0
+    # Both scenes still get the first photo that passed size, sharpness and licence, each marked for a person to check.
+    assert [p["found"] for p in picks] == [True, True]
+    for p in picks:
+        assert p["result"]["licence"] and p["result"]["credit_line"]
+        assert p["unchecked"].startswith("Picked with the free checks only (size, sharpness, licence) because Gemini did not look at it — please check it.")
+        assert words in p["unchecked"]
+    pc = body["result"]["photo_check"]
+    assert pc["looks"] == 0 and pc["unchecked"] == 2 and pc["cost_inr"] == 0
+    assert words in pc["stopped"]
+    assert pc["note"].startswith("Gemini was skipped: The Gemini photo check could not run.")
+    assert pc["note"].endswith("2 photos were picked with the free checks only (size, sharpness, licence, credit) — please check them.")
+    # No look happened, so the money set aside settles at ₹0 (rule 4).
+    assert body["usage"]["cost_inr"] == 0 and body["usage"]["cost_usd"] == 0 and body["usage"]["units"] == 0
+    assert FAKE_KEY not in json.dumps(body)
+
+
+def test_a4_no_key_at_all_still_picks_with_the_free_checks(tmp_path, monkeypatch):
+    nextel(tmp_path)
+    monkeypatch.setattr(photo_check, "client", lambda: gemini([answer()]))
+    body = run(tmp_path, {**SCENE, "photo_check": CFG})
+    pick = body["result"]["picks"][0]
+    assert pick["found"] is True and "unchecked" in pick
+    assert body["result"]["photo_check"]["key"] is None
 
 
 def test_auto_pick_stops_checking_at_the_money_set_aside(tmp_path, monkeypatch):
@@ -208,8 +236,11 @@ def test_auto_pick_stops_checking_at_the_money_set_aside(tmp_path, monkeypatch):
     monkeypatch.setattr(photo_check, "client", lambda: gemini([answer(shows=False)]))
     body = run(tmp_path, {**SCENE, "photo_check": {**CFG, "budget_inr": 0.03}}, {"google_api_key": FAKE_KEY})
     pick = body["result"]["picks"][0]
-    assert pick["found"] is False
-    assert any("money set aside for the Gemini photo check was used up" in r for r in pick["reasons"])
+    # The first look was paid for and said no; the money is then used up, so the next photo is picked unchecked.
+    assert pick["found"] is True and pick["tried"] == 2
+    assert "money set aside for the Gemini photo check was used up" in pick["unchecked"]
+    assert body["result"]["photo_check"]["looks"] == 1
+    assert body["usage"]["units"] == 1 and body["usage"]["cost_inr"] > 0
 
 
 def test_auto_pick_without_the_check_is_unchanged(tmp_path, monkeypatch):

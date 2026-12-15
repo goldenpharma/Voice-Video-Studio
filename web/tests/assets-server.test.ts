@@ -307,6 +307,33 @@ describe("Find photos for all", () => {
   });
 });
 
+describe("Find photos for all without Gemini (A4)", () => {
+  it("applies the free-check picks, marks them 'please check' with the Gemini reason, and says Gemini was skipped", async () => {
+    const r = await A.startAutoPick(EDITOR, P);
+    const job = db.rows("jobs").find((j) => j.id === (r.ok ? r.data.jobId : ""))!;
+    const path = `projects/${P}/asset_original/${crypto.randomUUID()}.jpg`;
+    const unchecked = "Picked with the free checks only (size, sharpness, licence) because Gemini did not look at it — please check it. The Gemini photo check could not run. Your Google key is limited to some Google services.";
+    const result = {
+      picks: [
+        {
+          scene_id: S2, slot: "main", found: true, width: 2600, height: 1700, sharpness: 214.5, original_path: path, preview_path: null, unchecked,
+          result: { source: "wikimedia", title: "Phone tower in Texas", file_url: RESULT.fileUrl, page_url: RESULT.pageUrl, author: "A", licence: "CC BY-SA 4.0", licence_url: null, credit_line: "x" },
+        },
+      ],
+      photo_check: { looks: 0, cost_inr: 0, stopped: "The Gemini photo check could not run. Your Google key is limited to some Google services.", unchecked: 1, note: "Gemini was skipped: The Gemini photo check could not run. Your Google key is limited to some Google services. 1 photo was picked with the free checks only (size, sharpness, licence, credit) — please check them." },
+    };
+    job.status = "done";
+    job.result = result;
+    await A.onAssetJobComplete(job as never, result);
+    expect(db.rows("scene_assets").find((x) => x.scene_id === S2)).toMatchObject({ state: "auto_picked" });
+    const view = (await A.photosView(P))!;
+    expect(view.geminiSkipped).toMatch(/^Gemini was skipped: The Gemini photo check could not run\. Your Google key is limited/);
+    const slot = view.scenes.find((x) => x.id === S2)!.slots[0]!;
+    expect(slot.state).toBe("auto_picked");
+    expect(slot.why).toBe(unchecked);
+  });
+});
+
 describe("Find photos for all — smaller photos and reasons (11/12/2026)", () => {
   it("keeps a narrower photo only where the scene shows it smaller, and says why a slot stayed empty", async () => {
     const r = await A.startAutoPick(EDITOR, P);
