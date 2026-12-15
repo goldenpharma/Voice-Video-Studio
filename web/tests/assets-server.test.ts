@@ -9,11 +9,12 @@ let jobSeq = 0;
 let connected = true;
 const started: { type: string; input: Record<string, unknown>; files?: Record<string, string>; keys?: string[]; spend?: Record<string, unknown> | null }[] = [];
 let googleKey = false;
+let geminiKey = false;
 let settingsOver: Record<string, unknown> = {};
 
 vi.mock("@/lib/supabase/service", () => ({ studioDb: () => db }));
 vi.mock("@/lib/settings", () => ({ getSettings: vi.fn(async () => ({ ...DEFAULT_SETTINGS, ...settingsOver })) }));
-vi.mock("@/lib/secrets", async (orig) => ({ ...(await orig()), secretStatus: vi.fn(async () => (googleKey ? [{ name: "google_api_key", connected: true }] : [])) }));
+vi.mock("@/lib/secrets", async (orig) => ({ ...(await orig()), secretStatus: vi.fn(async () => [...(googleKey ? [{ name: "google_api_key", connected: true }] : []), ...(geminiKey ? [{ name: "gemini_api_key", connected: true }] : [])]) }));
 vi.mock("@/lib/jobs", () => ({
   NOT_CONNECTED_MESSAGE: "Not connected yet — add your key in Settings",
   startJob: vi.fn(async (req: { type: string; input: Record<string, unknown>; files?: Record<string, string>; keys?: string[]; spend?: Record<string, unknown> | null; projectId: string | null }) => {
@@ -88,6 +89,7 @@ beforeEach(() => {
   started.length = 0;
   connected = true;
   googleKey = false;
+  geminiKey = false;
   settingsOver = {};
   seed();
 });
@@ -495,8 +497,22 @@ describe("Find photos for all — Gemini photo check (G3)", () => {
     const job = started.at(-1)!;
     expect(job.keys).toEqual(["google_api_key"]);
     expect(job.spend).toMatchObject({ meter: "paid", provider: "gemini", action: "gemini.photo_check", amountInr: view!.photoCheck!.maxInr });
-    expect(job.input.photo_check).toEqual({ model: "gemini-2.5-flash", price_in_usd_per_mtok: 0.3, price_out_usd_per_mtok: 2.5, usd_inr_rate: 95, budget_inr: view!.photoCheck!.maxInr });
+    expect(job.input.photo_check).toEqual({ model: "gemini-2.5-flash", price_in_usd_per_mtok: 0.3, price_out_usd_per_mtok: 2.5, usd_inr_rate: 95, budget_inr: view!.photoCheck!.maxInr, key: "google" });
     expect(JSON.stringify(job.input)).not.toMatch(/google_api_key/);
+  });
+
+  it("A4: uses the separate Gemini key when it is saved (before the Google key), and accepts it alone", async () => {
+    googleKey = true;
+    geminiKey = true;
+    await A.startAutoPick(EDITOR, P);
+    expect(started.at(-1)!.keys).toEqual(["gemini_api_key"]);
+    expect(started.at(-1)!.input.photo_check).toMatchObject({ key: "gemini" });
+    db.rows("jobs").length = 0;
+    googleKey = false;
+    expect((await A.photosView(P))!.photoCheck).toMatchObject({ keyName: "gemini_api_key" });
+    await A.startAutoPick(EDITOR, P);
+    expect(started.at(-1)!.keys).toEqual(["gemini_api_key"]);
+    geminiKey = false;
   });
 
   it("stays free (no key, no money) when the check is off or the Google key is not saved", async () => {

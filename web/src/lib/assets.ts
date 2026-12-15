@@ -46,6 +46,7 @@ import {
 import type { Member } from "@/lib/members";
 import { getSettings } from "@/lib/settings";
 import { secretStatus } from "@/lib/secrets";
+import { geminiKeyFrom, type GeminiKeyName } from "@/lib/gemini-key-core";
 
 /**
  * Photos & media (Phase 8). Every write goes through here, with the gate enforced on the server:
@@ -299,16 +300,26 @@ export type PhotosView = {
   photoCheck?: PhotoCheckPlan | null;
 };
 
-export type PhotoCheckPlan = { slots: number; typicalInr: number; maxInr: number; maxUsd: number; model: string; pricesInUsd: [number, number]; usdInr: number };
+export type PhotoCheckPlan = {
+  slots: number;
+  typicalInr: number;
+  maxInr: number;
+  maxUsd: number;
+  model: string;
+  pricesInUsd: [number, number];
+  usdInr: number;
+  /** A4: the key the check uses — the separate Gemini key when saved, else the Google Cloud key. */
+  keyName: GeminiKeyName;
+};
 
-/** G3: the Gemini photo check is on in Settings and the Google key is saved: its cost for this many slots. */
+/** G3: the Gemini photo check is on in Settings and a Gemini or Google key is saved (A4): its cost for this many slots. */
 async function photoCheckPlan(slots: number): Promise<PhotoCheckPlan | null> {
   const settings = await getSettings();
   if (!settings.gemini_photo_check) return null;
-  const connected = (await secretStatus().catch(() => [])).some((s) => s.name === "google_api_key" && s.connected);
-  if (!connected) return null;
+  const keyName = geminiKeyFrom(await secretStatus().catch(() => []));
+  if (!keyName) return null;
   const prices = { inUsdPerMtok: settings.gemini_price_in_usd_per_mtok, outUsdPerMtok: settings.gemini_price_out_usd_per_mtok, usdInr: settings.usd_inr_rate };
-  return { slots, ...photoCheckCost(slots, prices), model: settings.gemini_model, pricesInUsd: [prices.inUsdPerMtok, prices.outUsdPerMtok], usdInr: prices.usdInr };
+  return { slots, ...photoCheckCost(slots, prices), model: settings.gemini_model, pricesInUsd: [prices.inUsdPerMtok, prices.outUsdPerMtok], usdInr: prices.usdInr, keyName };
 }
 
 type AutoTodo = { scene_id: string; slot: Slot; words: string; small_ok: boolean };
@@ -876,10 +887,19 @@ export async function startAutoPick(me: Member, projectId: string): Promise<R<{ 
     input: {
       scenes: todo,
       ...(check
-        ? { photo_check: { model: check.model, price_in_usd_per_mtok: check.pricesInUsd[0], price_out_usd_per_mtok: check.pricesInUsd[1], usd_inr_rate: check.usdInr, budget_inr: check.maxInr } }
+        ? {
+            photo_check: {
+              model: check.model,
+              price_in_usd_per_mtok: check.pricesInUsd[0],
+              price_out_usd_per_mtok: check.pricesInUsd[1],
+              usd_inr_rate: check.usdInr,
+              budget_inr: check.maxInr,
+              key: check.keyName === "gemini_api_key" ? "gemini" : "google",
+            },
+          }
         : {}),
     },
-    ...(check ? { keys: ["google_api_key" as const], spend: { meter: "paid" as const, provider: "gemini", action: "gemini.photo_check", amountInr: check.maxInr, amountUsd: check.maxUsd } } : {}),
+    ...(check ? { keys: [check.keyName], spend: { meter: "paid" as const, provider: "gemini", action: "gemini.photo_check", amountInr: check.maxInr, amountUsd: check.maxUsd } } : {}),
     actor: actorOf(me),
   });
   if (!r.ok) {

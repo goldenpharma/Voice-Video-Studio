@@ -192,8 +192,14 @@ def _raise_for(res: httpx.Response, model: str) -> None:
     raise JobError("bad_input", f"Gemini did not accept the request ({code})")
 
 
-def check(im: Image.Image, words: str, key: str, model: str, http: httpx.Client) -> Verdict:
-    """Asks Gemini about one photo. Raises JobError when Gemini cannot be asked; a Verdict otherwise."""
+def for_own_key(detail: str) -> str:
+    """The same words for the separate Gemini key: it is "your Gemini key", and adding one is no longer the fix."""
+    return detail.replace("Your Google key", "Your Gemini key").replace(f", {OR_GEMINI_KEY}", "")
+
+
+def check(im: Image.Image, words: str, key: str, model: str, http: httpx.Client, own_key: bool = False) -> Verdict:
+    """Asks Gemini about one photo. Raises JobError when Gemini cannot be asked; a Verdict otherwise.
+    own_key: the key is the separate Gemini key (A4), so the fix is worded for it."""
     gen: dict[str, Any] = {"temperature": 0, "responseMimeType": "application/json", "responseSchema": SCHEMA, "maxOutputTokens": 300}
     if model.startswith("gemini-2.5-flash"):
         gen["thinkingConfig"] = {"thinkingBudget": 0}  # a yes/no look needs no long thinking (and thinking is billed)
@@ -213,7 +219,12 @@ def check(im: Image.Image, words: str, key: str, model: str, http: httpx.Client)
         res = http.post(URL.format(model=model), headers={"x-goog-api-key": key}, json=body)
     except (httpx.TimeoutException, httpx.NetworkError) as exc:
         raise JobError("provider_5xx", "Gemini did not answer") from exc
-    _raise_for(res, model)
+    try:
+        _raise_for(res, model)
+    except JobError as e:
+        if own_key:
+            raise JobError(e.code, for_own_key(e.detail)) from None
+        raise
     data = res.json() or {}
     meta = data.get("usageMetadata") or {}
     t_in = int(meta.get("promptTokenCount") or 0)

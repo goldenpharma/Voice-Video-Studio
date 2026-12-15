@@ -10,6 +10,7 @@ export const SECRET_NAMES = [
   "runpod_api_key",
   "anthropic_api_key",
   "notify_webhook_url",
+  "gemini_api_key",
 ] as const;
 
 export type SecretName = (typeof SECRET_NAMES)[number];
@@ -54,6 +55,12 @@ export const KEY_CARDS: { id: string; title: string; line: string; fields: { nam
   },
   { id: "elevenlabs", title: "ElevenLabs", line: "Paid voices and music.", fields: [{ name: "elevenlabs_api_key", label: "API key" }] },
   { id: "google", title: "Google Cloud", line: "Chirp 3 HD voices in English and Tamil (1M characters a month free), and the Gemini photo check.", fields: [{ name: "google_api_key", label: "API key" }] },
+  {
+    id: "gemini",
+    title: "Gemini key (optional)",
+    line: "A key from Google AI Studio just for the Gemini photo check. When it is saved, the photo check uses it instead of the Google Cloud key above.",
+    fields: [{ name: "gemini_api_key", label: "Gemini key" }],
+  },
   {
     id: "google_oauth",
     title: "Google sign-in (YouTube)",

@@ -10,6 +10,7 @@ import { WorkerTest } from "./WorkerTest";
 import { VoiceKeyTest } from "./VoiceKeyTest";
 import { ClaudeKeyTest, YouTubeKeyTest } from "./ResearchKeyTests";
 import { RunpodKeyTest } from "./RunpodKeyTest";
+import { GeminiKeyTest } from "./GeminiKeyTest";
 
 const VOICE_TESTS: Record<string, "elevenlabs" | "google_chirp" | "sarvam"> = { elevenlabs: "elevenlabs", google: "google_chirp", sarvam: "sarvam" };
 
@@ -137,6 +138,9 @@ export function KeysTab({ statuses }: { statuses: SecretStatus[] }) {
             ) : null}
             {card.id === "anthropic" ? <ClaudeKeyTest connected={card.fields.every((f) => statuses.find((s) => s.name === f.name)?.connected)} /> : null}
             {card.id === "google" ? <YouTubeKeyTest connected={card.fields.every((f) => statuses.find((s) => s.name === f.name)?.connected)} /> : null}
+            {card.id === "gemini" ? (
+              <GeminiKeyTest connected={statuses.some((s) => (s.name === "gemini_api_key" || s.name === "google_api_key") && s.connected)} />
+            ) : null}
             {card.id === "runpod" ? <RunpodKeyTest connected={card.fields.every((f) => statuses.find((s) => s.name === f.name)?.connected)} /> : null}
           </div>
         </Card>

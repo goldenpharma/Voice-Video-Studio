@@ -239,6 +239,19 @@ class _GeminiCheck:
         self.spent_usd = 0.0
         self.looks = 0
         self.stopped: str | None = None
+        # A4: the separate Gemini key (Google AI Studio) when the app sent it, else the Google Cloud key.
+        self.key_names = ("gemini_api_key", "google_api_key") if cfg.get("key") != "google" else ("google_api_key",)
+        self.key_used: str | None = None
+
+    def _key(self) -> str:
+        for name in self.key_names:
+            try:
+                value = self.ctx.key(name)
+            except JobError:
+                continue
+            self.key_used = name
+            return value
+        raise JobError("missing_key", "no Gemini or Google key was sent with this job")
 
     def spent_inr(self) -> float:
         return round(self.spent_usd * self.rate, 2)
@@ -251,7 +264,7 @@ class _GeminiCheck:
             self.stopped = "the money set aside for the Gemini photo check was used up, so no more photos were picked"
             return self.stopped
         try:
-            v = self.pc.check(media.open_image(src), words, self.ctx.key("google_api_key"), self.model, self.http)
+            v = self.pc.check(media.open_image(src), words, self._key(), self.model, self.http, own_key=self.key_used == "gemini_api_key")
         except JobError as e:
             if e.code in self.STOPPING:
                 self.stopped = f"the Gemini photo check could not run ({e.detail or e.code}), so no photos were picked"

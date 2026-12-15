@@ -218,3 +218,36 @@ def test_auto_pick_without_the_check_is_unchanged(tmp_path, monkeypatch):
     body = run(tmp_path, SCENE)
     assert body["result"]["picks"][0]["found"] is True
     assert "photo_check" not in body["result"]
+
+
+GEMINI_KEY_VALUE = "test-gemini-key-not-real"
+
+
+@pytest.mark.parametrize(
+    "cfg_key, keys, header",
+    [
+        ("gemini", {"gemini_api_key": GEMINI_KEY_VALUE, "google_api_key": FAKE_KEY}, GEMINI_KEY_VALUE),
+        (None, {"gemini_api_key": GEMINI_KEY_VALUE, "google_api_key": FAKE_KEY}, GEMINI_KEY_VALUE),
+        ("gemini", {"google_api_key": FAKE_KEY}, FAKE_KEY),
+        ("google", {"gemini_api_key": GEMINI_KEY_VALUE, "google_api_key": FAKE_KEY}, FAKE_KEY),
+    ],
+)
+def test_a4_the_gemini_key_is_used_before_the_google_key(tmp_path, monkeypatch, cfg_key, keys, header):
+    nextel(tmp_path)
+    seen: list[httpx.Request] = []
+    monkeypatch.setattr(photo_check, "client", lambda: gemini([answer()], seen))
+    cfg = {**CFG, **({"key": cfg_key} if cfg_key else {})}
+    body = run(tmp_path, {**SCENE, "photo_check": cfg}, keys)
+    assert body["status"] == "done", body
+    assert seen and all(r.headers["x-goog-api-key"] == header for r in seen)
+    assert GEMINI_KEY_VALUE not in json.dumps(body) and FAKE_KEY not in json.dumps(body)
+
+
+def test_a4_a_refused_gemini_key_is_worded_for_the_gemini_key(tmp_path, monkeypatch):
+    nextel(tmp_path)
+    blocked = httpx.Response(403, json={"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "API_KEY_SERVICE_BLOCKED"}]}})
+    monkeypatch.setattr(photo_check, "client", lambda: gemini([blocked]))
+    body = run(tmp_path, {**SCENE, "photo_check": {**CFG, "key": "gemini"}}, {"gemini_api_key": GEMINI_KEY_VALUE})
+    stopped = body["result"]["photo_check"]["stopped"]
+    assert "Your Gemini key is limited to some Google services" in stopped
+    assert "add a separate Gemini key" not in stopped
