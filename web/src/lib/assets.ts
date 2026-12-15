@@ -1,5 +1,6 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
+import { rowsByPath } from "@/lib/media-lookup";
 import { logTransfers } from "@/lib/transfer-log";
 import { getProject } from "@/lib/projects";
 import { getAlignment } from "@/lib/voiceovers";
@@ -135,11 +136,10 @@ type FileInfo = { id: string; bytes: number | null; alive: boolean; expiresAt: s
 
 async function fileInfo(paths: string[]): Promise<Map<string, FileInfo>> {
   const out = new Map<string, FileInfo>();
-  const list = [...new Set(paths.filter(Boolean))];
-  if (!list.length) return out;
-  const { data } = await studioDb().from("media_files").select("id, path, bytes, expires_at, deleted_at").in("path", list);
+  const db = studioDb();
+  const data = await rowsByPath(paths, (batch) => db.from("media_files").select("id, path, bytes, expires_at, deleted_at").in("path", batch));
   const now = Date.now();
-  for (const r of (data ?? []) as { id: string; path: string; bytes: number | string | null; expires_at: string | null; deleted_at: string | null }[]) {
+  for (const r of data as { id: string; path: string; bytes: number | string | null; expires_at: string | null; deleted_at: string | null }[]) {
     out.set(r.path, { id: r.id, bytes: r.bytes === null ? null : Number(r.bytes), alive: !r.deleted_at && !(r.expires_at && new Date(r.expires_at).getTime() <= now), expiresAt: r.expires_at });
   }
   return out;

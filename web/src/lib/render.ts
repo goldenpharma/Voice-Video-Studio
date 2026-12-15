@@ -1,5 +1,6 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
+import { rowsByPath } from "@/lib/media-lookup";
 import { startJob, loadJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
 import { burnCaptionsFor } from "@/lib/captions";
 import { isActive, toView, type JobRow, type JobView } from "@/lib/jobs-core";
@@ -194,8 +195,8 @@ const BUILT_LOOKS: string[] = ["doodle", "cards", "maps", "painted"];
 async function goneSet(paths: string[], now = Date.now()): Promise<Set<string>> {
   const want = [...new Set(paths.filter(Boolean))];
   if (!want.length) return new Set();
-  const { data } = await studioDb().from("media_files").select("path, expires_at, deleted_at").in("path", want);
-  const rows = (data ?? []) as { path: string; expires_at: string | null; deleted_at: string | null }[];
+  const db = studioDb();
+  const rows = (await rowsByPath(want, (batch) => db.from("media_files").select("path, expires_at, deleted_at").in("path", batch))) as { path: string; expires_at: string | null; deleted_at: string | null }[];
   const alive = new Set(rows.filter((r) => !r.deleted_at && !(r.expires_at && new Date(r.expires_at).getTime() <= now)).map((r) => r.path));
   return new Set(want.filter((p) => !alive.has(p)));
 }

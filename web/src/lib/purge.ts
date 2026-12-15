@@ -1,5 +1,6 @@
 import "server-only";
 import { studioDb, type StudioDb } from "@/lib/supabase/service";
+import { rowsByPath } from "@/lib/media-lookup";
 import { runPurge, type PurgeDeps, type PurgeResult, type StoredObject } from "@/lib/purge-core";
 
 const LIST_PAGE = 1000;
@@ -48,9 +49,8 @@ export function purgeDepsFromDb(db: StudioDb, now: () => Date = () => new Date()
       return out;
     },
     async knownPaths(paths) {
-      const { data, error } = await db.from("media_files").select("path").in("path", paths);
-      if (error) throw new Error("Could not read file records");
-      return new Set(((data ?? []) as { path: string }[]).map((r) => r.path));
+      const data = await rowsByPath(paths, (batch) => db.from("media_files").select("path").in("path", batch));
+      return new Set((data as { path: string }[]).map((r) => r.path));
     },
   };
 }

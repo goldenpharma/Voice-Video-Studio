@@ -1,5 +1,6 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
+import { rowsByPath } from "@/lib/media-lookup";
 import { startJob, loadJob, retryJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
 import { toView, type JobView } from "@/lib/jobs-core";
 import type { Member } from "@/lib/members";
@@ -479,7 +480,7 @@ export async function listTakes(member: Member, projectId: string | null, limit 
   const db = studioDb();
   const [voices, files] = await Promise.all([
     voiceIds.length ? db.from("voices").select("id, name").in("id", voiceIds) : Promise.resolve({ data: [] }),
-    paths.length ? db.from("media_files").select("path, expires_at").in("path", paths) : Promise.resolve({ data: [] }),
+    rowsByPath(paths, (batch) => db.from("media_files").select("path, expires_at").in("path", batch)).then((data) => ({ data })),
   ]);
   const names = new Map(((voices.data ?? []) as { id: string; name: string }[]).map((v) => [v.id, v.name]));
   const expiry = new Map(((files.data ?? []) as { path: string; expires_at: string | null }[]).map((f) => [f.path, f.expires_at]));
