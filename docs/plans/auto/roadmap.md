@@ -21,7 +21,7 @@ Branch per phase: `claude/project-thread-shvjwu` (restarted from main after each
 ## Phases
 | # | Phase | Simple one-liner | Status |
 |---|---|---|---|
-| A1 | Job engine | "Make video from prompt" page, a saved server-side run with stages, retries ×2, notify on failure, ₹500 per-video cap, cron that keeps runs moving. | Planned |
+| A1 | Job engine | "Make video from prompt" page, a saved server-side run with stages, retries ×2, notify on failure, ₹500 per-video cap, cron that keeps runs moving. | Built with notes |
 | A2 | Script and voice | Claude writes the script from the prompt; the free voice is made, attached to the project and checked (length, silences, clipping, script match). Bad paragraphs re-made automatically. | Planned |
 | A3 | Scene plan | Claude plans scenes; an automatic validator replaces STOP 1; one re-plan with the problems as a hint; pause only on failure. | Planned |
 | A4 | Photos | Find + licence-check photos for every scene; Gemini 403 fixed (clear reason, own Gemini key, carry on without Gemini); unfilled scenes switched to drawn scenes; pause only on failure. | Planned |
@@ -53,6 +53,24 @@ Branch per phase: `claude/project-thread-shvjwu` (restarted from main after each
 - Works at 380 px.
 
 **Tests:** engine state machine with fake stages (advance, retry ×2 then fail, notify once, lease prevents double start, resume, cancel); reserve_spend per-video cap (pure budget core); notification webhook never throws; Playwright smoke for the two pages at 380/1280.
+
+**Status: Built with notes (15/12/2026).** Migration written, not applied (needs the owner's yes). Every stage is a stub that fails with "This stage is not built yet", so a run started now stops at "Writing the script" after 3 tries and the owner gets one message — A2–A6 fill the stages in `web/src/lib/auto/stages/index.ts`.
+
+**Decided during build (A1):**
+- The alert link is stored as a locked secret (`notify_webhook_url` in `studio.secrets`, Settings → Keys → "Alerts link"), not a plain setting, so it is never shown back in full and never reaches the browser. The secrets name check was widened in the A1 migration. Only https links are accepted.
+- The per-video cap is on the Settings → Budget tab ("Spend limit per video"). It applies to every video, not only auto runs (a video without a run uses the setting; a video with a run uses the run's saved `cap_inr`, copied from the setting when the run started — the latest run of that video, whatever its status). Only the paid and Claude meters count; the information-only worker meter never does.
+- `reserve_spend` refuses with `video_cap_reached spent=<₹> cap=<₹>`; the app shows "This video would go over its ₹500 limit (spent ₹X). Raise the limit in Settings or stop here." wherever a cap refusal is shown (job start, the job's own retry, Voice Studio, voice library, edit by text). The monthly check runs first and is unchanged.
+- Pause leaves the stage's job running; Resume keeps that job and checks it again (no duplicate work). "Try again" after a failure restarts the stage from try 1 with a fresh job. Stop also stops the stage's job.
+- A stage that waits longer than its time limit (default 3 hours; a stage can set its own) counts as a failed try and its job is stopped, so a lost job cannot hold a run forever.
+- Each failed try keeps the reason in `stage_detail.last_failure`; the next try gets it as `ctx.lastFailure` (the "hint" later stages use).
+- Retries inside one advance happen at once (a stage that fails at start uses its 3 tries in one go). Jobs already get their own single automatic retry for network errors; the run's 3 tries sit on top of that.
+- The project made for a run uses start mode "script" with an empty script (A2 writes it). Title = the idea's first line, cut at about 90 characters.
+- Target length default = the middle of the channel's target range, in whole minutes. Voice default = the channel's default voice when usable, else the first free Kokoro voice in the channel's language.
+- Pause / Resume / Stop / Try again are owner-only, like Start (G6). Editors can open the run list and run pages and see "Waiting for the owner" / "Only the owner can pause or stop this run."
+- Sidebar: "New video from prompt" sits under the New video button for everyone (editors get the owner-only card). The run list is at /auto; Home shows working / paused / stopped runs and, for the owner, a "New video from prompt" card.
+- The bell lives in the top bar on every screen size; it checks for new messages every 30 s while the tab is visible.
+- The job-ended hook runs in the two generic places: the worker's "done" callback (after the type's own handler) and `handleFailure` when a job fails for good (after the failed handler). Cancelled jobs do not call it; the 2-minute cron picks those up.
+- Playwright smoke test added (`web/tests/e2e/auto.spec.ts`, fake Supabase, 380 px and 1280 px).
 
 ## Phase A2 — Script and voice
 - Stage `script`: start a Claude job that writes the full script from prompt + channel profile (rules, length at ~179 wpm for target minutes, chapters as headings, US English, content rules). Reuse `llm.script_part` / research script writer (prompt-only brief, no competitor step) or add `llm.auto_script` on the worker with a mock mode. Save as the project script (`onProjectScriptSaved`). Run the content check; a blocked script counts as a failure (retry with the reason as a hint).
