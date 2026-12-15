@@ -22,8 +22,13 @@ import type { Member } from "@/lib/members";
 import type { StageActor, StageContext } from "@/lib/auto/stages-core";
 import type { JobState, ScriptDeps } from "@/lib/auto/stages/script";
 import type { TakeState, VoiceDeps } from "@/lib/auto/stages/voice";
+import type { SceneDeps } from "@/lib/auto/stages/scenes";
+import { applyScenePlanJob, approveScenePlan, autoSceneFacts, projectCharacterStyle, startScenePlan } from "@/lib/scenes";
 
-/** Real wiring for the Phase A2 stages (script, voice, voice_check): every call goes through the app's own paths. */
+/**
+ * Real wiring for the Phase A2 stages (script, voice, voice_check) and the Phase A3 stages (scenes, scene_check):
+ * every call goes through the app's own paths.
+ */
 
 const MEMBER_COLUMNS = "id, email, display_name, role, user_id, active, created_at";
 
@@ -264,6 +269,39 @@ export const voiceDeps: VoiceDeps = {
       left ? `Clean transcript ready (${left} item${left === 1 ? "" : "s"} left for you to look at). ${AUTO_PASSED}` : `Clean transcript ready, no issues left. ${AUTO_PASSED}`,
       false,
     );
+    return { ok: true };
+  },
+};
+
+// ---------------------------------------------------------------- scenes (Phase A3)
+
+export const sceneDeps: SceneDeps = {
+  async startPlan(ctx, hint) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const r = await startScenePlan(me, ctx.projectId, {
+      look: ctx.options.look,
+      characterStyle: await projectCharacterStyle(ctx.projectId),
+      musicOn: Boolean(ctx.options.music_on),
+      notes: "",
+      hint,
+    });
+    if (!r.ok) return { ok: false, error: r.error.replace(/\.$/, "") };
+    return { ok: true, jobId: r.data.jobId };
+  },
+  jobState,
+  async applyPlan(jobId) {
+    await applyScenePlanJob(jobId);
+  },
+  async planFacts(projectId) {
+    const f = await autoSceneFacts(projectId);
+    return f.state === "ready" ? { state: "ready", facts: f.facts } : f;
+  },
+  async approve(ctx, summary) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const r = await approveScenePlan(me, ctx.projectId, { summary });
+    if (!r.ok) return { ok: false, error: r.error.replace(/\.$/, "") };
     return { ok: true };
   },
 };
