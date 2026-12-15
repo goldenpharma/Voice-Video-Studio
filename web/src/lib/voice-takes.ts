@@ -285,7 +285,7 @@ export async function generateTake(member: Member, req: GenerateInput): Promise<
   });
   if (!started.ok) {
     await db.from("voice_takes").delete().eq("id", takeId);
-    if (started.reason === "cap_reached") return { ok: false, reason: "cap_reached", error: capReachedText((await getSettings()).budget_cap_inr) };
+    if (started.reason === "cap_reached") return { ok: false, reason: "cap_reached", error: started.videoCap ? started.message : capReachedText((await getSettings()).budget_cap_inr) };
     return { ok: false, reason: started.reason === "not_connected" ? "not_connected" : undefined, error: started.message };
   }
   await patchTake(takeId, { job_id: started.jobId });
@@ -410,7 +410,7 @@ export async function retryTake(member: Member, takeId: string): Promise<{ ok: t
   const job = await loadJob(take.job_id);
   if (!job || (job.status !== "failed" && job.status !== "cancelled")) return { ok: false, error: "Only a voiceover that stopped can be tried again." };
   const r = await retryJob(job.id, { id: member.id, name: member.display_name || member.email });
-  if (!r.ok) return { ok: false, error: r.reason === "cap_reached" ? capReachedText((await getSettings()).budget_cap_inr) : r.message };
+  if (!r.ok) return { ok: false, error: r.reason === "cap_reached" && !r.videoCap ? capReachedText((await getSettings()).budget_cap_inr) : r.message };
   const db = studioDb();
   // Only the paragraphs this job makes go back to Waiting (a redo makes one paragraph).
   let reset = db.from("voice_chunks").update({ status: "waiting", check_note: null }).eq("take_id", takeId).eq("status", "failed");

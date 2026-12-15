@@ -638,7 +638,7 @@ export async function startRevoice(
   });
   if (!started.ok) {
     await db.from("text_edit_revoices").delete().eq("id", revoiceId);
-    if (started.reason === "cap_reached") return { ok: false, reason: "cap_reached", error: capReachedText((await getSettings()).budget_cap_inr) };
+    if (started.reason === "cap_reached") return { ok: false, reason: "cap_reached", error: started.videoCap ? started.message : capReachedText((await getSettings()).budget_cap_inr) };
     return { ok: false, reason: started.reason === "not_connected" ? "not_connected" : undefined, error: started.message };
   }
   await db.from("text_edit_revoices").update({ job_id: started.jobId, cost_inr: money.plan.paid ? money.plan.estimateInr : 0 }).eq("id", revoiceId);

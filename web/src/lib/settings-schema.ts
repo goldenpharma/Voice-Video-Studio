@@ -36,6 +36,8 @@ export const settingsSchema = z.object({
   gemini_model: z.string().trim().min(3).max(80).regex(/^[a-z0-9][a-z0-9.\-]*$/),
   gemini_price_in_usd_per_mtok: z.number().min(0).max(1000),
   gemini_price_out_usd_per_mtok: z.number().min(0).max(1000),
+  // Auto video G1 (15/12/2026) — most one video may spend on paid services + Claude together (₹).
+  per_video_cap_inr: z.number().min(0).max(10_00_000),
 });
 
 export type StudioSettings = z.infer<typeof settingsSchema>;
@@ -71,6 +73,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   gemini_model: "gemini-2.5-flash",
   gemini_price_in_usd_per_mtok: 0.3,
   gemini_price_out_usd_per_mtok: 2.5,
+  per_video_cap_inr: 500,
 };
 
 /** Merges stored rows over the defaults, ignoring unknown keys and bad values. */
