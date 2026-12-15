@@ -15,6 +15,7 @@ import type { PhotoResult } from "@/lib/photo-search-core";
 import { AssetCard, type AssetTarget } from "./AssetCard";
 import { PhotoSearch } from "./PhotoSearch";
 import { OtherWays } from "./OtherWays";
+import { SavedPicker } from "./SavedPicker";
 import { CreditsDrawer } from "./CreditsDrawer";
 import { autoPickAction, ownerNeededAction, pickResultAction, syncAssetJobAction, pickOutcomeAction } from "@/app/(app)/projects/[id]/photos-actions";
 
@@ -283,6 +284,14 @@ export function PhotosTab({
                     </p>
                   ) : null}
                   <PhotoSearch key={`${scene.id}-${slot}`} initialWords={slotView.words} canUse={workerOn} usingId={using} onUse={(r) => void pickResult(r)} />
+                </Card>
+              ) : null}
+
+              {scene.need === "photo" && !readOnly && target ? (
+                <Card className="space-y-3">
+                  <h3 className="font-heading text-lg">Saved images</h3>
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">Photos your team saved for use in many videos.</p>
+                  <SavedPicker key={`${scene.id}-${slot}`} target={target} workerOn={workerOn} isOwner={isOwner} onChanged={refresh} />
                 </Card>
               ) : null}
 
