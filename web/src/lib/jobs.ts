@@ -287,7 +287,22 @@ export async function handleFailure(
   job = { ...job, status: "failed" };
   await stepAfter(job, "failed", { what: text.what, tryText: text.try });
   await runFailedHandler(job, code);
+  await afterJobEnded(job);
   return "failed";
+}
+
+/**
+ * Auto video (A1): a job that ended (done, or failed for good) moves its video's working run on. Loaded lazily (the
+ * engine imports this module); never throws and never changes the job record, even if the run tables are missing.
+ */
+export async function afterJobEnded(job: { id: string; project_id: string | null }): Promise<void> {
+  if (!job.project_id) return;
+  try {
+    const { onJobEnded } = await import("@/lib/auto/engine");
+    await onJobEnded(job);
+  } catch {
+    // Never breaks the job callback.
+  }
 }
 
 /** The job type's "on failed" handler (loaded lazily: the handlers import modules that import this one). Never throws. */
