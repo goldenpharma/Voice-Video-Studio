@@ -226,7 +226,7 @@ describe("photos stage", () => {
       takeLease: async () => (row.status === "running" ? row : null),
       releaseLease: async () => undefined,
       loadRun: async () => row,
-      updateRun: async (_id, patch) => ((row = { ...row, ...patch }), true),
+      updateRun: async (_id: string, patch: Partial<RunRow>) => ((row = { ...row, ...patch }), true),
       addEvent: async () => undefined,
       notifyOwner: async () => undefined,
       cancelJob: async () => undefined,
