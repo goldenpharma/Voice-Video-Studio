@@ -116,7 +116,7 @@ export function ShortsStudio({ data, workerOn, isOwner, initialTab }: { data: Sh
 
       {source.expired ? (
         <Card className="border-accent/40" role="status">
-          <p className="font-medium text-accent">This video was deleted after 24 hours.</p>
+          <p className="font-medium text-accent">This video was deleted by the 10-day cleanup.</p>
           <p className="text-sm">Rebuild it to cut Shorts.</p>
         </Card>
       ) : null}
@@ -232,7 +232,7 @@ export function ShortsStudio({ data, workerOn, isOwner, initialTab }: { data: Sh
               </Button>
               <CostTag inr={0} free />
               <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                {picked.length === 0 ? "Tick the moments you like." : pickedBad ? "Each Short must be 15–60 s." : "1080×1920 with big captions. Deleted 24 hours after they are made."}
+                {picked.length === 0 ? "Tick the moments you like." : pickedBad ? "Each Short must be 15–60 s." : "1080×1920 with big captions. Deleted 10 days after they are made."}
               </span>
             </div>
           </div>

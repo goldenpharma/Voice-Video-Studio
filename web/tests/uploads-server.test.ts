@@ -191,7 +191,7 @@ describe("STOP 3 approval (owner only, checked on the server)", () => {
     expect(await up.approveSchedule(OWNER, P, ist(12, 0).toISOString(), fetch, NOW)).toMatchObject({ ok: false, error: "The pack is not finished: Thumbnails: Write the hook." });
     packDone = true;
     videoGone = true;
-    expect(await up.approveSchedule(OWNER, P, ist(12, 0).toISOString(), fetch, NOW)).toMatchObject({ ok: false, error: expect.stringContaining("deleted after 24 hours") });
+    expect(await up.approveSchedule(OWNER, P, ist(12, 0).toISOString(), fetch, NOW)).toMatchObject({ ok: false, error: expect.stringContaining("deleted by the 10-day cleanup") });
   });
 
   it("hand-off by default: claims the slot, saves the 10 lines, step 11 waits for the Studio upload, the zip is packed", async () => {
@@ -370,7 +370,7 @@ describe("thumbnail A deleted by the 24-hour cleanup (tidy-up item 14)", () => {
     connected = true;
     thumbGone = true;
     const r = await up.approveSchedule(OWNER, P, ist(12, 0).toISOString(), fetch, NOW);
-    expect(r).toMatchObject({ ok: false, error: "Thumbnail A is not there any more (files are deleted after 24 hours). Upload thumbnail A again on the Upload tab, then try again." });
+    expect(r).toMatchObject({ ok: false, error: "Thumbnail A is not there any more (files are deleted by the 10-day cleanup). Upload thumbnail A again on the Upload tab, then try again." });
     expect(started.filter((s) => s.type === "youtube.upload")).toHaveLength(0);
     expect(db.rows("uploads")[0]).toMatchObject({ status: "failed", error_code: "thumb_gone" });
     thumbGone = false;

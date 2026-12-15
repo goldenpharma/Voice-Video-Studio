@@ -228,7 +228,7 @@ describe("export", () => {
     const id = await uploaded();
     await te.applyChange(OWNER as never, id, { cut: [[1, 1]] }, "x");
     db.rows("media_files").find((f) => f.path === FILE)!.expires_at = earlier();
-    expect(await te.startExport(OWNER as never, id, { srt: true, privateChecked: true })).toMatchObject({ ok: false, error: expect.stringContaining("deleted after 24 hours") });
+    expect(await te.startExport(OWNER as never, id, { srt: true, privateChecked: true })).toMatchObject({ ok: false, error: expect.stringContaining("deleted by the 10-day cleanup") });
     const again = "tools/edit/12345678-aaaa-4aaa-8aaa-aaaaaaaaaaaa.mp4";
     db.storage.objects.add(again);
     expect(await te.reattachRecording(OWNER as never, id, { path: again, bytes: 5000, fileName: "a.mp4", fingerprint: `5000:${"b".repeat(64)}` })).toMatchObject({

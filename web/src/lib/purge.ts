@@ -2,6 +2,8 @@ import "server-only";
 import { studioDb, type StudioDb } from "@/lib/supabase/service";
 import { rowsByPath } from "@/lib/media-lookup";
 import { runPurge, type PurgeDeps, type PurgeResult, type StoredObject } from "@/lib/purge-core";
+import { finishedVideos, voiceoverPathsFor } from "@/lib/retention";
+import type { RetainedFile } from "@/lib/retention-core";
 
 const LIST_PAGE = 1000;
 
@@ -27,13 +29,23 @@ export function purgeDepsFromDb(db: StudioDb, now: () => Date = () => new Date()
     async listExpired(nowIso, limit) {
       const { data, error } = await db
         .from("media_files")
-        .select("id, path")
+        .select("id, path, kind, project_id, downloaded_at")
         .is("deleted_at", null)
         .lte("expires_at", nowIso)
         .order("expires_at", { ascending: true })
         .limit(limit);
       if (error) throw new Error("Could not read expired files");
-      return (data ?? []) as { id: string; path: string }[];
+      return (data ?? []) as RetainedFile[];
+    },
+    async holdContext(files) {
+      const voicePaths = await voiceoverPathsFor(db, files.map((f) => f.path));
+      const projects = [...new Set([...files.map((f) => f.project_id), ...voicePaths.values()].filter((p): p is string => Boolean(p)))];
+      const videos = await finishedVideos(db, projects);
+      return { voicePaths, finishedProjects: new Set(videos.keys()), latestVideos: new Set(videos.values()) };
+    },
+    async extendExpiry(ids, untilIso) {
+      const { error } = await db.from("media_files").update({ expires_at: untilIso }).in("id", ids);
+      if (error) throw new Error("Could not keep held files");
     },
     async removeObjects(paths) {
       const { error } = await db.bucket().remove(paths);

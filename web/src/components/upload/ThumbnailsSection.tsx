@@ -102,7 +102,7 @@ function SlotCard({ t, projectId, readOnly, workerOn }: { t: ThumbView; projectI
           }}
         >
           <ImageUp className="h-6 w-6 text-zinc-400" aria-hidden />
-          <span>{t.gone ? "This thumbnail was deleted after 24 hours. Upload it again." : "Drop the thumbnail made in ChatGPT or Gemini"}</span>
+          <span>{t.gone ? "This thumbnail was deleted by the 10-day cleanup. Upload it again." : "Drop the thumbnail made in ChatGPT or Gemini"}</span>
           <span className="text-xs text-zinc-500 dark:text-zinc-400">JPG or PNG, 1280 × 720, up to 2 MB</span>
           <input
             ref={input}

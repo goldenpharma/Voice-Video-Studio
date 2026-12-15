@@ -181,7 +181,7 @@ describe("the gate on the server", () => {
     expect(db.rows("scenes").find((s) => s.id === S2)).toMatchObject({ needs: ["photo"], asset_ids: [] });
   });
 
-  it("refuses a photo whose file was deleted after 24 hours", async () => {
+  it("refuses a photo whose file was deleted by the 10-day cleanup", async () => {
     const id = readyAsset();
     db.rows("media_files")[0]!.deleted_at = new Date().toISOString();
     const r = await A.attachAsset(EDITOR, { projectId: P, sceneId: S2, slot: "main" }, id, { treatment: "full", creditLine: "c", privacyChecked: false });

@@ -28,6 +28,7 @@ import {
   askSampleChangesAction,
   buildFullAction,
   buildSampleAction,
+  markDownloadedAction,
   renderUrlAction,
   sendSampleAction,
 } from "@/app/(app)/projects/[id]/build-actions";
@@ -408,7 +409,15 @@ function FullCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
   const { url, downloadUrl, error } = useVideoUrl(projectId, r?.id ?? null, ready);
   const building = r?.status === "building";
   const locked = !data.sampleApproved;
-  const countdown = deleteCountdown(card?.expiresAt, now);
+  const [downloaded, setDownloaded] = useState(Boolean(card?.downloadedAt));
+  useEffect(() => setDownloaded(Boolean(card?.downloadedAt)), [card?.downloadedAt]);
+  // Keep rule 2: until someone downloads it, the full video is never deleted.
+  const countdown = downloaded ? deleteCountdown(card?.expiresAt, now) : null;
+  const onDownload = () => {
+    if (!r || downloaded) return;
+    setDownloaded(true);
+    void markDownloadedAction(projectId, r.id);
+  };
   const [live, setLive] = useState<{ id: string; percent: number; startedAt: string | null } | null>(null);
   const liveJob = card?.job ? (live && live.id === card.job.id ? live : { id: card.job.id, percent: card.job.percent, startedAt: card.job.startedAt ?? null }) : null;
   const left = liveJob ? timeLeft(liveJob.percent, liveJob.startedAt, now) : null;
@@ -469,16 +478,20 @@ function FullCard({ projectId, data, isOwner, readOnly, workerOn }: Props) {
               </span>
             ) : null}
             {downloadUrl ? (
-              <a href={downloadUrl} download data-testid="download-link" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-zinc-200 px-3 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+              <a href={downloadUrl} download onClick={onDownload} data-testid="download-link" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-zinc-200 px-3 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
                 <Download className="h-4 w-4" aria-hidden /> Download video (MP4)
               </a>
             ) : null}
             {readOnly ? null : <EditByTextButton projectId={projectId} />}
             {readOnly ? null : <CutShortsButton projectId={projectId} />}
           </div>
-          {countdown ? (
-            <p className="mt-2 text-sm text-amber-600 dark:text-amber-400" data-testid="full-countdown">
-              {countdown} — download it or schedule it before then.
+          {!downloaded ? (
+            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300" data-testid="full-kept">
+              Kept until you download it. The cleanup will not delete it before then.
+            </p>
+          ) : countdown ? (
+            <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400" data-testid="full-countdown">
+              Downloaded. {countdown}.
             </p>
           ) : null}
           <p className="mt-2 text-sm">

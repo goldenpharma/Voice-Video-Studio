@@ -236,7 +236,7 @@ export function AssetCard({
 
       {asset.fileGone ? (
         <div className="rounded-lg bg-zinc-100 p-4 text-sm dark:bg-zinc-800/60">
-          <p>{asset.source === "upload" ? "This file was deleted after 24 hours. Upload it again to use it." : "This photo was deleted after 24 hours. Press 'Fetch again' to get it back."}</p>
+          <p>{asset.source === "upload" ? "This file was deleted by the 10-day cleanup. Upload it again to use it." : "This photo was deleted by the 10-day cleanup. Press 'Fetch again' to get it back."}</p>
           {asset.canFetchAgain && !readOnly ? (
             <JobButton connected={workerOn} isOwner={isOwner} className="mt-2" variant="secondary" disabled={busy} onClick={() => call(() => fetchAgainAction(asset.id), () => onChanged())}>
               <RotateCcw className="h-4 w-4" aria-hidden /> Fetch again
@@ -386,7 +386,7 @@ export function AssetCard({
             </Button>
           ) : confirmUnsave ? (
             <>
-              <span className="text-zinc-600 dark:text-zinc-300">Remove it? Its file is deleted in 24 hours, also from videos that still use it.</span>
+              <span className="text-zinc-600 dark:text-zinc-300">Remove it? Its file is deleted in 10 days, also from videos that still use it.</span>
               <Button variant="danger" disabled={busy} onClick={() => call(() => unsaveImageAction(asset.id), () => { setConfirmUnsave(false); onChanged(); })}>
                 Yes, remove
               </Button>

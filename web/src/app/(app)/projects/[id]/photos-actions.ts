@@ -192,7 +192,7 @@ export async function mediaTargetsAction(projectId: string): Promise<ActionResul
   return run([projectId], [], () => mediaTargets(projectId), "Could not read the scenes. Try again.");
 }
 
-/** "Save for future videos" (owner and editors): the photo goes into Saved images and is not deleted after 24 hours. */
+/** "Save for future videos" (owner and editors): the photo goes into Saved images and is not deleted by the 10-day cleanup. */
 export async function saveImageAction(assetId: string): Promise<ActionResult> {
   const me = await requireMember();
   const a = UUID.test(assetId) ? await getAsset(assetId).catch(() => null) : null;

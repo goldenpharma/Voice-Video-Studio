@@ -27,7 +27,7 @@ import {
 /**
  * Recordings for the cards look (Phase 10). Every write is checked here: the project must be open, the recording must
  * be a recording of this project, and the private-details tick is required before a recording is attached to a side.
- * Recording files follow rule 6 (deleted after 24 hours); the side names, sections and close-ups stay.
+ * Recording files follow rule 6 (deleted by the 10-day cleanup); the side names, sections and close-ups stay.
  */
 
 type Fail = { ok: false; error: string };
@@ -174,7 +174,7 @@ export async function attachRecording(me: Member, projectId: string, slot: unkno
   if (!a || a.project_id !== projectId) return no("That recording is not here. Upload it again.");
   if (a.kind !== "recording") return no("Sides take a screen recording, not a photo.");
   if (!privacyChecked && !a.private_data_checked_at) return no(PRIVATE_NEEDED);
-  if (a.path && fileGone(await fileState(a.path))) return no("Deleted after 24 hours — upload again.");
+  if (a.path && fileGone(await fileState(a.path))) return no("Deleted by the 10-day cleanup — upload again.");
   if (!a.private_data_checked_at) {
     const { error } = await studioDb().from("assets").update({ private_data_checked_by: me.id, private_data_checked_at: new Date().toISOString() }).eq("id", a.id);
     if (error) throw new Error("Could not save the tick");

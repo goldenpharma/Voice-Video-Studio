@@ -283,7 +283,7 @@ function EditorBody({ wide }: { wide: boolean }) {
             )}
             {!r.video ? (
               <p className="absolute inset-x-0 bottom-0 bg-black/70 p-2 text-center text-sm text-white" data-testid="no-video">
-                {r.expired ? "The video was deleted after 24 hours. Rebuild to watch again." : "No video yet. This shows the plan as pictures. Build the 2-minute sample to watch it."}
+                {r.expired ? "The video was deleted by the 10-day cleanup. Rebuild to watch again." : "No video yet. This shows the plan as pictures. Build the 2-minute sample to watch it."}
               </p>
             ) : !inSample ? (
               <p className="absolute inset-0 flex items-center justify-center bg-black/80 p-4 text-center text-sm text-white">The 2-minute sample ends at {timeText(r.video.tEnd ?? 0)}. This part is in the full video.</p>

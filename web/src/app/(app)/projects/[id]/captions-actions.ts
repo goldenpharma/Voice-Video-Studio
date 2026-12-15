@@ -49,7 +49,7 @@ export async function captionPreviewUrlAction(projectId: string, jobId: string):
   try {
     if (!(await open(projectId, true))) return fail("That video is not here.");
     const url = await previewUrl(projectId, jobId);
-    return url ? { ok: true, data: { url } } : fail("This preview was deleted after 24 hours. Make it again.");
+    return url ? { ok: true, data: { url } } : fail("This preview was deleted by the 10-day cleanup. Make it again.");
   } catch {
     return fail("Could not open the preview. Try again.");
   }

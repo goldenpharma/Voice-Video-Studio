@@ -180,7 +180,7 @@ export async function saveKeepHoursAction(hours: number): Promise<ActionResult> 
   const me = await owner();
   if (!me) return NOT_OWNER;
   const parsed = settingsSchema.shape.working_files_keep_hours.safeParse(hours);
-  if (!parsed.success) return fail("Choose 24 hours, 3 days or 7 days.");
+  if (!parsed.success) return fail("Choose 24 hours, 3 days, 7 days or 10 days.");
   try {
     await saveSettings({ working_files_keep_hours: parsed.data }, me.user_id);
     await writeAudit(me.id, "files.keep_changed", { hours: parsed.data });

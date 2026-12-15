@@ -7,7 +7,7 @@ export const settingsSchema = z.object({
   usd_inr_rate: z.number().min(1).max(1000),
   claude_cap_usd: z.number().min(0).max(100_000),
   ai_clips_per_video: z.number().int().min(0).max(5),
-  working_files_keep_hours: z.union([z.literal(24), z.literal(72), z.literal(168)]),
+  working_files_keep_hours: z.union([z.literal(24), z.literal(72), z.literal(168), z.literal(240)]),
   audit_approved: z.boolean(),
   // Phase 16 — who switched "Audit approved" and when (A16.7).
   audit_approved_by: z.string().uuid().nullable(),
@@ -47,7 +47,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   usd_inr_rate: 95,
   claude_cap_usd: 100,
   ai_clips_per_video: 1,
-  working_files_keep_hours: 24,
+  working_files_keep_hours: 240,
   audit_approved: false,
   audit_approved_by: null,
   audit_approved_at: null,

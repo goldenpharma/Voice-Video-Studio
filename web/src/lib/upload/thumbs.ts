@@ -120,7 +120,7 @@ export type ThumbState = { slot: Slot; ok: boolean; gone: boolean };
 export function thumbsReady(thumbs: ThumbState[], ticks: { spelling: boolean; readable: boolean }): { ok: boolean; problems: string[]; notes: string[] } {
   const a = thumbs.find((t) => t.slot === "A");
   const problems: string[] = [];
-  if (!a || a.gone) problems.push(a?.gone ? "Thumbnail A was deleted after 24 hours. Upload it again." : "Add thumbnail A.");
+  if (!a || a.gone) problems.push(a?.gone ? "Thumbnail A was deleted by the 10-day cleanup. Upload it again." : "Add thumbnail A.");
   else if (!a.ok) problems.push("Thumbnail A must be exactly 1280 × 720, JPG or PNG, up to 2 MB.");
   if (!ticks.spelling) problems.push("Tick “I checked the spelling on each thumbnail”.");
   if (!ticks.readable) problems.push("Tick “Each is readable at small size”.");

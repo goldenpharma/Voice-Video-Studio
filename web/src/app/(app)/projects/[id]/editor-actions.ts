@@ -75,7 +75,7 @@ export async function editorVideoAction(projectId: string, renderId: string): Pr
   if (!UUID.test(projectId) || !UUID.test(renderId)) return fail("That video is not here.");
   await requireMember();
   const r = await renderVideoUrl(projectId, renderId);
-  return r ? { ok: true, data: r } : fail("The video was deleted after 24 hours. Rebuild to watch again.");
+  return r ? { ok: true, data: r } : fail("The video was deleted by the 10-day cleanup. Rebuild to watch again.");
 }
 
 /** Notes drawer: a note on a scene (any member, phones too). */

@@ -196,7 +196,7 @@ test("Made tab: player, Download MP4, Copy title, countdown and Download all", a
 test("a deleted source video says so and cannot make Shorts", async ({ page, request }, info) => {
   const id = await seedSource(request, `Gone ${info.project.name} ${Date.now()}`, { expired: true });
   await open(page, `/shorts/${id}`);
-  await expect(page.getByText("This video was deleted after 24 hours.")).toBeVisible();
+  await expect(page.getByText("This video was deleted by the 10-day cleanup.")).toBeVisible();
   await expect(page.getByText("Rebuild it to cut Shorts.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Make Shorts/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Find moments" })).toBeDisabled();

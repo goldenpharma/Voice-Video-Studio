@@ -11,6 +11,7 @@ const KEEP_OPTIONS = [
   { hours: 24, label: "24 hours" },
   { hours: 72, label: "3 days" },
   { hours: 168, label: "7 days" },
+  { hours: 240, label: "10 days" },
 ];
 
 export function FilesTab({
@@ -41,8 +42,9 @@ export function FilesTab({
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
-        <CardTitle>The 24-hour rule</CardTitle>
+        <CardTitle>The 10-day rule</CardTitle>
         <CardHint>Finished videos and working files are deleted automatically after they are made.</CardHint>
+        <CardHint>Two things are kept longer: a voiceover stays until its full video is built, and a full video stays until someone downloads it.</CardHint>
         <CardHint>Only small records are kept: scripts, settings, transcripts and upload history.</CardHint>
         <div className="mt-4">
           <label htmlFor="keep-hours" className="mb-1 block text-sm font-medium">
@@ -55,7 +57,7 @@ export function FilesTab({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Finished videos are always deleted after 24 hours.</p>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Finished videos are kept for 10 days, and always until someone downloads them.</p>
         </div>
         <Button className="mt-4" onClick={save} loading={saving}>
           Save
