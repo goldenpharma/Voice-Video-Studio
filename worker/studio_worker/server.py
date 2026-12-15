@@ -8,6 +8,8 @@ Request bodies carry sealed keys, so they are never logged.
 
 from __future__ import annotations
 
+import os
+
 import json
 import re
 from typing import Any, Callable
@@ -44,7 +46,7 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        return {"ok": True, "version": VERSION}
+        return {"ok": True, "version": VERSION, "build": (os.environ.get("WORKER_BUILD") or "manual")[:12]}
 
     @app.post("/jobs")
     async def jobs(request: Request) -> JSONResponse:

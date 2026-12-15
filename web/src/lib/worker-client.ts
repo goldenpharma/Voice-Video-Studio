@@ -28,7 +28,7 @@ export async function postSigned(cfg: WorkerConfig, path: string, body: unknown,
   }
 }
 
-export type HealthOutcome = { ok: true; ms: number; version: string | null } | { ok: false; reason: "unreachable" | "waking" | "not_worker" };
+export type HealthOutcome = { ok: true; ms: number; version: string | null; build?: string | null } | { ok: false; reason: "unreachable" | "waking" | "not_worker" };
 
 export const HEALTH_TIMEOUT_MS = 8_000;
 
@@ -38,9 +38,9 @@ export async function workerHealth(url: string, ms = HEALTH_TIMEOUT_MS): Promise
   try {
     const res = await timed(`${url}/health`, { method: "GET" }, ms);
     if (!res.ok) return { ok: false, reason: res.status >= 500 ? "waking" : "not_worker" };
-    const data = (await res.json().catch(() => null)) as { ok?: boolean; version?: string } | null;
+    const data = (await res.json().catch(() => null)) as { ok?: boolean; version?: string; build?: string } | null;
     if (!data?.ok) return { ok: false, reason: "not_worker" };
-    return { ok: true, ms: Date.now() - started, version: typeof data.version === "string" ? data.version : null };
+    return { ok: true, ms: Date.now() - started, version: typeof data.version === "string" ? data.version : null, build: typeof data.build === "string" ? data.build.slice(0, 12) : null };
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
     return { ok: false, reason: timedOut ? "waking" : "unreachable" };

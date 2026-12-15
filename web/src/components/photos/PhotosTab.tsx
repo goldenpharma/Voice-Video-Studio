@@ -163,6 +163,11 @@ export function PhotosTab({
             Gemini looks at each photo before it is picked: the right product, no real person, no watermark. About {formatINR(data.photoCheck.typicalInr)} for {data.photoCheck.slots} slot{data.photoCheck.slots === 1 ? "" : "s"}; at most {formatINR(data.photoCheck.maxInr)} is set aside and only what is used is charged.
           </p>
         ) : null}
+        {data.geminiSkipped ? (
+          <p className="rounded-lg bg-amber-50 p-3 text-sm break-words text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-testid="gemini-skipped">
+            {data.geminiSkipped}
+          </p>
+        ) : null}
         <ProgressBar value={data.done} max={Math.max(1, data.total)} label={topLine(data.total, data.done)} tone={data.total > 0 && data.done === data.total ? "green" : "indigo"} />
       </Card>
 
@@ -245,7 +250,7 @@ export function PhotosTab({
                 {slotView.asset ? (
                   <AssetCard key={slotView.asset.id} asset={slotView.asset} target={target} attached workerOn={workerOn} isOwner={isOwner} readOnly={readOnly} onChanged={refresh} />
                 ) : null}
-                {slotView.state === "to_find" && slotView.why ? <p className="rounded-lg bg-amber-50 p-3 text-sm break-words text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{slotView.why}</p> : null}
+                {(slotView.state === "to_find" || slotView.state === "auto_picked") && slotView.why ? <p className="rounded-lg bg-amber-50 p-3 text-sm break-words text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{slotView.why}</p> : null}
                 {slotView.state === "owner_needed" ? (
                   <p className="flex items-center gap-2 text-sm text-indigo-700 dark:text-indigo-300">
                     <UserRound className="h-4 w-4" aria-hidden /> The owner will supply this photo.

@@ -16,6 +16,7 @@ import { SearchDialog } from "./SearchDialog";
 import { LimitBanners } from "./LimitBanners";
 import { JobsBadge } from "@/components/jobs/JobsBadge";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { VersionMark } from "@/components/shell/VersionMark";
 
 export type ShellMember = { name: string; email: string; role: "owner" | "editor" };
 export type ShellMeters = { paid: MeterReading; claude: MeterReading } | null;
@@ -266,6 +267,7 @@ export function AppShell({ member, meters, children }: { member: ShellMember; me
         </header>
         <LimitBanners meters={meters} pathname={pathname} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">{children}</main>
+        <VersionMark />
       </div>
 
       <SearchDialog open={search} onClose={() => setSearch(false)} />
