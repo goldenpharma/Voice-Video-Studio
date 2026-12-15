@@ -155,11 +155,20 @@ export async function advanceRun(deps: EngineDeps, runId: string): Promise<Advan
       } catch {
         polled = { fail: "Something went wrong while checking it" };
       }
-      if (polled === "waiting" && Number.isFinite(startedMs) && deps.now().getTime() - startedMs > limitMin * 60_000) {
+      if ((polled === "waiting" || (typeof polled === "object" && "waiting" in polled)) && Number.isFinite(startedMs) && deps.now().getTime() - startedMs > limitMin * 60_000) {
         polled = { fail: `It took longer than ${limitMin} minutes` };
         if (run.stage_job_id) await deps.cancelJob(run.stage_job_id, actor).catch(() => null);
       }
       if (polled === "waiting") return "waiting";
+      if (typeof polled === "object" && "waiting" in polled) {
+        const patch: Partial<RunRow> = {
+          stage_detail: { ...(run.stage_detail ?? {}), ...(polled.detail ?? {}) },
+          ...(polled.jobId !== undefined ? { stage_job_id: polled.jobId } : {}),
+          updated_at: deps.now().toISOString(),
+        };
+        if (!(await deps.updateRun(run.id, patch, "running"))) return "stopped";
+        return "waiting";
+      }
       if (polled !== "done") {
         const r = await stageFailed(deps, run, def, plain(polled.fail), polled.detail);
         if (r.stop) return r.outcome;

@@ -4,6 +4,8 @@ import { Lock } from "lucide-react";
 import { requireMember } from "@/lib/auth";
 import { listChannels } from "@/lib/channels";
 import { getSettings } from "@/lib/settings";
+import { loadClaudePrices } from "@/lib/claude-money";
+import type { ClaudePrices } from "@/lib/claude-core";
 import { listVoiceCards, usableVoices } from "@/lib/voices";
 import { defaultTargetMinutes } from "@/lib/auto/engine-core";
 import type { Channel } from "@/lib/channels-core";
@@ -36,9 +38,11 @@ export default async function NewFromPromptPage() {
   let channels: Channel[] | null = null;
   let voices: VoiceChoice[] = [];
   let capInr = 500;
+  let prices: ClaudePrices | null = null;
   try {
-    const [c, v, s] = await Promise.all([listChannels(), listVoiceCards(member.id).catch(() => []), getSettings()]);
+    const [c, v, s, p] = await Promise.all([listChannels(), listVoiceCards(member.id).catch(() => []), getSettings(), loadClaudePrices().catch(() => null)]);
     channels = c;
+    prices = p;
     capInr = s.per_video_cap_inr;
     voices = usableVoices(v).map((x) => ({ id: x.id, name: x.name, provider: x.provider, language: x.language, isPaid: x.isPaid }));
   } catch {
@@ -53,6 +57,7 @@ export default async function NewFromPromptPage() {
     look: c.default_look,
     voiceId: c.default_voice_id,
     minutes: defaultTargetMinutes(c),
+    wordsPerMinute: c.words_per_minute || 179,
   }));
 
   return (
@@ -63,7 +68,7 @@ export default async function NewFromPromptPage() {
       ) : channels.length === 0 ? (
         <EmptyState text="No channels yet. The five channels appear once the database is set up." />
       ) : (
-        <AutoNewForm channels={choices} voices={voices} capInr={capInr} />
+        <AutoNewForm channels={choices} voices={voices} capInr={capInr} claudePrices={prices} />
       )}
     </div>
   );

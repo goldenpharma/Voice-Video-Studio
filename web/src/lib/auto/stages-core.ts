@@ -56,7 +56,15 @@ export type StageContext = {
 };
 
 export type StageStart = { jobId?: string | null; detail?: Record<string, unknown> } | { fail: string };
-export type StagePoll = "waiting" | "done" | { fail: string; detail?: Record<string, unknown> };
+/**
+ * "waiting" — still going; `{ waiting: true, … }` — still going, and the stage moved on to new work (Phase A2: the
+ * next paragraph to make again), so its notes and job are saved; "done"; or `{ fail }` — one failed try.
+ */
+export type StagePoll =
+  | "waiting"
+  | "done"
+  | { waiting: true; detail?: Record<string, unknown>; jobId?: string | null }
+  | { fail: string; detail?: Record<string, unknown> };
 
 export type StageDef = {
   id: StageId;

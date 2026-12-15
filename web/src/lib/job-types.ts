@@ -174,6 +174,17 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Writing the script with Claude",
   },
+  // Phase A2 — auto video: the whole script from the owner's idea, in one Claude call (no research session).
+  "llm.auto_script": {
+    paid: "always",
+    compute: "cpu",
+    keys: ["anthropic_api_key"],
+    uploads: {},
+    tool: "research",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Writing the script with Claude",
+  },
   "llm.rewrite_line": {
     paid: "always",
     compute: "cpu",

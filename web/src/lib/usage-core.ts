@@ -120,7 +120,7 @@ export function claudeKind(action: string): ClaudeKind {
   const a = action.toLowerCase();
   if (a.includes("fact")) return "fact_check";
   if (a.includes("scene")) return "scene_plans";
-  if (/angles|script_part|research|transcripts|similarity/.test(a)) return "research";
+  if (/angles|script_part|auto_script|research|transcripts|similarity/.test(a)) return "research";
   return "suggestions";
 }
 
