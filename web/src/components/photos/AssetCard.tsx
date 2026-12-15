@@ -269,6 +269,11 @@ export function AssetCard({
       )}
 
       <QualityLines asset={asset} />
+      {!attached && asset.notAttached ? (
+        <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm break-words text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          Not put on the scene: {asset.notAttached}
+        </p>
+      ) : null}
       {expires && !asset.fileGone ? <p className={cn("text-xs", expires.soon ? "text-amber-600" : "text-zinc-500 dark:text-zinc-400")}>{expires.text}</p> : null}
 
       {job ? <JobProgress jobId={job} onFinished={() => void done()} /> : null}

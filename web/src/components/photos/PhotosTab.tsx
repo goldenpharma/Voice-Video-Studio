@@ -16,7 +16,7 @@ import { AssetCard, type AssetTarget } from "./AssetCard";
 import { PhotoSearch } from "./PhotoSearch";
 import { OtherWays } from "./OtherWays";
 import { CreditsDrawer } from "./CreditsDrawer";
-import { autoPickAction, ownerNeededAction, pickResultAction, syncAssetJobAction } from "@/app/(app)/projects/[id]/photos-actions";
+import { autoPickAction, ownerNeededAction, pickResultAction, syncAssetJobAction, pickOutcomeAction } from "@/app/(app)/projects/[id]/photos-actions";
 
 const STATE_TONE: Record<SlotState, PillTone> = { to_find: "grey", picked: "green", auto_picked: "amber", rejected: "red", owner_needed: "indigo" };
 
@@ -63,6 +63,9 @@ export function PhotosTab({
   const [selected, setSelected] = useState<string | null>((initialScene && data.scenes.some((s) => s.id === initialScene) ? initialScene : null) ?? firstOpen?.id ?? null);
   const [slotPick, setSlotPick] = useState<Record<string, "main" | "a" | "b">>({});
   const [using, setUsing] = useState<string | null>(null);
+  /** The photo "Use" is fetching, and what happened to it (said on screen, not only in a toast). */
+  const [useJob, setUseJob] = useState<{ jobId: string; assetId: string; sceneId: string } | null>(null);
+  const [useNote, setUseNote] = useState<{ sceneId: string; ok: boolean; text: string } | null>(null);
   const [autoJobId, setAutoJobId] = useState<string | null>(data.autoJob?.id ?? null);
   const [starting, setStarting] = useState(false);
   const refresh = useCallback(() => router.refresh(), [router]);
@@ -91,7 +94,11 @@ export function PhotosTab({
     try {
       const res = await pickResultAction(projectId, scene.id, slot, r);
       if (!res.ok) toast(res.error, "error");
-      else toast("Fetching the photo and checking its size and sharpness.");
+      else {
+        setUseNote(null);
+        if (res.data) setUseJob({ jobId: res.data.jobId, assetId: res.data.assetId, sceneId: scene.id });
+        toast("Fetching the photo and checking its size and sharpness. It goes on the scene when it passes.");
+      }
       refresh();
     } finally {
       setUsing(null);
@@ -244,6 +251,37 @@ export function PhotosTab({
                 <Card className="space-y-3">
                   <h3 className="font-heading text-lg">Find a photo</h3>
                   {!workerOn ? <NotConnected isOwner={isOwner} what="Worker" /> : null}
+                  {useJob && useJob.sceneId === scene.id ? (
+                    <JobProgress
+                      key={useJob.jobId}
+                      jobId={useJob.jobId}
+                      onFinished={async (job) => {
+                        const pick = useJob;
+                        setUseJob(null);
+                        if (job.status === "done") {
+                          const r = await pickOutcomeAction(projectId, pick.jobId, pick.assetId);
+                          if (!r.ok) toast(r.error, "error");
+                          else if (r.data) {
+                            const ok = r.data.state === "attached";
+                            setUseNote({ sceneId: pick.sceneId, ok, text: r.data.message });
+                            toast(r.data.message, ok ? undefined : "error");
+                          }
+                        }
+                        refresh();
+                      }}
+                    />
+                  ) : null}
+                  {useNote && useNote.sceneId === scene.id ? (
+                    <p
+                      role="status"
+                      className={cn(
+                        "rounded-lg p-3 text-sm break-words",
+                        useNote.ok ? "bg-green-50 text-green-900 dark:bg-green-950/40 dark:text-green-200" : "bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200",
+                      )}
+                    >
+                      {useNote.text}
+                    </p>
+                  ) : null}
                   <PhotoSearch key={`${scene.id}-${slot}`} initialWords={slotView.words} canUse={workerOn} usingId={using} onUse={(r) => void pickResult(r)} />
                 </Card>
               ) : null}
@@ -273,6 +311,7 @@ export function PhotosTab({
               {tried.length ? (
                 <Card className="space-y-3">
                   <h3 className="font-heading text-lg">Photos tried for this scene</h3>
+                  {!readOnly ? <p className="text-sm text-zinc-500 dark:text-zinc-400">These are not on the scene. To use one, press “Attach to scene” on it.</p> : null}
                   <div className="grid gap-3 xl:grid-cols-2">
                     {tried
                       .filter((a) => (a.kind === "recording") === (scene.need === "recording"))

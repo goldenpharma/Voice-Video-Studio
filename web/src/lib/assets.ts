@@ -28,6 +28,9 @@ import {
   slotState,
   smallPhotoOk,
   uploadCredit,
+  fitForScene,
+  TREATMENT_LABELS,
+  NOT_ATTACHED_PREFIX,
   type AssetKind,
   type AssetSource,
   type CreditRow,
@@ -176,6 +179,8 @@ export type AssetView = {
   autoPicked: boolean;
   fetchState: "fetching" | "ready" | "failed";
   failure: { what: string; try: string } | null;
+  /** "Use" fetched this photo but could not put it on its scene: why (shown on its card). */
+  notAttached: string | null;
   job: JobView | null;
   previewUrl: string | null;
   cardUrl: string | null;
@@ -254,6 +259,7 @@ export async function assetViews(assets: AssetRow[]): Promise<AssetView[]> {
         autoPicked: a.auto_picked,
         fetchState: a.fetch_state,
         failure: a.fetch_state === "failed" ? parseFailure(a.fetch_error) : null,
+        notAttached: a.fetch_state === "ready" && a.fetch_error?.startsWith(NOT_ATTACHED_PREFIX) ? a.fetch_error.slice(NOT_ATTACHED_PREFIX.length) : null,
         job: job && isActive(job.status) ? toView(job) : null,
         previewUrl: await sign(a.preview_path, files, issued),
         cardUrl: await sign(a.card_path, files, issued),
@@ -431,12 +437,13 @@ async function insertAsset(row: Partial<AssetRow>): Promise<AssetRow> {
   return normalise(data as AssetRow);
 }
 
-async function startIngest(me: Member, asset: AssetRow, files?: Record<string, string>, ext?: string): Promise<R<{ assetId: string; jobId: string }>> {
+/** attach: the photo goes on the scene it was picked for once it passes the check ("Use" and "Paste a link"). */
+async function startIngest(me: Member, asset: AssetRow, files?: Record<string, string>, ext?: string, attach = false): Promise<R<{ assetId: string; jobId: string }>> {
   const r = await startJob({
     type: "asset.ingest",
     projectId: asset.project_id,
     title: asset.kind === "recording" ? "Checking a recording" : "Fetching and checking a photo",
-    input: { asset_id: asset.id, kind: asset.kind, ...(asset.source_url && !files ? { source_url: asset.source_url } : {}), ...(ext ? { ext } : {}) },
+    input: { asset_id: asset.id, kind: asset.kind, ...(asset.source_url && !files ? { source_url: asset.source_url } : {}), ...(ext ? { ext } : {}), ...(attach && asset.for_scene_id ? { attach: true } : {}) },
     files,
     actor: actorOf(me),
   });
@@ -481,7 +488,7 @@ export async function fetchSearchResult(me: Member, t: Target, result: PhotoResu
     fetch_state: "fetching",
     created_by: me.id,
   });
-  return startIngest(me, asset);
+  return startIngest(me, asset, undefined, undefined, true);
 }
 
 export type LinkInput = { url: string; creditLine: string; licence: string; pageUrl: string };
@@ -514,7 +521,7 @@ export async function fetchLink(me: Member, t: Target, input: LinkInput): Promis
     fetch_state: "fetching",
     created_by: me.id,
   });
-  return startIngest(me, asset);
+  return startIngest(me, asset, undefined, undefined, true);
 }
 
 export type UploadInput = { path: string; bytes: number; fileName: string; realPerson: boolean; creditLine?: string };
@@ -581,6 +588,8 @@ async function applyIngest(job: JobRow, r: Record<string, unknown>): Promise<voi
   const id = String(r.asset_id ?? (job.input as Record<string, unknown>)?.asset_id ?? "");
   const a = await getAsset(id);
   if (!a || a.job_id !== job.id) return;
+  // Already saved for this job (the worker's callback and the page both report it): never apply twice.
+  if (a.fetch_state === "ready") return;
   const width = num(r.width);
   const sharpness = num(r.sharpness);
   const kind = a.kind;
@@ -604,8 +613,66 @@ async function applyIngest(job: JobRow, r: Record<string, unknown>): Promise<voi
     updated_at: new Date().toISOString(),
   };
   await studioDb().from("assets").update(patch).eq("id", a.id);
-  const raw = ((job.input ?? {}) as Record<string, unknown>)._files as Record<string, string> | undefined;
+  const input = (job.input ?? {}) as Record<string, unknown>;
+  const raw = input._files as Record<string, string> | undefined;
   if (raw?.original && raw.original !== patch.path) await deleteRawUpload(raw.original);
+  if (input.attach === true) await attachAfterUse(job, { ...a, ...patch } as AssetRow);
+}
+
+/**
+ * "Use" picked this photo for a scene: once fetched and checked it goes straight on that scene (state "attached",
+ * shown the scene's usual way). When it cannot, the reason is saved on the photo and shown on its card.
+ * Never replaces a photo already on the scene. The credit and licence saved with the photo stay as they are.
+ */
+async function attachAfterUse(job: JobRow, a: AssetRow): Promise<void> {
+  const note = async (why: string) => {
+    await studioDb().from("assets").update({ fetch_error: `${NOT_ATTACHED_PREFIX}${why}`.slice(0, 300) }).eq("id", a.id);
+  };
+  if (!a.project_id || !a.for_scene_id || !a.for_slot || a.kind !== "photo") return;
+  const closed = await openProject(a.project_id);
+  if (closed) return note(closed.error);
+  const scene = await sceneOf(a.project_id, a.for_scene_id);
+  const slot = a.for_slot as Slot;
+  if (!scene || mediaNeedFor(scene.kind, scene.spec) !== "photo" || !slotsFor(scene.kind).includes(slot)) return note("That scene is no longer in the plan.");
+  const { data } = await studioDb().from("scene_assets").select("asset_id, state").eq("scene_id", scene.id).eq("slot", slot).maybeSingle();
+  const row = data as { asset_id: string | null; state: string } | null;
+  if (row?.asset_id === a.id) return;
+  if (row?.asset_id) return note(`Scene ${scene.idx} already has a photo. Remove it first, then press "Attach to scene" here.`);
+  const verdict = fitForScene(a, scene.kind);
+  if ("why" in verdict) return note(verdict.why);
+  if (!String(a.credit_line ?? "").trim()) return note('Add a credit line, then press "Attach to scene".');
+  const now = new Date().toISOString();
+  await studioDb().from("assets").update({ treatment: verdict.treatment, auto_picked: false, fetch_error: null, updated_at: now }).eq("id", a.id);
+  const { error } = await studioDb()
+    .from("scene_assets")
+    .upsert({ scene_id: scene.id, slot, project_id: a.project_id, asset_id: a.id, state: "attached", created_by: job.created_by ?? a.created_by ?? null, updated_at: now }, { onConflict: "scene_id,slot" });
+  if (error) return note('Could not save it on the scene. Press "Attach to scene".');
+  await refreshScene(a.project_id, scene);
+  await addActivity(a.project_id, job.created_by ?? a.created_by ?? null, `"${a.title}" was put on scene ${scene.idx}.`).catch(() => undefined);
+}
+
+export type PickOutcome = { state: "fetching" | "attached" | "not_attached" | "failed"; sceneIdx: number | null; message: string };
+
+/** What happened to a photo picked with "Use" (the page asks once its fetch job finishes). */
+export async function pickOutcome(projectId: string, assetId: string): Promise<R<PickOutcome>> {
+  const a = await getAsset(assetId);
+  if (!a || a.project_id !== projectId) return no("That photo is not here.");
+  const scene = a.project_id && a.for_scene_id ? await sceneOf(a.project_id, a.for_scene_id) : null;
+  const idx = scene?.idx ?? null;
+  if (a.fetch_state === "fetching") return { ok: true, data: { state: "fetching", sceneIdx: idx, message: "Still checking the photo." } };
+  if (a.fetch_state === "failed") {
+    const f = parseFailure(a.fetch_error);
+    return { ok: true, data: { state: "failed", sceneIdx: idx, message: f ? `${f.what} ${f.try}` : "Could not fetch this photo." } };
+  }
+  if (a.for_scene_id && a.for_slot) {
+    const { data } = await studioDb().from("scene_assets").select("asset_id").eq("scene_id", a.for_scene_id).eq("slot", a.for_slot).maybeSingle();
+    if ((data as { asset_id: string | null } | null)?.asset_id === a.id) {
+      const how = a.treatment ? ` as a ${TREATMENT_LABELS[a.treatment as Treatment].toLowerCase()}` : "";
+      return { ok: true, data: { state: "attached", sceneIdx: idx, message: `Put on scene ${idx ?? ""}${how}.`.replace(" .", ".") } };
+    }
+  }
+  const why = a.fetch_error?.startsWith(NOT_ATTACHED_PREFIX) ? a.fetch_error : `${NOT_ATTACHED_PREFIX}press "Attach to scene" on it below.`;
+  return { ok: true, data: { state: "not_attached", sceneIdx: idx, message: why } };
 }
 
 async function applyTreat(job: JobRow, r: Record<string, unknown>): Promise<void> {
@@ -879,6 +946,7 @@ export async function attachAsset(me: Member, t: Target & { sceneId: string }, a
   if (a.source === "upload" && !input.privacyChecked && !a.private_data_checked_at) return no("Tick that you checked this for private details (phone numbers, prices, addresses).");
   const now = new Date().toISOString();
   const patch: Partial<AssetRow> = { credit_line: credit.slice(0, 500), treatment, auto_picked: false, updated_at: now };
+  if (a.fetch_state === "ready" && a.fetch_error) patch.fetch_error = null;
   if (!a.project_id) patch.project_id = t.projectId;
   if (input.privacyChecked && !a.private_data_checked_at) {
     patch.private_data_checked_by = me.id;

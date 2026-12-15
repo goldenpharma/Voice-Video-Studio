@@ -392,3 +392,87 @@ describe("Find photos for all — same phone model reused (fix 24)", () => {
     expect(db.rows("assets").filter((a) => a.auto_picked)).toHaveLength(0);
   });
 });
+
+describe('"Use" puts the photo on the scene it was picked for (fix 25)', () => {
+  const S4 = "33333333-3333-4333-8333-333333333334";
+  const done = (assetId: string, over: Record<string, unknown> = {}) => ({
+    asset_id: assetId, width: 1500, height: 1000, sharpness: 704.8, gate: "small_only", original_path: `projects/${P}/asset_original/${assetId}.jpg`, preview_path: `projects/${P}/asset_preview/${assetId}.jpg`, ...over,
+  });
+  const finish = async (over: Record<string, unknown> = {}) => {
+    const job = db.rows("jobs").at(-1)!;
+    const asset = db.rows("assets").at(-1)!;
+    db.rows("media_files").push({ id: crypto.randomUUID(), path: `projects/${P}/asset_original/${asset.id}.jpg`, kind: "asset_original", retention: "working", expires_at: FUTURE, deleted_at: null });
+    job.status = "done";
+    job.result = done(String(asset.id), over);
+    await A.onAssetJobComplete(job as never, job.result as Record<string, unknown>);
+    return { job, asset: db.rows("assets").find((a) => a.id === asset.id)! };
+  };
+
+  beforeEach(() => {
+    const s1 = db.rows("scenes").find((s) => s.id === S1)!;
+    db.rows("scenes").push({ ...s1, id: S4, idx: 60, spec: { layout: "center", items: [{ type: "photo_card", query: "LG G5 Cam Plus" }] }, needs: ["photo"] });
+  });
+
+  it("attaches a passing photo to its doodle scene as a photo card, keeping the credit and licence", async () => {
+    const r = await A.fetchSearchResult(EDITOR, { projectId: P, sceneId: S4, slot: "main" }, { ...RESULT, title: "LG G5 Cam Plus", width: 1500 });
+    expect(r.ok).toBe(true);
+    expect(started.at(-1)!.input).toMatchObject({ attach: true });
+    const { job, asset } = await finish();
+    expect(asset).toMatchObject({ treatment: "photo_card", licence: "CC BY-SA 4.0", fetch_error: null, auto_picked: false });
+    expect(asset.credit_line).toContain("photo by Jane Doe, CC BY-SA 4.0");
+    expect(db.rows("scene_assets")).toEqual([expect.objectContaining({ scene_id: S4, slot: "main", asset_id: asset.id, state: "attached" })]);
+    expect(db.rows("scenes").find((s) => s.id === S4)!.needs).not.toContain("photo");
+    // The worker's callback and the page both report the finished job: the second time changes nothing.
+    await A.onAssetJobComplete(job as never, job.result as Record<string, unknown>);
+    expect(db.rows("assets").find((a) => a.id === asset.id)!.fetch_error).toBeNull();
+    const out = await A.pickOutcome(P, String(asset.id));
+    expect(out).toMatchObject({ ok: true, data: { state: "attached", sceneIdx: 60, message: "Put on scene 60 as a photo card." } });
+    const view = await A.photosView(P);
+    expect(view!.scenes.find((s) => s.id === S4)!.slots[0]!.state).toBe("picked");
+  });
+
+  it("does not put a narrow photo on a full-screen scene, and says why with the width", async () => {
+    await A.fetchSearchResult(EDITOR, { projectId: P, sceneId: S2, slot: "main" }, RESULT);
+    const { asset } = await finish();
+    expect(db.rows("scene_assets")).toHaveLength(0);
+    expect(asset.fetch_error).toMatch(/^Not put on the scene: .*too narrow \(1,500 px wide, needs about 2,400\)/);
+    const out = await A.pickOutcome(P, String(asset.id));
+    expect(out).toMatchObject({ ok: true, data: { state: "not_attached" } });
+    const tried = (await A.photosView(P))!.scenes.find((s) => s.id === S2)!.tried[0]!;
+    expect(tried.notAttached).toMatch(/too narrow \(1,500 px wide/);
+    expect(tried.failure).toBeNull();
+  });
+
+  it("does not attach a blurry photo, and says the sharpness", async () => {
+    await A.fetchSearchResult(EDITOR, { projectId: P, sceneId: S4, slot: "main" }, RESULT);
+    const { asset } = await finish({ sharpness: 45.3, gate: "reject" });
+    expect(db.rows("scene_assets")).toHaveLength(0);
+    expect(asset.fetch_error).toContain("too blurry (sharpness 45, needs at least 90)");
+  });
+
+  it("never replaces a photo already on the scene", async () => {
+    const other = readyAsset({ for_scene_id: S4 });
+    db.rows("scene_assets").push({ scene_id: S4, slot: "main", project_id: P, asset_id: other, state: "attached", created_by: "m1" });
+    await A.fetchSearchResult(EDITOR, { projectId: P, sceneId: S4, slot: "main" }, RESULT);
+    const { asset } = await finish({ width: 3000, gate: "pass" });
+    expect(db.rows("scene_assets")).toEqual([expect.objectContaining({ asset_id: other })]);
+    expect(asset.fetch_error).toMatch(/Scene 60 already has a photo/);
+  });
+
+  it("clears the reason once the photo is attached by hand", async () => {
+    await A.fetchSearchResult(EDITOR, { projectId: P, sceneId: S2, slot: "main" }, RESULT);
+    const { asset } = await finish();
+    const r = await A.attachAsset(EDITOR, { projectId: P, sceneId: S4, slot: "main" }, String(asset.id), { treatment: "photo_card", creditLine: String(asset.credit_line), privacyChecked: false });
+    expect(r.ok).toBe(true);
+    expect(db.rows("assets").find((a) => a.id === asset.id)!.fetch_error).toBeNull();
+  });
+
+  it("leaves uploads to be attached by hand (they need the private-details tick)", async () => {
+    const raw = `projects/${P}/asset_upload/${crypto.randomUUID()}.jpg`;
+    db.storage.objects.add(raw);
+    await A.addUpload(OWNER, { projectId: P, sceneId: S4, slot: "main" }, { path: raw, bytes: 2000, fileName: "phone.jpg", realPerson: false });
+    expect(started.at(-1)!.input.attach).toBeUndefined();
+    await finish();
+    expect(db.rows("scene_assets")).toHaveLength(0);
+  });
+});

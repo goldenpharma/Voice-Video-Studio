@@ -17,6 +17,8 @@ import {
   removeFromScene,
   saveCredit,
   syncAssetJob,
+  pickOutcome,
+  type PickOutcome,
   treatAsset,
   fetchLink,
   fetchSearchResult,
@@ -147,6 +149,20 @@ export async function fetchAgainAction(assetId: string): Promise<ActionResult<{ 
 }
 
 /** The tab calls this when a job it shows finishes (the worker callback normally did it already). */
+/** After "Use": once its fetch job finishes, whether the photo went on the scene, and if not, why. */
+export async function pickOutcomeAction(projectId: string, jobId: string, assetId: string): Promise<ActionResult<PickOutcome>> {
+  await requireMember();
+  return run(
+    [projectId, jobId, assetId],
+    page(projectId),
+    async () => {
+      await syncAssetJob(jobId);
+      return pickOutcome(projectId, assetId);
+    },
+    "Could not read the result. Reload the page.",
+  );
+}
+
 export async function syncAssetJobAction(projectId: string | null, jobId: string): Promise<ActionResult> {
   await requireMember();
   return run(
