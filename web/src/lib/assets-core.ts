@@ -139,6 +139,33 @@ export function smallPhotoOk(kind: string): boolean {
   return kind !== "photo_full" && kind !== "money_photo";
 }
 
+/**
+ * "Use" on a search result (or a pasted link): once the photo is fetched and checked, it goes straight on the scene
+ * it was picked for, shown the scene's usual way. When it cannot, the reason is said with its numbers.
+ */
+export function fitForScene(
+  a: { kind: string; gate: string; fetch_state: string; width: number | null; height: number | null; sharpness: number | null },
+  sceneKind: string,
+): { treatment: Treatment } | { why: string } {
+  if (a.kind !== "photo") return { why: "This scene needs a real photo." };
+  if (a.gate === "not_checked") return { why: "Its size and sharpness could not be checked. Press Fetch again, or pick another photo." };
+  if (a.gate === "reject") {
+    const n = a.sharpness !== null ? indian(Math.floor(a.sharpness)) : "below 90";
+    return { why: `It is too blurry (sharpness ${n}, needs at least 90). Pick a sharper photo.` };
+  }
+  if (a.gate === "small_only" && !smallPhotoOk(sceneKind)) {
+    const w = a.width ? `${indian(a.width)} px wide` : "too narrow";
+    return { why: `This scene shows the photo full screen, and this one is too narrow (${w}, needs about 2,400). Pick a bigger photo.` };
+  }
+  const treatment = defaultTreatment(a, sceneKind);
+  const problem = attachProblem(a, "photo", treatment);
+  if (problem || !treatment) return { why: problem ?? "Pick how the photo is shown." };
+  return { treatment };
+}
+
+/** Text saved with a fetched photo that "Use" could not put on its scene (shown on its card). */
+export const NOT_ATTACHED_PREFIX = "Not put on the scene: ";
+
 /** "Find photos for all" left this slot empty: the reasons the worker gave, as one short paragraph. */
 export function autoPickWhy(reasons: unknown): string | null {
   if (!Array.isArray(reasons)) return null;
