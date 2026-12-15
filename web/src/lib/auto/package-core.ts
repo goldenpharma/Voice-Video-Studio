@@ -27,7 +27,7 @@ function cleanToken(t: string): string {
 /** Strong words first when a title has more than four: a number or year, a name (capital or letters+digits). */
 function strength(w: string): number {
   if (/\d/.test(w)) return 3;
-  if (/^[A-Z]{2,}$/.test(w) || /[A-Za-z]\d|\d[A-Za-z]/.test(w)) return 2;
+  if (/^[A-Z]{2,}$/.test(w) || /[A-Za-z]\d|\d[A-Za-z]/.test(w) || /[a-z][A-Z]/.test(w)) return 2;
   if (/^\p{Lu}/u.test(w)) return 1;
   return 0;
 }
