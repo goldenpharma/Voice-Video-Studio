@@ -7,9 +7,11 @@ import { cn } from "@/components/ui/cn";
 import { LOOK_LABELS, LOOKS, type Look } from "@/lib/channels-core";
 import { PROMPT_MAX, PROMPT_MIN } from "@/lib/auto/engine-core";
 import { formatINR } from "@/lib/format";
+import { autoScriptMaxTokens, claudeCostLine, estimateClaudeInr, type ClaudePrices } from "@/lib/claude-core";
+import { targetWords } from "@/lib/auto/voice-check-core";
 import { startAutoRunAction } from "@/app/(app)/auto/actions";
 
-export type ChannelChoice = { id: string; name: string; slug: string; language: string; look: Look; voiceId: string | null; minutes: number };
+export type ChannelChoice = { id: string; name: string; slug: string; language: string; look: Look; voiceId: string | null; minutes: number; wordsPerMinute: number };
 export type VoiceChoice = { id: string; name: string; provider: string; language: string; isPaid: boolean };
 
 /** Channel default voice if it can be used, else the first free Kokoro voice, else the first free voice. */
@@ -19,7 +21,7 @@ export function defaultVoiceFor(channel: ChannelChoice | null, voices: VoiceChoi
   return voices.find((v) => v.provider === "kokoro" && v.language === lang)?.id ?? voices.find((v) => !v.isPaid && v.language === lang)?.id ?? voices.find((v) => !v.isPaid)?.id ?? null;
 }
 
-export function AutoNewForm({ channels, voices, capInr }: { channels: ChannelChoice[]; voices: VoiceChoice[]; capInr: number }) {
+export function AutoNewForm({ channels, voices, capInr, claudePrices }: { channels: ChannelChoice[]; voices: VoiceChoice[]; capInr: number; claudePrices: ClaudePrices | null }) {
   const ids = { prompt: useId(), voice: useId(), look: useId() };
   const [prompt, setPrompt] = useState("");
   const [channelId, setChannelId] = useState<string>(channels[0]?.id ?? "");
@@ -38,6 +40,10 @@ export function AutoNewForm({ channels, voices, capInr }: { channels: ChannelCho
   };
   const voice = voices.find((v) => v.id === voiceId) ?? null;
   const chars = prompt.trim().length;
+  // The script is written by Claude in one call: its cost before the run starts (conventions C8).
+  const scriptInr = claudePrices
+    ? estimateClaudeInr({ promptChars: chars + 8000, maxTokens: autoScriptMaxTokens(targetWords(Number(minutes) || 1, channel?.wordsPerMinute ?? 179)) }, claudePrices)
+    : null;
 
   const submit = () =>
     start(async () => {
@@ -156,6 +162,10 @@ export function AutoNewForm({ channels, voices, capInr }: { channels: ChannelCho
             <li className="flex justify-between gap-2">
               <span>Spend limit for this video</span>
               <span className="tabular-nums font-medium">{formatINR(capInr)}</span>
+            </li>
+            <li className="flex justify-between gap-2">
+              <span>Script by Claude</span>
+              <span className="text-right tabular-nums font-medium">{scriptInr === null ? "Not known yet" : claudeCostLine(scriptInr)}</span>
             </li>
             <li className="flex justify-between gap-2">
               <span>{voice?.isPaid ? "Paid voice" : "Free voice"}</span>

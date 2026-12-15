@@ -91,7 +91,7 @@ def test_prompt_files_match_the_python_copy():
     ns: dict[str, Any] = {}
     exec(build_prompts.render_module(), ns)  # noqa: S102 - our own generated module text
     assert ns["PROMPTS"] == PROMPTS
-    assert set(PROMPTS) == {"system", "angles", "titles", "script_part", "rewrite_line", "fact_list", "fact_check", "scene_plan", "scene_plan_doodle", "scene_plan_cards", "scene_plan_maps", "scene_plan_painted", "scene_redo", "shorts_pick", "titles_pack", "description_bits"}
+    assert set(PROMPTS) == {"system", "angles", "titles", "script_part", "rewrite_line", "fact_list", "fact_check", "scene_plan", "scene_plan_doodle", "scene_plan_cards", "scene_plan_maps", "scene_plan_painted", "scene_redo", "shorts_pick", "titles_pack", "description_bits", "auto_script"}
 
 
 REQUIRED_RULES = [
@@ -116,7 +116,7 @@ def test_system_prompt_has_every_required_rule_and_the_channel_profile():
     assert "face" not in s.replace("faceless", "").replace("faces", "") or "People, faces and animals are allowed" in s
 
 
-@pytest.mark.parametrize("job", ["angles", "titles", "script_part", "rewrite_line", "fact_list", "fact_check"])
+@pytest.mark.parametrize("job", ["angles", "titles", "script_part", "rewrite_line", "fact_list", "fact_check", "auto_script"])
 def test_every_claude_job_sends_the_required_rules(job, monkeypatch):
     monkeypatch.setenv("LLM_MOCK", "1")
     seen: list[dict[str, Any]] = []
@@ -284,6 +284,63 @@ def test_script_parts_come_in_two_with_facts_and_content_hits(monkeypatch):
     p2 = llm_jobs.script_part(Ctx(), {**d, "part": 2, "part1": p1["script"]})
     assert p2["part"] == 2 and p2["facts"]
     assert p1["content_hits"] == []
+
+
+def test_auto_script_writes_the_whole_script_without_a_search(monkeypatch):
+    """Phase A2: the owner's own idea needs no YouTube search; the script comes in one go with chapters and facts."""
+    monkeypatch.setenv("LLM_MOCK", "1")
+    seen: list[dict[str, Any]] = []
+    base = mock_sender()
+
+    def spy(req):
+        seen.append(req)
+        return base(req)
+
+    llm_jobs.SENDER = spy
+    out = llm_jobs.auto_script(Ctx(), {**BASE, "topic": "Every failed LG phone explained", "title": "Every FAILED LG Phone", "target_minutes": 3, "hint": "The script was 120 words; it needs about 537."})
+    assert out["target_words"] == 537
+    assert out["chapters"] >= 3 and out["script"].startswith("# ")
+    assert 0.85 * 537 <= out["words"] <= 1.3 * 537
+    assert out["facts"] and out["content_hits"] == []
+    assert out["usage"]["cost_inr"] > 0
+    prompt = seen[0]["messages"][0]["content"]
+    assert "Every failed LG phone explained" in prompt
+    assert "The last try was refused for this reason" in prompt and "needs about 537" in prompt
+    assert "about 537 words at 179 words a minute" in prompt
+    for rule in REQUIRED_RULES:
+        assert rule in seen[0]["system"]
+
+
+def test_auto_script_asks_again_when_chapters_are_missing(monkeypatch):
+    monkeypatch.setenv("LLM_MOCK", "1")
+    answers = [
+        json.dumps({"script": "Just one long paragraph with no headings at all, which the description cannot use.", "facts_to_check": []}),
+        json.dumps({"script": "# One\n\nFirst part of the story here.\n\n# Two\n\nSecond part.\n\n# Three\n\nThird part.", "facts_to_check": []}),
+    ]
+    prompts: list[str] = []
+
+    def send(req):
+        prompts.append(json.dumps(req["messages"]))
+        text = answers.pop(0)
+        return {"id": "m", "type": "message", "role": "assistant", "model": req["model"], "content": [{"type": "text", "text": text}], "stop_reason": "end_turn", "usage": {"input_tokens": 10, "output_tokens": 10}}
+
+    llm_jobs.SENDER = send
+    out = llm_jobs.auto_script(Ctx(), {**BASE, "topic": "Dead phones", "target_minutes": 1})
+    assert out["chapters"] == 3
+    assert "chapter headings" in prompts[1]
+
+
+def test_auto_script_needs_a_topic(monkeypatch):
+    monkeypatch.setenv("LLM_MOCK", "1")
+    with pytest.raises(JobError) as e:
+        llm_jobs.auto_script(Ctx(), {**BASE, "topic": "  "})
+    assert e.value.code == "bad_input"
+
+
+def test_auto_script_is_registered_on_the_cpu_pool():
+    from studio_worker.jobs import COMPUTE, REGISTRY
+
+    assert REGISTRY["llm.auto_script"] is llm_jobs.auto_script and COMPUTE["llm.auto_script"] == "cpu"
 
 
 def test_job_runs_end_to_end_and_reports_claude_cost(monkeypatch):

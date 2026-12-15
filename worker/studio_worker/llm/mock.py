@@ -66,6 +66,27 @@ def _answer(prompt: str, req: dict[str, Any]) -> tuple[str, int]:
         limit = int(m.group(1)) if m else 90
         t = ["Every FAILED Phone Explained in 12 Minutes", "Why These Phones DIED So Fast", "The WORST Phone Launches Ever"]
         return json.dumps({"titles": [{"slot": s, "title": x[: limit - 1]} for s, x in zip("ABC", t)], "preferred": "A", "why": "A follows the channel pattern most closely."}), 0
+    if "Write the whole narration script" in prompt:
+        m = re.search(r"about (\d+) words at", prompt)
+        words = int(m.group(1)) if m else 400
+        t = re.search(r"himself \(no YouTube search is needed for it\):\n(.+)", prompt)
+        topic = (t.group(1).strip() if t else "this story")[:120]
+        filler = "The company kept building phones that nobody asked for, and every launch cost more than the last one."
+        chapters = ["How it started", "What went wrong", "The last attempt", "What we learned"]
+        per = max(1, words // len(chapters))
+        parts = []
+        for k, title in enumerate(chapters):
+            first = f"This is the story of {topic}." if k == 0 else f"Chapter {k + 1} picks up the story."
+            body = [first]
+            count = len(first.split())
+            while count < per:
+                body.append(filler)
+                count += len(filler.split())
+            paras = [" ".join(body[i : i + 3]) for i in range(0, len(body), 3)]
+            parts.append(f"# {title}\n\n" + "\n\n".join(paras))
+        script = "\n\n".join(parts)
+        facts = [{"claim": "Every launch cost more than the last one", "line": filler}]
+        return json.dumps({"script": script, "facts_to_check": facts}), 0
     if "Write part " in prompt:
         part = "2" if "Write part 2" in prompt else "1"
         if part == "1":
