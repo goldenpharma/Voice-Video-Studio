@@ -4,7 +4,7 @@ import { loadJob, startJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
 import { getProject } from "@/lib/projects";
 import { getChannelById } from "@/lib/channels";
 import { getSettings } from "@/lib/settings";
-import { addActivity, getSteps, setStep } from "@/lib/steps";
+import { addActivity, getSteps, refreshStatus, setStep } from "@/lib/steps";
 import { claudeConnected } from "@/lib/research";
 import { profile } from "@/lib/facts";
 import { quoteClaude } from "@/lib/claude-money";
@@ -30,10 +30,17 @@ import { judgeScenePlan, sceneFailureText } from "@/lib/auto/scene-check-core";
 import type { BuildDeps } from "@/lib/auto/stages/build";
 import { emptyScenes, sceneName } from "@/lib/auto/photos-core";
 import { approveSample, autoRenderState, autoStartRender, markQcDone } from "@/lib/render";
+import type { PackageDeps } from "@/lib/auto/stages/package";
+import type { ReadyDeps } from "@/lib/auto/stages/ready";
+import { autoTickThumbs, onBitsComplete, onThumbMakeComplete, onTitlesJobComplete, packView, startThumbMake, suggestBits, suggestTitles } from "@/lib/upload-pack";
+import { checkHook, checkPackChapters } from "@/lib/upload/description";
+import { spendBreakdown, thumbWords, type LedgerRow, type SpendBreakdown } from "@/lib/auto/package-core";
+import { notify } from "@/lib/notify";
 
 /**
  * Real wiring for the Phase A2 stages (script, voice, voice_check), the Phase A3 stages (scenes, scene_check), the
- * Phase A4 stage (photos) and the Phase A5 stages (sample, sample_check, full, full_check):
+ * Phase A4 stage (photos), the Phase A5 stages (sample, sample_check, full, full_check) and the Phase A6 stages
+ * (package, ready):
  * every call goes through the app's own paths.
  */
 
@@ -422,5 +429,110 @@ export const buildDeps: BuildDeps = {
     if (s7?.state === "done") return { ok: true };
     const r = await markQcDone(me, ctx.projectId, { summary, renderId });
     return r.ok ? { ok: true } : { ok: false, error: r.error };
+  },
+};
+
+// ---------------------------------------------------------------- package and ready (Phase A6)
+
+export const packageDeps: PackageDeps = {
+  async packFacts(ctx) {
+    const v = await packView(ctx.projectId);
+    if (!v) return null;
+    const s = v.sections;
+    const blocking: string[] = [];
+    if (!v.chapters || !v.chapters.length) blocking.push("The voice has no chapter starts (the script needs heading lines)");
+    else blocking.push(...checkPackChapters(v.chapters).problems);
+    if (v.credits.missing.length) blocking.push(`${v.credits.missing.length === 1 ? "One photo has" : `${v.credits.missing.length} photos have`} no credit line`);
+    const want: ("hook" | "tags" | "pinned")[] = [];
+    if (!checkHook(v.hook).ok) want.push("hook");
+    if (!s.tags.done) want.push("tags");
+    if (!s.pinned.done) want.push("pinned");
+    const present = v.thumbs.filter((t) => t.id);
+    const a = present.find((t) => t.slot === "A");
+    return {
+      titles: { ok: s.titles.done, problems: s.titles.problems, titles: v.titles },
+      description: {
+        ok: s.description.done && s.tags.done && s.pinned.done,
+        problems: [...s.description.problems, ...s.tags.problems, ...s.pinned.problems],
+        blocking,
+        want,
+      },
+      thumbs: {
+        ok: s.thumbnails.done,
+        problems: [...s.thumbnails.problems, ...present.filter((t) => !t.ok && t.problem).map((t) => `Thumbnail ${t.slot}: ${t.problem}`)],
+        checking: present.some((t) => t.job && (t.job.status === "queued" || t.job.status === "running")),
+        picturesOk: Boolean(a && a.ok && !a.gone) && present.every((t) => t.ok && !t.gone),
+        ticked: v.ticks.spelling && v.ticks.readable,
+      },
+    };
+  },
+  async startTitles(ctx) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const r = await suggestTitles(me, ctx.projectId, true);
+    return r.ok ? { ok: true, jobId: r.data.jobId } : { ok: false, error: r.error };
+  },
+  async startBits(ctx, want) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const r = await suggestBits(me, ctx.projectId, want);
+    return r.ok ? { ok: true, jobId: r.data.jobId } : { ok: false, error: r.error };
+  },
+  async startThumbs(ctx, titles) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const r = await startThumbMake(
+      me,
+      ctx.projectId,
+      titles.map((t) => ({ slot: t.slot, words: thumbWords(t.title) })),
+    );
+    if (!r.ok) return { ok: false, error: r.error };
+    if (r.data.jobId) await runNote(ctx, "package", r.message ?? "Drawing the thumbnails.");
+    return { ok: true, jobId: r.data.jobId };
+  },
+  jobState,
+  async applyJob(jobId) {
+    const job = await loadJob(jobId);
+    if (!job || job.status !== "done") return;
+    const result = (job.result ?? {}) as Record<string, unknown>;
+    if (job.type === "llm.titles") await onTitlesJobComplete(job, result);
+    else if (job.type === "llm.description_bits") await onBitsComplete(job, result);
+    else if (job.type === "thumb.make") await onThumbMakeComplete(job, result);
+  },
+  async tickThumbs(ctx) {
+    const me = await memberOf(ctx.actor);
+    if (!me) throw new Error(NO_OWNER);
+    await autoTickThumbs(me, ctx.projectId);
+  },
+};
+
+/** The video's paid + Claude spend (reserved and final), split into voice / Claude / photos / other. */
+export async function projectSpend(projectId: string): Promise<SpendBreakdown> {
+  const { data } = await studioDb().from("cost_ledger").select("meter, provider, action, amount_inr, status").eq("project_id", projectId).in("meter", ["paid", "claude"]).in("status", ["reserved", "final"]);
+  return spendBreakdown((data ?? []) as LedgerRow[]);
+}
+
+export const readyDeps: ReadyDeps = {
+  async markReady(ctx) {
+    return refreshStatus(ctx.projectId);
+  },
+  async titleA(ctx) {
+    const { data } = await studioDb().from("project_titles").select("slot, title").eq("project_id", ctx.projectId).eq("slot", "A").maybeSingle();
+    const t = (data as { title?: string } | null)?.title?.trim();
+    if (t) return t;
+    return (await getProject(ctx.projectId))?.title ?? "Your video";
+  },
+  spend: (ctx) => projectSpend(ctx.projectId),
+  async capInr(ctx) {
+    const { data } = await studioDb().from("auto_runs").select("cap_inr").eq("id", ctx.runId).maybeSingle();
+    const cap = Number((data as { cap_inr?: number | string } | null)?.cap_inr);
+    return Number.isFinite(cap) && cap > 0 ? cap : (await getSettings()).per_video_cap_inr;
+  },
+  async alreadyNotified(ctx) {
+    const { data } = await studioDb().from("notifications").select("id").eq("run_id", ctx.runId).eq("kind", "run_ready").limit(1);
+    return (data ?? []).length > 0;
+  },
+  async notify(ctx, n) {
+    await notify({ kind: "run_ready", title: n.title, body: n.body, runId: ctx.runId, projectId: ctx.projectId, memberId: null });
   },
 };
