@@ -49,6 +49,10 @@ import type { Member } from "@/lib/members";
 import { getSettings } from "@/lib/settings";
 import { secretStatus } from "@/lib/secrets";
 import { geminiKeyFrom, type GeminiKeyName } from "@/lib/gemini-key-core";
+import { shorterPhotoWords, type PhotoFacts, type PhotoSlotFact } from "@/lib/auto/photos-core";
+
+/** "Find photos for all" had no empty photo slot with words to search. */
+export const NOTHING_TO_FIND = "Every photo scene already has a photo (or is waiting for the owner).";
 
 /**
  * Photos & media (Phase 8). Every write goes through here, with the gate enforced on the server:
@@ -328,14 +332,16 @@ async function photoCheckPlan(slots: number): Promise<PhotoCheckPlan | null> {
 
 type AutoTodo = { scene_id: string; slot: Slot; words: string; small_ok: boolean };
 
-/** The photo slots "Find photos for all" would search: empty, with photo words (at most 200). */
-function autoPickTodo(scenes: SceneRow[], slots: SceneAssetRow[]): AutoTodo[] {
+/** The photo slots "Find photos for all" would search: empty, with photo words (at most 200). `shorter` (A4, an
+ *  automatic video's second search) cuts the words down to the first few (a model number kept). */
+function autoPickTodo(scenes: SceneRow[], slots: SceneAssetRow[], shorter = false): AutoTodo[] {
   const todo: AutoTodo[] = [];
   for (const s of scenes) {
     if (mediaNeedFor(s.kind, s.spec) !== "photo") continue;
     for (const slot of slotsFor(s.kind)) {
       if (slots.some((x) => x.scene_id === s.id && x.slot === slot)) continue;
-      const words = searchWordsFor(s, slot).trim();
+      const full = searchWordsFor(s, slot).trim();
+      const words = shorter ? shorterPhotoWords(full) : full;
       if (words) todo.push({ scene_id: s.id, slot, words: words.slice(0, 120), small_ok: smallPhotoOk(s.kind) });
     }
   }
@@ -888,7 +894,7 @@ export async function onAssetJobComplete(job: JobRow, result: Record<string, unk
 /** "Find photos for all": one free job that searches for every photo slot still empty and pre-picks the first
  *  result passing licence, width and sharpness >= 90 (up to 5 checked each). Full-screen scenes need 2,400 px;
  *  scenes that show the photo smaller take 1,000 px and up (rule 18). */
-export async function startAutoPick(me: Member, projectId: string): Promise<R<{ jobId: string; count: number }>> {
+export async function startAutoPick(me: Member, projectId: string, opts: { shorter?: boolean } = {}): Promise<R<{ jobId: string; count: number }>> {
   const bad = await openProject(projectId);
   if (bad) return bad;
   const plan = await getPlan(projectId);
@@ -896,8 +902,8 @@ export async function startAutoPick(me: Member, projectId: string): Promise<R<{ 
   const running = await latestAutoJob(projectId);
   if (running && isActive(running.status)) return no("Already finding photos. Wait for it to finish.");
   const [scenes, slots] = await Promise.all([listScenes(plan.id), slotRows(projectId)]);
-  const todo = autoPickTodo(scenes, slots);
-  if (!todo.length) return no("Every photo scene already has a photo (or is waiting for the owner).");
+  const todo = autoPickTodo(scenes, slots, opts.shorter === true);
+  if (!todo.length) return no(NOTHING_TO_FIND);
   // G3: with the Gemini photo check on, the most it can cost is set aside first (rule 4) and settled afterwards.
   const check = await photoCheckPlan(todo.length);
   const r = await startJob({
@@ -928,6 +934,40 @@ export async function startAutoPick(me: Member, projectId: string): Promise<R<{ 
   }
   const checked = check ? " Gemini checks each photo first." : "";
   return { ok: true, data: { jobId: r.jobId, count: todo.length }, message: `Finding photos for ${todo.length} scene slots.${checked}` };
+}
+
+/**
+ * Auto video A4: every photo slot of the current plan (scenes that need a photo), with the photo on it (its source,
+ * licence and credit line), and whether the last "Find photos for all" had to skip Gemini.
+ */
+export async function autoPhotoFacts(projectId: string): Promise<PhotoFacts> {
+  const plan = await getPlan(projectId);
+  if (!plan) return { slots: [], geminiSkipped: null };
+  const [scenes, slots] = await Promise.all([listScenes(plan.id), slotRows(projectId)]);
+  const out: PhotoSlotFact[] = [];
+  const ids = [...new Set(slots.map((x) => x.asset_id).filter((x): x is string => Boolean(x)))];
+  const assets = new Map<string, AssetRow>();
+  if (ids.length) {
+    const { data, error } = await studioDb().from("assets").select(ASSET_COLUMNS).in("id", ids);
+    if (error) throw new Error("Could not read the photos");
+    for (const a of (data ?? []) as AssetRow[]) assets.set(a.id, a);
+  }
+  for (const s of scenes) {
+    if (mediaNeedFor(s.kind, s.spec) !== "photo") continue;
+    for (const slot of slotsFor(s.kind)) {
+      const row = slots.find((x) => x.scene_id === s.id && x.slot === slot);
+      const a = row?.asset_id ? assets.get(row.asset_id) : undefined;
+      out.push({
+        sceneId: s.id,
+        idx: s.idx,
+        t0: Number(s.t0),
+        slot,
+        asset: a ? { source: a.source, title: a.title, licence: a.licence ?? "", creditLine: a.credit_line ?? "" } : null,
+      });
+    }
+  }
+  const { geminiSkipped } = await autoPickReasons(projectId);
+  return { slots: out, geminiSkipped };
 }
 
 /** The tab calls this when a job it shows finishes (the worker callback normally did it already). */

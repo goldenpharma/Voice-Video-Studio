@@ -43,6 +43,7 @@ import type { StudioSettings } from "@/lib/settings-schema";
 import { loadSpeller } from "@/lib/spell";
 import { AUTO_PASSED } from "@/lib/auto/voice-check-core";
 import type { SceneCheckFacts } from "@/lib/auto/scene-check-core";
+import { drawnInstead } from "@/lib/auto/photos-core";
 
 /**
  * Project → Scenes tab (Phase 7, step 4 = STOP 1). Claude plans the scenes through the Phase 6 money path
@@ -740,6 +741,29 @@ export async function switchToPhoto(me: Member, projectId: string, sceneId: stri
   if (bad) return { ok: false, error: "This look has no photo scene. Pick another kind in Edit." };
   const next: EditScene = { ...s, kind, spec, prompt: null, description: s.description || "Real photo", needs: needsAfterEdit(kind, spec, s.asset_ids.length) };
   return finishEdit(e, { ok: true, scenes: e.scenes.map((x) => (x.id === sceneId ? next : x)), message: `Scene ${s.idx} is now a real photo.` }, me);
+}
+
+/**
+ * Auto video A4: a photo scene no photo could be found for becomes a drawn scene that fits the look (the drawing
+ * without its photo, else the look's text or title card with the photo words or the spoken line). Never an AI
+ * picture (rule 2). The words come from the script and the plan, which already passed the content check.
+ */
+export async function switchToDrawn(me: Member, projectId: string, sceneId: string): Promise<Ok<{ reopened: boolean; kind: string }> | Fail> {
+  const e = await editable(projectId);
+  if (!("ctx" in e)) return e;
+  const s = e.scenes.find((x) => x.id === sceneId);
+  if (!s) return { ok: false, error: "That scene is not here." };
+  const look = e.plan.look as Look;
+  const photoWords = String(s.spec.photo_query ?? s.spec.a_query ?? "").trim();
+  const words = photoWords || wordsFor(e.ctx.sentences, s.sentence_from, s.sentence_to) || s.description;
+  const drawn = drawnInstead(look, s, words);
+  if (!drawn) return { ok: false, error: "This look has no drawn scene that fits. Pick another kind in Edit." };
+  const next: EditScene = { ...s, kind: drawn.kind, spec: drawn.spec, prompt: null, description: s.description || "Drawn scene", asset_ids: [], needs: needsAfterEdit(drawn.kind, drawn.spec, 0) };
+  const r = await finishEdit(e, { ok: true, scenes: e.scenes.map((x) => (x.id === sceneId ? next : x)), message: `Scene ${s.idx} is now a drawn scene.` }, me);
+  if (!r.ok) return r;
+  // The photos the scene was waiting for no longer belong to it.
+  await studioDb().from("scene_assets").delete().eq("scene_id", sceneId);
+  return { ok: true, data: { reopened: r.data.reopened, kind: drawn.kind }, message: r.message };
 }
 
 export async function splitSceneAt(me: Member, projectId: string, sceneId: string): Promise<Ok<{ reopened: boolean }> | Fail> {

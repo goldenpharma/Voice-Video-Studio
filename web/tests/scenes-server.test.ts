@@ -300,6 +300,20 @@ describe("editing scenes", () => {
     expect(sceneRows()[0]).toMatchObject({ kind: "photo_full", spec: { photo_query: "an iPhone 4 on a desk", move: "push_in" }, prompt: null, needs: ["photo"] });
   });
 
+  it("A4: switches a photo scene with no photo to a drawn text card with its photo words, and drops its photo slots", async () => {
+    seed();
+    await planned();
+    const id = sceneRows()[0]!.id as string;
+    expect(await scenes.switchToPhoto(EDITOR as never, P, id)).toMatchObject({ ok: true });
+    await scenes.saveScene(EDITOR as never, P, id, { kind: "photo_full", description: "Nextel", spec: { photo_query: "Nextel i1000plus phone", move: "push_in" } });
+    db.rows("scene_assets").push({ scene_id: id, slot: "main", project_id: P, asset_id: null, state: "owner_needed", created_by: "m1" });
+    const r = await scenes.switchToDrawn(OWNER as never, P, id);
+    expect(r).toMatchObject({ ok: true, data: { kind: "text_card" } });
+    expect(sceneRows()[0]).toMatchObject({ kind: "text_card", spec: { text: [{ text: "Nextel i1000plus phone", role: "big" }] }, prompt: null });
+    expect(sceneRows()[0]!.needs).not.toContain("photo");
+    expect(db.rows("scene_assets").filter((x) => x.scene_id === id)).toEqual([]);
+  });
+
   it("refuses a kind the look cannot show and details that do not fit", async () => {
     seed();
     await planned();

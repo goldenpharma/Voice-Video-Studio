@@ -334,6 +334,30 @@ describe("Find photos for all without Gemini (A4)", () => {
   });
 });
 
+describe("automatic video photo facts and shorter words (A4)", () => {
+  it("lists every photo slot with the photo on it and its licence", async () => {
+    const a = readyAsset({ for_scene_id: S3, for_slot: "a", licence: "CC BY 2.0", credit_line: "Nokia — CC BY 2.0" });
+    db.rows("scene_assets").push({ scene_id: S3, slot: "a", project_id: P, asset_id: a, state: "attached", created_by: "m1" });
+    const f = await A.autoPhotoFacts(P);
+    expect(f.slots.map((s) => [s.idx, s.slot, s.asset?.licence ?? null])).toEqual([
+      [2, "main", null],
+      [3, "a", "CC BY 2.0"],
+      [3, "b", null],
+    ]);
+    expect(f.slots[1]!.asset).toMatchObject({ source: "wikimedia", creditLine: "Nokia — CC BY 2.0" });
+    expect(f.geminiSkipped).toBeNull();
+  });
+
+  it("searches with shorter words when asked, and says plainly when there is nothing to find", async () => {
+    db.rows("scenes").find((s) => s.id === S2)!.spec = { photo_query: "Nextel phone lying on desk i1000plus", move: "push_in" };
+    await A.startAutoPick(EDITOR, P, { shorter: true });
+    expect((started.at(-1)!.input.scenes as { words: string }[])[0]!.words).toBe("Nextel phone lying i1000plus");
+    db.rows("jobs").length = 0;
+    for (const [id, slot] of [[S2, "main"], [S3, "a"], [S3, "b"]] as const) db.rows("scene_assets").push({ scene_id: id, slot, project_id: P, asset_id: null, state: "owner_needed", created_by: "m1" });
+    expect(await A.startAutoPick(EDITOR, P)).toEqual({ ok: false, error: A.NOTHING_TO_FIND });
+  });
+});
+
 describe("Find photos for all — smaller photos and reasons (11/12/2026)", () => {
   it("keeps a narrower photo only where the scene shows it smaller, and says why a slot stayed empty", async () => {
     const r = await A.startAutoPick(EDITOR, P);

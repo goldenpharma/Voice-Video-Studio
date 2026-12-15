@@ -111,8 +111,8 @@ describe("stages", () => {
     expect(nextStage("ready")).toBeNull();
   });
 
-  it("every stage is in the registry; A2 built script, voice and voice check, A3 scenes and scene check, the rest still fail as not built yet", async () => {
-    const built: StageId[] = ["script", "voice", "voice_check", "scenes", "scene_check"];
+  it("every stage is in the registry; A2 built script, voice and voice check, A3 scenes and scene check, A4 photos, the rest still fail as not built yet", async () => {
+    const built: StageId[] = ["script", "voice", "voice_check", "scenes", "scene_check", "photos"];
     for (const id of STAGE_ORDER) {
       expect(STAGES[id].id).toBe(id);
       expect(STAGES[id].label).toMatch(/^[A-Z]/);
@@ -198,11 +198,11 @@ describe("advanceRun", () => {
     expect(hints).toEqual([null, "The script was too short"]);
   });
 
-  it("with the real registry, a run that gets past A2's and A3's stages stops at the first stage not built yet", async () => {
-    const stages = { ...STAGES, script: instant("script"), voice: instant("voice"), voice_check: instant("voice_check"), scenes: instant("scenes"), scene_check: instant("scene_check") };
+  it("with the real registry, a run that gets past A2's, A3's and A4's stages stops at the first stage not built yet", async () => {
+    const stages = { ...STAGES, script: instant("script"), voice: instant("voice"), voice_check: instant("voice_check"), scenes: instant("scenes"), scene_check: instant("scene_check"), photos: instant("photos") };
     const f = fake(stages);
     expect(await advanceRun(f.deps, "run-1")).toBe("failed");
-    expect(f.run()).toMatchObject({ status: "failed", stage: "photos" });
+    expect(f.run()).toMatchObject({ status: "failed", stage: "sample" });
     expect(f.run().fail_what).toContain(NOT_BUILT_YET);
     expect(f.notified).toHaveLength(1);
   });

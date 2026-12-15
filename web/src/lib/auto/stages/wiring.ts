@@ -23,7 +23,10 @@ import type { StageActor, StageContext } from "@/lib/auto/stages-core";
 import type { JobState, ScriptDeps } from "@/lib/auto/stages/script";
 import type { TakeState, VoiceDeps } from "@/lib/auto/stages/voice";
 import type { SceneDeps } from "@/lib/auto/stages/scenes";
-import { applyScenePlanJob, approveScenePlan, autoSceneFacts, projectCharacterStyle, startScenePlan } from "@/lib/scenes";
+import { applyScenePlanJob, approveScenePlan, autoSceneFacts, projectCharacterStyle, startScenePlan, switchToDrawn } from "@/lib/scenes";
+import type { PhotoDeps } from "@/lib/auto/stages/photos";
+import { autoPhotoFacts, NOTHING_TO_FIND, startAutoPick, syncAssetJob } from "@/lib/assets";
+import { judgeScenePlan, sceneFailureText } from "@/lib/auto/scene-check-core";
 
 /**
  * Real wiring for the Phase A2 stages (script, voice, voice_check) and the Phase A3 stages (scenes, scene_check):
@@ -303,5 +306,46 @@ export const sceneDeps: SceneDeps = {
     const r = await approveScenePlan(me, ctx.projectId, { summary });
     if (!r.ok) return { ok: false, error: r.error.replace(/\.$/, "") };
     return { ok: true };
+  },
+};
+
+// ---------------------------------------------------------------- photos (Phase A4)
+
+export const photoDeps: PhotoDeps = {
+  photoFacts: autoPhotoFacts,
+  async startPick(ctx, opts) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const r = await startAutoPick(me, ctx.projectId, { shorter: opts.shorter });
+    if (r.ok) return { ok: true, jobId: r.data.jobId };
+    if (r.error === NOTHING_TO_FIND) return { ok: false, nothingToDo: true };
+    return { ok: false, error: r.error.replace(/\.$/, "") };
+  },
+  jobState,
+  async applyPick(jobId) {
+    await syncAssetJob(jobId);
+  },
+  async switchToDrawn(ctx, sceneId) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const r = await switchToDrawn(me, ctx.projectId, sceneId);
+    if (!r.ok) return { ok: false, error: r.error };
+    return { ok: true, kind: r.data.kind, reopened: r.data.reopened };
+  },
+  async approveAgain(ctx) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const f = await autoSceneFacts(ctx.projectId);
+    if (f.state !== "ready") return { ok: false, error: f.state === "failed" ? f.message : "The scene plan is still being saved" };
+    const v = judgeScenePlan(f.facts);
+    if (!v.pass) return { ok: false, error: sceneFailureText(v.problems) };
+    const r = await approveScenePlan(me, ctx.projectId, { summary: `${v.summary.replace(/\.$/, "")}; scenes with no photo were switched to drawn scenes` });
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
+  },
+  async note(ctx, message) {
+    await studioDb().from("auto_run_events").insert({ run_id: ctx.runId, stage: "photos", kind: "note", message: message.slice(0, 1000) });
+  },
+  async done(ctx, summary) {
+    await addActivity(ctx.projectId, ctx.actor.id || null, `${ctx.actor.name}'s automatic video found the photos: ${summary.charAt(0).toLowerCase()}${summary.slice(1)}`);
   },
 };
