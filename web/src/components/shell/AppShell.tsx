@@ -11,7 +11,7 @@ import { cn } from "@/components/ui/cn";
 import { formatINR, percentUsed } from "@/lib/format";
 import type { MeterReading } from "@/lib/budget-status";
 import { BudgetMeter, meterTone } from "./BudgetMeter";
-import { CREATE_ITEMS, HOME, MANAGE_ITEMS, NEW_VIDEO, SEARCH_ICON, isActive, titleForPath, type NavItem } from "./nav";
+import { CREATE_ITEMS, FROM_PROMPT, HOME, MANAGE_ITEMS, NEW_VIDEO, SEARCH_ICON, isActive, titleForPath, type NavItem } from "./nav";
 import { SearchDialog } from "./SearchDialog";
 import { LimitBanners } from "./LimitBanners";
 import { JobsBadge } from "@/components/jobs/JobsBadge";
@@ -92,6 +92,9 @@ function SidebarBody({
           <NewIcon className="h-5 w-5 shrink-0" aria-hidden />
           {folded ? <span className="sr-only">{NEW_VIDEO.label}</span> : NEW_VIDEO.label}
         </Link>
+        <div className="mt-1">
+          <NavLink item={FROM_PROMPT} folded={folded} pathname={pathname.startsWith("/auto") ? FROM_PROMPT.href : pathname} onNavigate={onNavigate} />
+        </div>
         <button
           type="button"
           onClick={onSearch}

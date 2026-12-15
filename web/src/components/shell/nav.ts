@@ -12,6 +12,7 @@ import {
   Scissors,
   Search,
   Settings,
+  Sparkles,
   Tv,
   type LucideIcon,
 } from "lucide-react";
@@ -20,6 +21,9 @@ export type NavItem = { href: string; label: string; icon: LucideIcon; ownerOnly
 
 export const HOME: NavItem = { href: "/", label: "Home", icon: Home };
 export const NEW_VIDEO: NavItem = { href: "/projects/new", label: "New video", icon: Plus };
+/** Auto video (A1): one idea in, the studio does the steps. Everyone sees it; only the owner can start one (G6). */
+export const FROM_PROMPT: NavItem = { href: "/auto/new", label: "New video from prompt", icon: Sparkles };
+export const AUTO_RUNS: NavItem = { href: "/auto", label: "Videos from a prompt", icon: Sparkles };
 export const SEARCH_ICON = Search;
 /** Jobs list: linked from the sidebar bottom with the running count, not from the main menu. */
 export const JOBS: NavItem = { href: "/jobs", label: "Jobs", icon: Activity };
@@ -43,11 +47,12 @@ export const MANAGE_ITEMS: NavItem[] = [
 /** Tools not built yet, with the phase that brings them. Remove entries as phases land. */
 export const COMING_LATER: Record<string, { title: string; phase: number; line: string }> = {};
 
-const ALL: NavItem[] = [HOME, NEW_VIDEO, ...CREATE_ITEMS, ...MANAGE_ITEMS, JOBS];
+const ALL: NavItem[] = [HOME, NEW_VIDEO, AUTO_RUNS, ...CREATE_ITEMS, ...MANAGE_ITEMS, JOBS];
 
 export function titleForPath(pathname: string): string {
   if (pathname === "/") return "Home";
   if (pathname === "/projects/new") return "New video";
+  if (pathname === "/auto/new") return "New video from prompt";
   if (pathname.startsWith("/projects/")) return "Video";
   const first = pathname.split("/")[1] ?? "";
   return ALL.find((i) => i.href === `/${first}`)?.label ?? "Studio";
