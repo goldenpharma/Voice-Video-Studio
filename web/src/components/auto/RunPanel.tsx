@@ -81,6 +81,33 @@ export function RunPanel({ initial, isOwner }: { initial: RunView; isOwner: bool
           </Card>
         ) : null}
 
+        {run.status === "ready" && run.ready ? (
+          <Card className="border-green-600" data-testid="run-ready">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-green-600" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-medium">Ready to schedule: {run.ready.titleA}</p>
+                <p className="mt-1 break-words text-sm text-zinc-600 dark:text-zinc-300">
+                  Spent {formatINR(run.ready.spend.total)} of {formatINR(run.capInr)}
+                </p>
+                <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm tabular-nums sm:grid-cols-4">
+                  <li>Voice {formatINR(run.ready.spend.voice)}</li>
+                  <li>Claude {formatINR(run.ready.spend.claude)}</li>
+                  <li>Photos {formatINR(run.ready.spend.photos)}</li>
+                  <li>Other {formatINR(run.ready.spend.other)}</li>
+                </ul>
+                <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Nothing is scheduled until you say yes.</p>
+                <Link
+                  href={`/projects/${run.projectId}?tab=upload#schedule`}
+                  className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500"
+                >
+                  Open the Upload tab
+                </Link>
+              </div>
+            </div>
+          </Card>
+        ) : null}
+
         <Card>
           <div className="flex flex-wrap items-center gap-2">
             <Pill tone={STATUS_TONE[run.status]}>{run.statusText}</Pill>
