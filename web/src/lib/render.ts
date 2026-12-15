@@ -25,6 +25,8 @@ import { footageProblems } from "@/lib/recordings-core";
 import { isLook, validateSpec } from "@/lib/scenes/schema";
 import { paintAllQuote, type PaintAllQuote } from "@/lib/ai";
 import { markUsesAi } from "@/lib/uses-ai";
+import { AUTO_PASSED } from "@/lib/auto/voice-check-core";
+import type { MissingMedia } from "@/lib/auto/render-check-core";
 import { SOUND_KEY, changedScenes, compareWithBuild, pictureHash, rebuildMode, soundHash, soundInputs, type SlotKeys } from "@/lib/editor-core";
 import {
   DEFAULT_SOUND,
@@ -41,6 +43,7 @@ import {
   splitParts,
   workerScenes,
   isManualKey,
+  MANUAL_TICKS,
   wordsAt,
   type AssetIn,
   type AutoCheck,
@@ -270,6 +273,8 @@ type Prepared = {
   data: Record<string, unknown>;
   files: Record<string, string>;
   media: MediaReadiness;
+  /** Phase 11: AI pictures / clips in use; an unpainted one is a placeholder in the sample. */
+  ai: MediaReadiness;
   sound: ProjectSound;
   /** Phase 12: { scene id: picture hash, "_sound": sound hash } — what this build is made from. */
   hashes: Record<string, string>;
@@ -356,7 +361,7 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
     min_seconds: project.is_test ? 0 : (channel.min_length_seconds ?? 0), // test videos skip the channel minimum (Phase 17)
     ...(captions ? { captions } : {}),
   };
-  return { plan, data, files, media: built.media, sound, hashes };
+  return { plan, data, files, media: built.media, ai: built.ai, sound, hashes };
 }
 
 // ---------------------------------------------------------------- the Build tab
@@ -570,6 +575,12 @@ async function building(projectId: string, kind: RenderKind): Promise<boolean> {
   return r?.status === "building";
 }
 
+/** Auto video (Phase A5): the scenes this build draws as a placeholder ("Photo missing" and the like), with their start. */
+function missingMedia(p: Prepared): MissingMedia[] {
+  const t0 = new Map((p.data.scenes as { idx: number; t0: number }[]).map((s) => [s.idx, Number(s.t0) || 0]));
+  return [...p.media.missing, ...p.ai.missing].map((m) => ({ idx: m.idx, t0: t0.get(m.idx) ?? 0, need: m.need })).sort((a, b) => a.t0 - b.t0);
+}
+
 /** "Build 2-minute sample" (any member). Photos still missing become a grey "Photo missing" card in the sample only. */
 export async function startSample(me: Member, projectId: string): Promise<Ok<{ renderId: string; jobId: string }> | Fail> {
   const steps = await getSteps(projectId);
@@ -577,7 +588,7 @@ export async function startSample(me: Member, projectId: string): Promise<Ok<{ r
   if (await building(projectId, "sample")) return no("The sample is already building. Wait for it to finish.");
   const p = await prepare(projectId, "sample");
   if (!("plan" in p)) return p;
-  const r = await startRenderJob(me, projectId, "sample", p);
+  const r = await startRenderJob(me, projectId, "sample", p, { soundExtra: { missing_media: missingMedia(p) } });
   if (r.ok) await supersede(projectId, "sample", r.data.renderId);
   return r.ok ? { ...r, message: "Building the 2-minute sample." } : r;
 }
@@ -606,11 +617,17 @@ function sampleSummary(r: RenderRow): string[] {
   return lines;
 }
 
-/** Owner only (checked here). Approves the latest built sample; the full video unlocks. */
-export async function approveSample(me: Member, projectId: string): Promise<Ok | Fail> {
+/**
+ * Owner only (checked here). Approves the latest built sample; the full video unlocks.
+ * `automatic` (auto video, owner rule G5): the run's automatic check passed the sample on behalf of the owner who
+ * started the run — same path, same owner-only rule, recorded as "Passed the automatic check". `renderId` is the sample
+ * that was checked; a newer one is refused.
+ */
+export async function approveSample(me: Member, projectId: string, automatic?: { summary: string; renderId?: string | null }): Promise<Ok | Fail> {
   if (me.role !== "owner") return no("Only the owner can approve this. Waiting for the owner.");
   const sample = (await synced(await latestRender(projectId, "sample"))).render;
   if (!sample || sample.status === "building") return no("Build the 2-minute sample first.");
+  if (automatic?.renderId && sample.id !== automatic.renderId) return no("A newer sample was built after this one was checked. Check it again.");
   if (sample.status === "approved") return no("This sample is already approved.");
   if (sample.status !== "ready") return no("Build the sample again first.");
   const steps = await getSteps(projectId);
@@ -618,7 +635,9 @@ export async function approveSample(me: Member, projectId: string): Promise<Ok |
   if (!check.ok) return check;
   const lines = sampleSummary(sample);
   const db = studioDb();
-  const ins = await db.from("approvals").insert({ project_id: projectId, stop_no: 2, decision: "approved", summary_lines: lines, comment: null, decided_by: me.id });
+  const ins = await db
+    .from("approvals")
+    .insert({ project_id: projectId, stop_no: 2, decision: "approved", summary_lines: lines, comment: automatic ? `${automatic.summary.replace(/\.$/, "")}. ${AUTO_PASSED}` : null, decided_by: me.id });
   if (ins.error) throw new Error("approval not saved");
   await patchRender(sample.id, {
     status: "approved",
@@ -629,6 +648,13 @@ export async function approveSample(me: Member, projectId: string): Promise<Ok |
     sound: { ...((sample.sound as Record<string, unknown>) ?? {}), approved_hashes: sample.scene_hashes ?? {} },
   });
   const actor = actorOf(me);
+  if (automatic) {
+    await setStep(projectId, 5, "done", `${AUTO_PASSED} (automatic video started by ${actor.name}).\n${lines.join("\n")}`, {
+      actor,
+      activity: `${actor.name}'s automatic video: the 2-minute sample ${AUTO_PASSED.charAt(0).toLowerCase()}${AUTO_PASSED.slice(1)} (${automatic.summary.replace(/\.$/, "")}).`,
+    });
+    return { ok: true, data: undefined, message: `Sample approved. ${AUTO_PASSED}.` };
+  }
   await setStep(projectId, 5, "done", `Approved by ${actor.name}.\n${lines.join("\n")}`, { actor, activity: activityText(actor.name, 5, "approve") });
   return { ok: true, data: undefined, message: "Sample approved. You can build the full video now." };
 }
@@ -667,6 +693,60 @@ export async function sendSample(me: Member, projectId: string): Promise<Ok | Fa
   if (!check.ok) return check;
   await setStep(projectId, 5, "needs_owner", sampleSummary(sample).join("\n"), { actor, activity: activityText(actor.name, 5, "send") });
   return { ok: true, data: undefined, message: "Sent to the owner." };
+}
+
+// ---------------------------------------------------------------- auto video (Phase A5)
+
+export type AutoRenderState =
+  | { state: "building"; renderId: string; jobId: string | null }
+  | { state: "failed"; renderId: string | null; message: string }
+  | { state: "ready"; render: RenderRow; missingMedia: MissingMedia[]; minSeconds: number };
+
+function missingFrom(v: unknown): MissingMedia[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((m): m is Record<string, unknown> => Boolean(m) && typeof m === "object")
+    .map((m) => ({ idx: Number(m.idx) || 0, t0: Number(m.t0) || 0, need: typeof m.need === "string" ? m.need : "photo" }))
+    .filter((m) => m.idx > 0)
+    .slice(0, 400);
+}
+
+/**
+ * "Build 2-minute sample" / "Build full video" for an automatic run, on behalf of the owner who started it (the same
+ * paths and rules as the Build tab). A build of that kind already going is used as it is (no second build).
+ */
+export async function autoStartRender(me: Member, projectId: string, kind: RenderKind): Promise<Ok<{ renderId: string; jobId: string | null }> | Fail> {
+  const cur = (await synced(await latestRender(projectId, kind))).render;
+  if (cur?.status === "building") return { ok: true, data: { renderId: cur.id, jobId: cur.job_id } };
+  const r = kind === "sample" ? await startSample(me, projectId) : await startFull(me, projectId);
+  return r.ok ? { ok: true, data: r.data } : r;
+}
+
+/**
+ * Where an automatic run's build is (`renderId`, else the latest of that kind). A lost worker callback is caught up
+ * here: the render is stored from its finished job (as the Build tab does), and the build's step is moved on as the
+ * callback would have (step 5 to "Waiting for owner", step 6 to done).
+ */
+export async function autoRenderState(projectId: string, kind: RenderKind, renderId: string | null): Promise<AutoRenderState> {
+  const row = renderId ? await getRender(renderId) : await latestRender(projectId, kind);
+  if (!row || row.project_id !== projectId || row.kind !== kind) return { state: "failed", renderId, message: kind === "sample" ? "The sample is gone" : "The full video is gone" };
+  const { render, job } = await synced(row);
+  if (!render) return { state: "failed", renderId, message: "The build is gone" };
+  if (render.status === "building") return { state: "building", renderId: render.id, jobId: render.job_id };
+  if (render.status === "failed") {
+    const scene = render.failed_scene ? failedSceneText(render.failed_scene, "").what : null;
+    return { state: "failed", renderId: render.id, message: (scene ?? job?.error_what ?? "The video could not be built").replace(/\.$/, "") };
+  }
+  if (render.status === "superseded") return { state: "failed", renderId: render.id, message: "A newer build replaced this one" };
+  if (render.status === "changes_asked") return { state: "failed", renderId: render.id, message: `The owner asked for changes: ${render.change_comment ?? ""}`.trim() };
+  if (job && job.status === "done" && job.step_no) {
+    const step = (await getSteps(projectId)).find((s) => s.step_no === job.step_no);
+    if (step?.state === "running") await setStep(projectId, job.step_no, kind === "sample" ? "needs_owner" : "done", null, { actor: null }).catch(() => null);
+  }
+  const project = await getProject(projectId);
+  const channel = project ? await getChannelById(project.channel_id) : null;
+  const minSeconds = project?.is_test ? 0 : Number(channel?.min_length_seconds ?? 0) || 0;
+  return { state: "ready", render, missingMedia: missingFrom(render.sound.missing_media), minSeconds };
 }
 
 // ---------------------------------------------------------------- links
@@ -927,10 +1007,32 @@ export async function overrideCheck(me: Member, projectId: string, renderId: str
   return { ok: true, data: undefined, message: "Check accepted with your reason." };
 }
 
-/** "Mark quality check done" — all automatic checks green or overridden, all manual ticks. Ticks step 7. */
-export async function markQcDone(me: Member, projectId: string): Promise<Ok | Fail> {
+/**
+ * "Mark quality check done" — all automatic checks green or overridden, all manual ticks. Ticks step 7.
+ * `automatic` (auto video, Phase A5): the run's automatic check passed the full video for the owner who started the
+ * run. It records the person's ticks as "Passed the automatic check" (never an override: a red automatic check still
+ * blocks), then goes through the same rules. `renderId` is the video that was checked; a newer one is refused.
+ */
+export async function markQcDone(me: Member, projectId: string, automatic?: { summary: string; renderId?: string | null }): Promise<Ok | Fail> {
   const render = await checkedRender(projectId);
   if (!render) return no("Build the full video first.");
+  if (automatic) {
+    if (me.role !== "owner") return no("Only the owner's automatic video can pass the quality check by itself.");
+    if (automatic.renderId && render.id !== automatic.renderId) return no("A newer full video was built after this one was checked. Check it again.");
+    // Nothing is ticked unless the rest would pass: the steps before are finished and no automatic check is red.
+    const before = checkAction(await getSteps(projectId), 7, "done", me.role);
+    if (!before.ok) return before;
+    const at = new Date().toISOString();
+    const allTicked: TickRow[] = [...(await ticksOf(render.id)), ...MANUAL_TICKS.map((m) => ({ key: m.key, ticked_by: me.id, ticked_at: at, override_reason: AUTO_PASSED }))];
+    const red = qcProblems(render.auto_checks, allTicked);
+    if (red.length) return no(red.join(" "));
+    await studioDb()
+      .from("qc_ticks")
+      .upsert(
+        MANUAL_TICKS.map((m) => ({ render_id: render.id, key: m.key, ticked_by: me.id, ticked_at: at, override_reason: AUTO_PASSED })),
+        { onConflict: "render_id,key" },
+      );
+  }
   const ticks = await ticksOf(render.id);
   const problems = qcProblems(render.auto_checks, ticks);
   if (problems.length) return no(problems.join(" "));
@@ -939,6 +1041,13 @@ export async function markQcDone(me: Member, projectId: string): Promise<Ok | Fa
   if (!check.ok) return check;
   const actor = actorOf(me);
   const summary = render.auto_checks.map((c) => `${c.ok ? "OK" : "Accepted"} — ${c.line}`).join("\n");
+  if (automatic) {
+    await setStep(projectId, 7, "done", `${AUTO_PASSED} (automatic video started by ${actor.name}).\n${summary}`, {
+      actor,
+      activity: `${actor.name}'s automatic video: the full video ${AUTO_PASSED.charAt(0).toLowerCase()}${AUTO_PASSED.slice(1)} (${automatic.summary.replace(/\.$/, "")}).`,
+    });
+    return { ok: true, data: undefined, message: `Quality check done. ${AUTO_PASSED}.` };
+  }
   await setStep(projectId, 7, "done", summary, { actor, activity: activityText(actor.name, 7, "done") });
   return { ok: true, data: undefined, message: "Quality check done." };
 }
