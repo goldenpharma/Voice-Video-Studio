@@ -157,6 +157,36 @@ describe("rule 2: a finished video is kept until it is downloaded", () => {
   });
 });
 
+describe("rule 3: a Voice Studio take is kept until it is downloaded", () => {
+  const TAKE_MP3 = "tools/voice/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.mp3";
+  const TAKE_WAV = "tools/voice/ffffffff-ffff-4fff-8fff-ffffffffffff.wav";
+  const OLD_JOIN = "tools/voice/99999999-9999-4999-8999-999999999999.mp3";
+
+  it("holds a take's current MP3 and WAV until downloaded_at is set; not an old join or a paragraph", () => {
+    const c = ctx({ takePaths: new Set([TAKE_MP3, TAKE_WAV]) });
+    expect(holdReason(file({ path: TAKE_MP3, kind: "voice_mp3", project_id: null }), c)).toBe("take_until_downloaded");
+    expect(holdReason(file({ path: TAKE_WAV, kind: "voice_wav", project_id: null }), c)).toBe("take_until_downloaded");
+    expect(holdReason(file({ path: TAKE_MP3, kind: "voice_mp3", project_id: null, downloaded_at: "2026-12-16T10:00:00Z" }), c)).toBeNull();
+    expect(holdReason(file({ path: OLD_JOIN, kind: "voice_mp3", project_id: null }), c)).toBeNull();
+    expect(holdReason(file({ path: "tools/voice/c.wav", kind: "voice_chunk", project_id: null }), c)).toBeNull();
+    // Older callers that give no take paths hold nothing extra.
+    expect(holdReason(file({ path: TAKE_MP3, kind: "voice_mp3", project_id: null }), ctx())).toBeNull();
+  });
+
+  it("the cleaner keeps the take past 10 days, then deletes it once it is downloaded", async () => {
+    const w = world("2026-12-25T13:00:00Z");
+    const deps = { ...w.deps, holdContext: async () => ({ ...(await w.deps.holdContext([])), takePaths: new Set([TAKE_MP3]) }) };
+    w.add("t", TAKE_MP3, "voice_mp3", "2026-12-25T12:11:00Z");
+    expect((await runPurge(deps)).held).toBe(1);
+    expect(w.stored.has(TAKE_MP3)).toBe(true);
+
+    w.row("t").downloaded_at = "2026-12-26T09:00:00Z";
+    w.clock.now = new Date("2026-12-27T00:00:00Z");
+    expect(await runPurge(deps)).toMatchObject({ expiredDeleted: 1, held: 0 });
+    expect(w.stored.has(TAKE_MP3)).toBe(false);
+  });
+});
+
 describe("Voice tab message", () => {
   it("says plainly which file is kept", () => {
     expect(keptMessages({ voiceoverKept: false, videoKept: false })).toEqual([]);

@@ -102,13 +102,20 @@ export function VoiceStudio(props: VoiceStudioProps) {
   );
 
   // The job decides while there is one: a stopped or failed job never leaves the take looking busy.
-  const active = Boolean(take && (take.job ? take.job.status === "queued" || take.job.status === "running" : take.status === "making"));
+  const active = takeBusy(take);
+  // The job is Done a moment before the joined take is saved: keep checking until it is.
+  const saving = takeSaving(take);
   const refresh = useCallback(async () => {
     if (!take) return;
     const t = await fetchTake(take.id);
     if (t) setTake(t);
   }, [take]);
-  usePoll(refresh, POLL_MS, active);
+  usePoll(refresh, POLL_MS, active || saving);
+
+  // The open take is in the address, so a reload (or a shared link) opens it again.
+  useEffect(() => {
+    showTakeInAddress(take?.id ?? null);
+  }, [take?.id]);
 
   const reloadHistory = useCallback(async () => {
     const r = await listTakesAction(props.projectId);
@@ -116,7 +123,7 @@ export function VoiceStudio(props: VoiceStudioProps) {
   }, [props.projectId]);
 
   // When a take finishes, the history list picks up its length and delete time.
-  const done = take && !active;
+  const done = take && !active && !saving;
   useEffect(() => {
     if (done) void reloadHistory();
   }, [done, reloadHistory]);
@@ -250,6 +257,8 @@ export function VoiceStudio(props: VoiceStudioProps) {
         </div>
         {active && job ? (
           <ProgressBar value={job.percent} label={job.message ?? "Waiting for the worker…"} />
+        ) : saving ? (
+          <ProgressBar value={99} label="Saving the full voiceover…" />
         ) : null}
         {failed && job?.status === "cancelled" ? (
           <ErrorState
@@ -370,6 +379,29 @@ export function VoiceStudio(props: VoiceStudioProps) {
   );
 }
 
+/** A voice job is still making this take. */
+export function takeBusy(take: Pick<TakeView, "status" | "job"> | null): boolean {
+  if (!take) return false;
+  return take.job ? take.job.status === "queued" || take.job.status === "running" : take.status === "making";
+}
+
+/**
+ * The job has finished but the joined take is not saved on the take yet (the app saves it right after the job
+ * is marked Done). The screen keeps checking until it is, or the server gives up waiting (SAVE_GRACE_MS).
+ */
+export function takeSaving(take: Pick<TakeView, "status" | "job"> | null): boolean {
+  return Boolean(take && take.job?.status === "done" && take.status === "making");
+}
+
+function showTakeInAddress(takeId: string | null) {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if ((url.searchParams.get("take") ?? null) === takeId) return;
+  if (takeId) url.searchParams.set("take", takeId);
+  else url.searchParams.delete("take");
+  window.history.replaceState(window.history.state, "", url.toString());
+}
+
 function splitJoin(take: TakeView): string {
   const out: string[] = [];
   let last = -1;
@@ -477,7 +509,7 @@ function HistoryPanel({ rows, openId, onOpen, onDelete, disabled }: { rows: Take
   return (
     <ul className="space-y-2">
       {rows.map((t) => {
-        const exp = formatExpiresIn(t.expiresAt);
+        const exp = t.keptUntilDownloaded ? { text: "Kept until you download it", soon: false } : formatExpiresIn(t.expiresAt);
         return (
           <li key={t.id} className={cn("flex items-start gap-2 rounded-lg p-2", t.id === openId && "bg-indigo-600/10")}>
             <button type="button" className="min-h-11 min-w-0 flex-1 text-left" onClick={() => onOpen(t.id)} disabled={disabled}>

@@ -65,3 +65,25 @@ export async function markVideoDownloaded(videoPath: string, memberId: string | 
     .is("downloaded_at", null);
   if (error) throw new Error("Could not record the download");
 }
+
+/** The paths (of these) that are a Voice Studio take's current joined audio. */
+export async function takeAudioPathsFor(db: StudioDb, paths: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const col of ["mp3_path", "wav_path"] as const) {
+    const rows = (await rowsByPath(paths, (batch) => db.from("voice_takes").select(col).in(col, batch))) as Record<string, string | null>[];
+    for (const r of rows) if (r[col]) out.add(r[col]!);
+  }
+  return out;
+}
+
+/** "Download MP3/WAV" on a take: marks both of its joined files as downloaded, so the normal cleanup applies again. */
+export async function markTakeDownloaded(paths: (string | null)[], memberId: string | null): Promise<void> {
+  const list = paths.filter((p): p is string => Boolean(p));
+  if (!list.length) return;
+  const { error } = await studioDb()
+    .from("media_files")
+    .update({ downloaded_at: new Date().toISOString(), downloaded_by: memberId })
+    .in("path", list)
+    .is("downloaded_at", null);
+  if (error) throw new Error("Could not record the download");
+}
