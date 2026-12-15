@@ -54,7 +54,7 @@ export const KEY_CARDS: { id: string; title: string; line: string; fields: { nam
     ],
   },
   { id: "elevenlabs", title: "ElevenLabs", line: "Paid voices and music.", fields: [{ name: "elevenlabs_api_key", label: "API key" }] },
-  { id: "google", title: "Google Cloud", line: "Chirp 3 HD voices in English and Tamil (1M characters a month free), and the Gemini photo check.", fields: [{ name: "google_api_key", label: "API key" }] },
+  { id: "google", title: "Google Cloud", line: "Chirp 3 HD voices in English and Tamil (1M characters a month free), YouTube search, and the Gemini photo check when no separate Gemini key is saved.", fields: [{ name: "google_api_key", label: "API key" }] },
   {
     id: "gemini",
     title: "Gemini key (optional)",
