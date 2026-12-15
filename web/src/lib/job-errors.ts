@@ -53,6 +53,8 @@ export const FAILURE_TEXT: Record<string, FailureText> = {
   bad_model: { what: "Claude does not know the model name in Settings.", try: "Ask the owner to check the Claude model name in Settings → Budget." },
   refused: { what: "Claude declined to write this.", try: "Change the topic or the wording, or write this part in Claude chat and paste it." },
   cap_reached: { what: "Trying again would go over your monthly limit, so it was stopped.", try: "The owner can raise the limit in Settings, then press Try again." },
+  // Auto video G1 — the per-video spend cap.
+  video_cap_reached: { what: "This video would go over its spend limit, so it was stopped.", try: "Raise the limit in Settings or stop here." },
   search_first: { what: "Search YouTube first.", try: "Run step 1 (Search YouTube) for this topic, then try again." },
 };
 

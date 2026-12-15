@@ -9,7 +9,7 @@ import { formatINR } from "@/lib/format";
 import { saveBudgetAction, saveClaudePricesAction, saveGeminiAction } from "./actions";
 import { saveAiSettingsAction } from "./runpod-actions";
 
-type Fields = "budget_cap_inr" | "budget_warn_percent" | "usd_inr_rate" | "claude_cap_usd" | "ai_clips_per_video";
+type Fields = "budget_cap_inr" | "budget_warn_percent" | "usd_inr_rate" | "claude_cap_usd" | "ai_clips_per_video" | "per_video_cap_inr";
 
 const FIELDS: { key: Fields; label: string; hint: string; step: string }[] = [
   { key: "budget_cap_inr", label: "Monthly cap for paid services (₹)", hint: "Paid voices, Sarvam and AI clips stop at this amount.", step: "1" },
@@ -17,6 +17,7 @@ const FIELDS: { key: Fields; label: string; hint: string; step: string }[] = [
   { key: "usd_inr_rate", label: "₹ per $", hint: "Used to show dollar prices in rupees.", step: "0.01" },
   { key: "claude_cap_usd", label: "Claude credit limit ($)", hint: "Claude work stops at this amount each month.", step: "1" },
   { key: "ai_clips_per_video", label: "AI clips per video", hint: "Most AI video clips allowed in one video (0 to 5).", step: "1" },
+  { key: "per_video_cap_inr", label: "Spend limit per video (₹)", hint: "Paid services and Claude together, for one video. Anything that would go over it stops first.", step: "1" },
 ];
 
 export function BudgetTab({
@@ -42,6 +43,7 @@ export function BudgetTab({
         usd_inr_rate: Number(values.usd_inr_rate),
         claude_cap_usd: Number(values.claude_cap_usd),
         ai_clips_per_video: Number(values.ai_clips_per_video),
+        per_video_cap_inr: Number(values.per_video_cap_inr),
       });
       if (r.ok) toast("Budget saved.");
       else setError({ field: r.field, text: r.error });

@@ -38,7 +38,7 @@ async function workerCheck(fetchImpl: typeof fetch): Promise<SystemCheck> {
 
 async function keysCheck(): Promise<SystemCheck[]> {
   const st = await secretStatus().catch(() => []);
-  const saved = st.filter((s) => s.connected && (SECRET_NAMES as readonly string[]).includes(s.name) && s.name !== "worker_url" && s.name !== "worker_shared_secret");
+  const saved = st.filter((s) => s.connected && (SECRET_NAMES as readonly string[]).includes(s.name) && s.name !== "worker_url" && s.name !== "worker_shared_secret" && s.name !== "notify_webhook_url");
   const out: SystemCheck[] = [
     {
       key: "keys",

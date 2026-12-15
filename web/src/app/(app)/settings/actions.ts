@@ -15,6 +15,7 @@ import { findMemberByEmail, insertMember, listMembers, updateMember } from "@/li
 import { createLoginIfMissing } from "@/lib/auth-admin";
 import { MIN_PASSWORD } from "@/lib/setup";
 import { NotConfiguredError } from "@/lib/env";
+import { isWebhookUrl } from "@/lib/notify-core";
 
 async function owner() {
   try {
@@ -38,8 +39,9 @@ export async function saveKeyAction(name: string, value: string): Promise<Action
   if (!me) return NOT_OWNER;
   if (!isSecretName(name)) return fail("Unknown key.");
   if (!value.trim()) return fail("Paste the key first.", name);
+  if (name === "notify_webhook_url" && !isWebhookUrl(value.trim())) return fail("Paste a link that starts with https://", name);
   try {
-    const status = await saveSecret(name, value, me.user_id);
+    const status = await saveSecret(name, name === "notify_webhook_url" ? value.trim() : value, me.user_id);
     await writeAudit(me.id, "key.saved", { name });
     revalidatePath("/settings");
     return { ok: true, message: "Saved.", data: status };
@@ -70,7 +72,8 @@ const budgetInput = settingsSchema.pick({
   usd_inr_rate: true,
   claude_cap_usd: true,
   ai_clips_per_video: true,
-});
+  per_video_cap_inr: true,
+}).partial({ per_video_cap_inr: true });
 
 export async function saveBudgetAction(input: z.input<typeof budgetInput>): Promise<ActionResult> {
   const me = await owner();

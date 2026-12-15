@@ -9,6 +9,7 @@ export const SECRET_NAMES = [
   "sarvam_api_key",
   "runpod_api_key",
   "anthropic_api_key",
+  "notify_webhook_url",
 ] as const;
 
 export type SecretName = (typeof SECRET_NAMES)[number];
@@ -65,6 +66,12 @@ export const KEY_CARDS: { id: string; title: string; line: string; fields: { nam
   { id: "sarvam", title: "Sarvam", line: "Tamil voices, paid per use.", fields: [{ name: "sarvam_api_key", label: "API key" }] },
   { id: "runpod", title: "RunPod", line: "Short AI video clips, paid per use.", fields: [{ name: "runpod_api_key", label: "API key" }] },
   { id: "anthropic", title: "Claude API", line: "Research, scripts and scene plans, on its own credit meter.", fields: [{ name: "anthropic_api_key", label: "API key" }] },
+  {
+    id: "alerts",
+    title: "Alerts link (optional)",
+    line: "A Telegram, Discord or Slack style link. When a video from a prompt stops or is ready, a short message is sent here too.",
+    fields: [{ name: "notify_webhook_url", label: "Alert link" }],
+  },
 ];
 
 export type SecretStatus = { name: SecretName; connected: boolean; last4: string | null; savedAt: string | null };
