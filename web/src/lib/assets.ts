@@ -28,6 +28,7 @@ import {
   slotState,
   smallPhotoOk,
   uploadCredit,
+  photoCheckCost,
   fitForScene,
   TREATMENT_LABELS,
   NOT_ATTACHED_PREFIX,
@@ -40,6 +41,8 @@ import {
   type Treatment,
 } from "@/lib/assets-core";
 import type { Member } from "@/lib/members";
+import { getSettings } from "@/lib/settings";
+import { secretStatus } from "@/lib/secrets";
 
 /**
  * Photos & media (Phase 8). Every write goes through here, with the gate enforced on the server:
@@ -285,7 +288,37 @@ export type PhotosView = {
   done: number;
   credits: CreditRow[];
   autoJob: JobView | null;
+  /** G3: "Find photos for all" asks Gemini about each photo first (paid): what the next run would cost. */
+  photoCheck?: PhotoCheckPlan | null;
 };
+
+export type PhotoCheckPlan = { slots: number; typicalInr: number; maxInr: number; maxUsd: number; model: string; pricesInUsd: [number, number]; usdInr: number };
+
+/** G3: the Gemini photo check is on in Settings and the Google key is saved: its cost for this many slots. */
+async function photoCheckPlan(slots: number): Promise<PhotoCheckPlan | null> {
+  const settings = await getSettings();
+  if (!settings.gemini_photo_check) return null;
+  const connected = (await secretStatus().catch(() => [])).some((s) => s.name === "google_api_key" && s.connected);
+  if (!connected) return null;
+  const prices = { inUsdPerMtok: settings.gemini_price_in_usd_per_mtok, outUsdPerMtok: settings.gemini_price_out_usd_per_mtok, usdInr: settings.usd_inr_rate };
+  return { slots, ...photoCheckCost(slots, prices), model: settings.gemini_model, pricesInUsd: [prices.inUsdPerMtok, prices.outUsdPerMtok], usdInr: prices.usdInr };
+}
+
+type AutoTodo = { scene_id: string; slot: Slot; words: string; small_ok: boolean };
+
+/** The photo slots "Find photos for all" would search: empty, with photo words (at most 200). */
+function autoPickTodo(scenes: SceneRow[], slots: SceneAssetRow[]): AutoTodo[] {
+  const todo: AutoTodo[] = [];
+  for (const s of scenes) {
+    if (mediaNeedFor(s.kind, s.spec) !== "photo") continue;
+    for (const slot of slotsFor(s.kind)) {
+      if (slots.some((x) => x.scene_id === s.id && x.slot === slot)) continue;
+      const words = searchWordsFor(s, slot).trim();
+      if (words) todo.push({ scene_id: s.id, slot, words: words.slice(0, 120), small_ok: smallPhotoOk(s.kind) });
+    }
+  }
+  return todo.slice(0, 200);
+}
 
 /** The Photos tab: scenes that need a photo or a recording, in order, with what each slot holds. */
 export async function photosView(projectId: string): Promise<PhotosView | null> {
@@ -340,7 +373,9 @@ export async function photosView(projectId: string): Promise<PhotosView | null> 
   });
   const done = out.filter((s) => s.slots.every((x) => x.state === "picked" || x.state === "auto_picked")).length;
   const autoJob = await latestAutoJob(projectId);
-  return { ready: true, reason: null, scenes: out, total: out.length, done, credits: await projectCredits(projectId, scenes, slots), autoJob };
+  const left = autoPickTodo(scenes, slots).length;
+  const photoCheck = left ? await photoCheckPlan(left) : null;
+  return { ready: true, reason: null, scenes: out, total: out.length, done, credits: await projectCredits(projectId, scenes, slots), autoJob, photoCheck };
 }
 
 /** Why the last finished "Find photos for all" left each slot empty, keyed "sceneId:slot". */
@@ -822,25 +857,29 @@ export async function startAutoPick(me: Member, projectId: string): Promise<R<{ 
   const running = await latestAutoJob(projectId);
   if (running && isActive(running.status)) return no("Already finding photos. Wait for it to finish.");
   const [scenes, slots] = await Promise.all([listScenes(plan.id), slotRows(projectId)]);
-  const todo: { scene_id: string; slot: Slot; words: string; small_ok: boolean }[] = [];
-  for (const s of scenes) {
-    if (mediaNeedFor(s.kind, s.spec) !== "photo") continue;
-    for (const slot of slotsFor(s.kind)) {
-      if (slots.some((x) => x.scene_id === s.id && x.slot === slot)) continue;
-      const words = searchWordsFor(s, slot).trim();
-      if (words) todo.push({ scene_id: s.id, slot, words: words.slice(0, 120), small_ok: smallPhotoOk(s.kind) });
-    }
-  }
+  const todo = autoPickTodo(scenes, slots);
   if (!todo.length) return no("Every photo scene already has a photo (or is waiting for the owner).");
+  // G3: with the Gemini photo check on, the most it can cost is set aside first (rule 4) and settled afterwards.
+  const check = await photoCheckPlan(todo.length);
   const r = await startJob({
     type: "asset.auto_pick",
     projectId,
     title: "Finding photos for all scenes",
-    input: { scenes: todo.slice(0, 200) },
+    input: {
+      scenes: todo,
+      ...(check
+        ? { photo_check: { model: check.model, price_in_usd_per_mtok: check.pricesInUsd[0], price_out_usd_per_mtok: check.pricesInUsd[1], usd_inr_rate: check.usdInr, budget_inr: check.maxInr } }
+        : {}),
+    },
+    ...(check ? { keys: ["google_api_key" as const], spend: { meter: "paid" as const, provider: "gemini", action: "gemini.photo_check", amountInr: check.maxInr, amountUsd: check.maxUsd } } : {}),
     actor: actorOf(me),
   });
-  if (!r.ok) return no(r.reason === "not_connected" ? NOT_CONNECTED_MESSAGE : r.message);
-  return { ok: true, data: { jobId: r.jobId, count: Math.min(todo.length, 200) }, message: `Finding photos for ${Math.min(todo.length, 200)} scene slots.` };
+  if (!r.ok) {
+    if (r.reason === "cap_reached") return no(`${r.message} To find photos for free, turn off the Gemini photo check in Settings → Budget.`);
+    return no(r.reason === "not_connected" ? NOT_CONNECTED_MESSAGE : r.message);
+  }
+  const checked = check ? " Gemini checks each photo first." : "";
+  return { ok: true, data: { jobId: r.jobId, count: todo.length }, message: `Finding photos for ${todo.length} scene slots.${checked}` };
 }
 
 /** The tab calls this when a job it shows finishes (the worker callback normally did it already). */

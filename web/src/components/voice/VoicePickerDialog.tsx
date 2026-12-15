@@ -12,7 +12,7 @@ export function ProviderBadge({ paid }: { paid: boolean }) {
   return <Pill tone={paid ? "amber" : "green"}>{paid ? "Paid" : "Free"}</Pill>;
 }
 
-/** Pick a voice for the current language. Tamil shows only Sarvam voices. */
+/** Pick a voice for the current language. Tamil shows the Sarvam and Google Tamil voices. */
 export function VoicePickerDialog({
   open,
   onClose,

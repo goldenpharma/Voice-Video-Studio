@@ -6,7 +6,7 @@ import { ImageOff, Search, UserRound } from "lucide-react";
 import { Button, Card, CardHint, CardTitle, CostTag, EmptyState, NotConnected, Pill, ProgressBar, cn, useToast, type PillTone } from "@/components/ui";
 import { JobButton } from "@/components/jobs/JobButton";
 import { JobProgress } from "@/components/jobs/JobProgress";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, formatINR } from "@/lib/format";
 import { SLOT_LABELS, SLOT_STATE_LABELS, topLine, type SlotState } from "@/lib/assets-core";
 import type { PhotosView, PhotoSceneView } from "@/lib/assets";
 import type { RecordingsView } from "@/lib/recordings";
@@ -141,7 +141,7 @@ export function PhotosTab({
                   <Search className="h-4 w-4" aria-hidden /> Find photos for all
                 </JobButton>
               ) : null}
-              {workerOn && !readOnly ? <CostTag inr={0} free /> : null}
+              {workerOn && !readOnly ? data.photoCheck ? <CostTag inr={data.photoCheck.typicalInr} /> : <CostTag inr={0} free /> : null}
             </div>
           ) : null}
         </div>
@@ -156,6 +156,11 @@ export function PhotosTab({
             }}
             renderDone={() => <p className="text-sm">Done. Picked photos are marked “Picked — please check”. Scenes with nothing that passed stay “To find”.</p>}
           />
+        ) : null}
+        {workerOn && !readOnly && data.photoCheck ? (
+          <p className="text-sm text-zinc-500 dark:text-zinc-400" data-testid="photo-check-line">
+            Gemini looks at each photo before it is picked: the right product, no real person, no watermark. About {formatINR(data.photoCheck.typicalInr)} for {data.photoCheck.slots} slot{data.photoCheck.slots === 1 ? "" : "s"}; at most {formatINR(data.photoCheck.maxInr)} is set aside and only what is used is charged.
+          </p>
         ) : null}
         <ProgressBar value={data.done} max={Math.max(1, data.total)} label={topLine(data.total, data.done)} tone={data.total > 0 && data.done === data.total ? "green" : "indigo"} />
       </Card>

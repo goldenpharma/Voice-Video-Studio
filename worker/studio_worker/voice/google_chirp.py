@@ -1,5 +1,7 @@
 """Google Cloud Text-to-Speech Chirp 3 HD voices with a simple API key (Assumed A4.4). CPU pool.
 
+English (en-US) and, since 15/12/2026, Tamil (ta-IN): the same voice names exist in both languages.
+
 Free up to 1,000,000 characters a month, then $30 per 1,000,000 (the app works out the cost).
 """
 
@@ -17,11 +19,14 @@ from .base import Capabilities, RemoteVoice, SynthResult, VoiceProvider, VoiceSe
 URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
 KEY = "google_api_key"
 VOICES = ("Charon", "Kore", "Puck", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr")
+TAMIL_VOICES = ("Charon", "Orus", "Kore", "Aoede")
+# The studio's language → Google's language code and voice-name prefix.
+LOCALES = {"en-US": "en-US", "ta": "ta-IN"}
 
 
 class GoogleChirpProvider(VoiceProvider):
     name = "google_chirp"
-    capabilities = Capabilities(("speed",), 1700, ("en-US",), "cpu", True)
+    capabilities = Capabilities(("speed",), 1700, ("en-US", "ta"), "cpu", True)
     price_key = "google.chirp3"
 
     def __init__(self, keys: Callable[[str], str] | None = None, sample_path: str | None = None, http: httpx.Client | None = None) -> None:
@@ -29,8 +34,9 @@ class GoogleChirpProvider(VoiceProvider):
         self.http = http or http_util.client()
 
     def synthesize(self, text: str, voice: str, settings: VoiceSettings, language: str = "en-US") -> SynthResult:
-        if not voice.startswith("en-US-Chirp3-HD-"):
-            raise JobError("bad_input", "unknown Chirp voice")
+        locale = LOCALES.get(language)
+        if not locale or not voice.startswith(f"{locale}-Chirp3-HD-"):
+            raise JobError("bad_input", "unknown Chirp voice for this language")
         res = http_util.post(
             self.http,
             URL,
@@ -38,7 +44,7 @@ class GoogleChirpProvider(VoiceProvider):
             headers={"X-Goog-Api-Key": self.key(KEY)},
             json={
                 "input": {"text": text},
-                "voice": {"languageCode": "en-US", "name": voice},
+                "voice": {"languageCode": locale, "name": voice},
                 "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": 24000, "speakingRate": round(settings.speed, 3)},
             },
         )
@@ -48,4 +54,5 @@ class GoogleChirpProvider(VoiceProvider):
         return SynthResult(audio=base64.b64decode(content), fmt="wav", chars=len(text))
 
     def list_voices(self) -> list[RemoteVoice]:
-        return [RemoteVoice(f"en-US-Chirp3-HD-{v}", v, "", "American") for v in VOICES]
+        english = [RemoteVoice(f"en-US-Chirp3-HD-{v}", v, "", "American") for v in VOICES]
+        return english + [RemoteVoice(f"ta-IN-Chirp3-HD-{v}", v, "", "Tamil", "ta", "Tamil") for v in TAMIL_VOICES]

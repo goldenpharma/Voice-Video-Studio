@@ -35,7 +35,7 @@ export const PROVIDERS: Record<VoiceProvider, ProviderInfo> = {
     priceKey: "elevenlabs.tts",
     key: "elevenlabs_api_key",
   },
-  google_chirp: { label: "Google", sliders: ["speed"], maxChars: 1700, languages: ["en-US"], compute: "cpu", paid: true, priceKey: "google.chirp3", key: "google_api_key" },
+  google_chirp: { label: "Google", sliders: ["speed"], maxChars: 1700, languages: ["en-US", "ta"], compute: "cpu", paid: true, priceKey: "google.chirp3", key: "google_api_key" },
   sarvam: { label: "Sarvam", sliders: ["speed"], maxChars: 1400, languages: ["ta"], compute: "cpu", paid: true, priceKey: "sarvam.tts", key: "sarvam_api_key" },
 };
 

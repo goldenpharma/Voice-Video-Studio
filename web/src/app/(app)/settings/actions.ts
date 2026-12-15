@@ -97,6 +97,38 @@ export async function saveBudgetAction(input: z.input<typeof budgetInput>): Prom
   }
 }
 
+const geminiInput = settingsSchema.pick({
+  gemini_photo_check: true,
+  gemini_model: true,
+  gemini_price_in_usd_per_mtok: true,
+  gemini_price_out_usd_per_mtok: true,
+});
+
+/** Settings → Budget → Gemini photo check (G3): on or off, the model and its prices (used for the cost tag and settling). */
+export async function saveGeminiAction(input: z.input<typeof geminiInput>): Promise<ActionResult> {
+  const me = await owner();
+  if (!me) return NOT_OWNER;
+  const parsed = geminiInput.safeParse(input);
+  if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? "");
+    return fail(field === "gemini_model" ? "Type a model name like gemini-2.5-flash (small letters, numbers, dots and dashes)." : "This price is outside the allowed range.", field);
+  }
+  try {
+    const before = await getSettings();
+    await saveSettings(parsed.data, me.user_id);
+    const changes = Object.fromEntries(
+      (Object.keys(parsed.data) as (keyof typeof parsed.data)[])
+        .filter((k) => before[k] !== parsed.data[k])
+        .map((k) => [k, { from: before[k], to: parsed.data[k] }]),
+    );
+    if (Object.keys(changes).length > 0) await writeAudit(me.id, "budget.changed", changes);
+    revalidatePath("/", "layout");
+    return { ok: true, message: parsed.data.gemini_photo_check ? "Saved. Gemini checks photos before they are auto-picked." : "Saved. Photos are auto-picked without the Gemini check." };
+  } catch {
+    return fail("Could not save. Try again.");
+  }
+}
+
 const claudePricesInput = settingsSchema.pick({
   claude_model: true,
   claude_price_in_usd_per_mtok: true,
