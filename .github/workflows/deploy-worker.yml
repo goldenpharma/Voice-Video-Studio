@@ -1,0 +1,62 @@
+# Deploys the worker to Modal by itself, so nobody has to run `modal deploy` from their own computer.
+# Runs after CI passes on main (so only tested code goes out), and can also be started by hand
+# (Actions -> Deploy worker -> Run workflow).
+#
+# One-time setup by the owner (values are never put in the repo or in chat):
+#   GitHub -> repository Settings -> Secrets and variables -> Actions -> New repository secret
+#     MODAL_TOKEN_ID      (from modal.com -> Settings -> API Tokens -> New Token)
+#     MODAL_TOKEN_SECRET  (shown once, with the token id)
+# Without them this workflow only prints a note and does nothing.
+name: Deploy worker
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy the worker to Modal
+    # After CI: only a successful run on a push to main. By hand: always.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - name: Check the Modal token is set up
+        id: token
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ]; then
+            echo "::notice title=Worker not deployed::Add MODAL_TOKEN_ID and MODAL_TOKEN_SECRET in GitHub (Settings -> Secrets and variables -> Actions) to deploy the worker automatically."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.ready == 'true'
+        with:
+          # The exact commit CI tested (after CI), or the latest main (by hand).
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-python@v5
+        if: steps.token.outputs.ready == 'true'
+        with:
+          python-version: "3.12"
+      - name: Install the Modal tool
+        if: steps.token.outputs.ready == 'true'
+        run: pip install "modal>=1.0"
+      - name: Deploy
+        if: steps.token.outputs.ready == 'true'
+        run: modal deploy worker/modal_app.py

@@ -44,6 +44,13 @@ Builders do not deploy. The main session does this once (Assumed A3.5):
 
 Check `modal_app.py` without an account: `python worker/modal_app.py --dry-run`.
 
+### Automatic deploys (no PowerShell needed)
+
+`.github/workflows/deploy-worker.yml` deploys the worker by itself after CI passes on `main`, and can be run by hand
+(GitHub → Actions → Deploy worker → Run workflow). One-time setup by the owner: make a Modal API token
+(modal.com → Settings → API Tokens → New Token) and save its two parts in GitHub → repository Settings → Secrets and
+variables → Actions as `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`. Until then the workflow only prints a note.
+
 What it creates on Modal: app `dhamaka-worker`; CPU pool `run_cpu` (8 cores, 16 GB, 30-minute limit) and GPU
 pool `run_gpu` (one T4, 30-minute limit), both sleeping after 2 minutes idle (Assumed A3.1); volumes
 `dhamaka-models` (model files, downloaded once) and `dhamaka-cache` (scratch); dict `dhamaka-jobs` (running job →
