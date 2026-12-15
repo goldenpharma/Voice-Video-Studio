@@ -42,6 +42,8 @@ ENV = {
     "WORKER_SCRATCH_DIR": f"{CACHE_DIR}/scratch",
     "WORKER_ASSETS_DIR": "/worker-assets",
     "WORKER_RENDER_CACHE": f"{CACHE_DIR}/render-scenes",
+    # Version mark: the commit this worker was deployed from (set by the deploy workflow), shown in the app.
+    "WORKER_BUILD": (os.environ.get("WORKER_BUILD_SHA") or "manual")[:7],
 }
 # Model download folders live on the models volume. They are set only when a job starts (in _run),
 # NOT as image env: with them in the image env, the GPU container's start-up wrote into
