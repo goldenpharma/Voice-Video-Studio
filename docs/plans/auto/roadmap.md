@@ -1,0 +1,90 @@
+# Roadmap — Auto video ("one prompt in, finished video out")
+
+Status: Approved by the owner in chat, 15/12/2026 ("Plan all phases below, then build every phase straight through. I approve this plan.")
+Branch per phase: `claude/project-thread-shvjwu` (restarted from main after each merge). One PR per phase; merge + deploy when CI is green (owner's standing instruction for this work). A live database change is applied only after the owner's yes on a card.
+
+## Simple explanation
+**What it is:** A new "Make video from prompt" button. You type one idea ("Every failed LG phone explained"), pick the channel, and the studio does the 13 steps by itself: script, voice, scene plan, photos, 2-minute sample, full video, titles, thumbnails and description.
+**What you'll see:** A run page with a progress bar per stage in plain words. You can close the tab; the work carries on on the server and picks up where it was.
+**When it stops:** Only when something fails three times (first try + 2 retries), when the video would cost more than ₹500, or at the very end with "Ready to schedule — spent ₹X". It never schedules or publishes; that still needs your yes.
+**How you're told:** A bell in the app with the message, a red card on the run page, and (optional) a message to a webhook link you paste in Settings (Telegram / Discord / Slack style).
+
+## Owner rules for this work (15/12/2026)
+- G1. Spend cap ₹500 per video (paid + Claude meters together, for that project). Any paid action that would cross it is refused before it runs. Owner can change the number in Settings.
+- G2. Never schedule or publish without the owner's yes. The run ends at "Ready to schedule". STOP 3 stays owner-only.
+- G3. The 10-day keep rules (PR 14, PR 15) stay exactly as they are.
+- G4. Retry each stage twice (3 tries in all), then mark the run failed and notify the owner. Never loop.
+- G5. STOP 1 (scene plan) and STOP 2 (2-minute sample) are passed by automatic checkers in an auto run. The approval is recorded as "Passed the automatic check" with the owner who started the run. Manual projects keep the old STOP points.
+- G6. Only the owner can start an auto run (it passes owner gates on their behalf). Editors can watch it.
+- G7. Rule 13 changed by the owner on 15/12/2026: the app now makes the 3 A/B thumbnails itself in an auto run (real photos from the video + big text, drawn by our own code — free, and never an AI fake of a real product, rule 2). Uploading your own thumbnails still works and replaces them.
+
+## Phases
+| # | Phase | Simple one-liner | Status |
+|---|---|---|---|
+| A1 | Job engine | "Make video from prompt" page, a saved server-side run with stages, retries ×2, notify on failure, ₹500 per-video cap, cron that keeps runs moving. | Planned |
+| A2 | Script and voice | Claude writes the script from the prompt; the free voice is made, attached to the project and checked (length, silences, clipping, script match). Bad paragraphs re-made automatically. | Planned |
+| A3 | Scene plan | Claude plans scenes; an automatic validator replaces STOP 1; one re-plan with the problems as a hint; pause only on failure. | Planned |
+| A4 | Photos | Find + licence-check photos for every scene; Gemini 403 fixed (clear reason, own Gemini key, carry on without Gemini); unfilled scenes switched to drawn scenes; pause only on failure. | Planned |
+| A5 | Build | 2-minute sample → automatic checks (replace STOP 2) → full video → automatic quality check; one rebuild on failure. | Planned |
+| A6 | Package | 3 titles, 3 thumbnails, description, tags, chapters; then "Ready to schedule — spent ₹X" message. | Planned |
+
+---
+
+## Phase A1 — Job engine
+**Database (migration `20261215000400_studio_auto_runs.sql`, re-runnable):**
+- `studio.auto_runs`: id, project_id (fk projects), prompt text, options jsonb (channel_id, target_minutes, voice_id, look, music_on), status (`running|paused|failed|ready|cancelled`), stage text, stage_attempt int, stage_job_id uuid null, stage_started_at, stage_detail jsonb, cap_inr numeric default 500, fail_what, fail_try, lease_until timestamptz (one driver at a time), created_by (members.id), created_at, updated_at, finished_at.
+- `studio.auto_run_events`: id, run_id, at, stage, kind (`start|done|retry|fail|pause|resume|note`), message (plain words).
+- `studio.notifications`: id, member_id null (null = owner(s)), project_id null, run_id null, kind (`run_failed|run_ready|run_paused|cap`), title, body, read_at, created_at.
+- Settings: `per_video_cap_inr` default 500, `notify_webhook_url` (owner-only secret-like setting, never shown in full).
+- `reserve_spend` RPC: when `project_id` is given, also refuse (`video_cap_reached`) if that project's reserved+final paid+claude spend + this amount > per-video cap (run's cap_inr when a run is active, else setting). Keep the old monthly checks.
+- RLS on, no policies; grants to service_role only (conventions C3).
+
+**Server (`web/src/lib/auto/`):**
+- `stages-core.ts` (pure): ordered stage list `script → voice → voice_check → scenes → scene_check → photos → sample → sample_check → full → full_check → package → ready`; each stage = `{ start(ctx), poll(ctx) → 'waiting'|'done'|{fail}, label, tryInstead }`. A1 ships the engine with stage stubs that later phases fill (A1's stubs return `fail: "Not built yet"` so nothing silently passes).
+- `engine.ts`: `startRun(owner, input)` creates the project (channel, title from prompt) + run; `advanceRun(runId)` is idempotent: takes the lease (`update … where lease_until < now()`), reads the stage's job, starts/polls/advances, retries up to 2 times (stage_attempt 1..3), after the 3rd failure sets status `failed`, writes fail_what/fail_try, notifies. `pauseRun`, `resumeRun` (re-tries the failed stage from attempt 1), `cancelRun`.
+- Hooks: after every job reaches done/failed (the generic complete/fail path in jobs.ts / worker complete route), if the job's project has a running auto run → `advanceRun` (wrapped in try/catch; never breaks the job callback; tolerate the table not existing yet).
+- Cron `/api/cron/auto` every 2 minutes (vercel.json): advances every `running` run whose lease is free (catches lost callbacks and silent jobs). Light: DB reads + at most one job start per run.
+- Notify: insert `notifications` row + POST to `notify_webhook_url` if set (JSON `{text}`), 5 s timeout, errors ignored.
+
+**UI:**
+- Sidebar "New video from prompt" (owner only; editors see "Waiting for the owner"). Form: prompt, channel, target length (default from channel profile), voice (channel default, free Kokoro by default), look (channel default). Shows "Most this can cost: ₹500 cap · free voice ₹0 · Claude about ₹X".
+- Run page `/auto/[runId]`: stage list with ticks, current stage progress sentence + bar (polls 4 s while visible), events log, red failure card (what failed / try this instead / Try again), Pause / Resume / Stop, spend so far vs cap, link to the project.
+- Bell in the header with unread notifications; Home shows active runs.
+- Works at 380 px.
+
+**Tests:** engine state machine with fake stages (advance, retry ×2 then fail, notify once, lease prevents double start, resume, cancel); reserve_spend per-video cap (pure budget core); notification webhook never throws; Playwright smoke for the two pages at 380/1280.
+
+## Phase A2 — Script and voice
+- Stage `script`: start a Claude job that writes the full script from prompt + channel profile (rules, length at ~179 wpm for target minutes, chapters as headings, US English, content rules). Reuse `llm.script_part` / research script writer (prompt-only brief, no competitor step) or add `llm.auto_script` on the worker with a mock mode. Save as the project script (`onProjectScriptSaved`). Run the content check; a blocked script counts as a failure (retry with the reason as a hint).
+- Fact check: run the existing fact list + fact check jobs if they can apply the suggested fix; otherwise mark step 1 skipped with reason "Auto run". (Builder decides from the code; note it.)
+- Stage `voice`: generate the voiceover with the chosen voice (default free Kokoro) via the existing voice-generate path (no paste into Voice Studio), then attach the finished take as the project's voiceover (same path as Voice Studio "Use in project"), which starts intake + align.
+- Stage `voice_check`: read the intake/align result: length ≥ channel minimum and within ±25% of target, no long silences, no clipping, script match ≥ the existing pass level. Failing paragraphs are re-made with `voice.redo_chunk` (counts as a retry); then accept the voiceover (`acceptVoiceover` path, "listened" recorded as automatic). Steps 2 and 3 marked done.
+- Paid voices only if the owner chose one; each goes through reserveSpend (per-video cap).
+- Tests: script stage with mocked Claude; voice_check pass/fail rules; redo picks only failing paragraphs; content-check failure retries with hint.
+
+## Phase A3 — Scene plan
+- Stage `scenes`: `startScenePlan` with the channel's look/character style.
+- Stage `scene_check` (validator replaces STOP 1 in auto runs): every sentence covered in order, no gaps/overlaps, scene lengths in the look's range, no still image > 12 s, cuts on pauses, content check clean, real-product scenes use photo slots (rule 2), no blocking `planIssues`, chapters present. Pass → record approval "Passed the automatic check" (step 4 done, approvals row). Fail → one re-plan with the problems as a hint, then fail per G4.
+- Tests: validator on good and bad plans (each rule), approval row written, manual projects still need the owner.
+
+## Phase A4 — Photos
+- Gemini 403 fix: worker reads Google's error reason (`API_KEY_SERVICE_BLOCKED`, `API_KEY_HTTP_REFERRER_BLOCKED`, `API_KEY_IP_ADDRESS_BLOCKED`, `SERVICE_DISABLED`, `PERMISSION_DENIED`) and says the exact fix in plain words ("Your Google key is limited to certain APIs. In Google Cloud → Credentials → this key → API restrictions, tick Generative Language API, or add a separate Gemini key in Settings"). New optional secret `gemini_api_key` (Settings → Keys, owner only, test button) used before `google_api_key`. When Gemini cannot run, "Find photos for all" carries on with the free checks (size, sharpness, licence) and marks picks "please check" instead of picking nothing.
+- Stage `photos`: `startAutoPick`; licence must be in the allowed list (public domain, CC0, CC BY, CC BY-SA) with a credit line saved; quality gate (rule 18). Retry for still-empty slots with shorter search words. After that, scenes still without a photo are switched to a drawn scene (photo card → doodle/title card) automatically and noted on the run; pause (fail) only if more than 10% of photo slots are still empty or a real-product scene would lose its real photo… in which case use a smaller photo card first.
+- Tests: 403 reasons → messages; gemini key precedence; fallback picking without Gemini; switch-to-drawn; licence filter.
+
+## Phase A5 — Build
+- Stage `sample`: `startSample`. Stage `sample_check` (replaces STOP 2 in auto runs): render finished, loudness −15…−13 LUFS, peak ≤ −1.4 dB, picture/sound within 50 ms, no "Photo missing" placeholders, no still > 12 s → record approval "Passed the automatic check"; else one rebuild, then fail.
+- Stage `full`: `startFull`. Stage `full_check`: the same automatic checks plus length ≥ channel minimum, chapter headings present; pass → step 7 done (automatic ticks recorded), else one rebuild then fail.
+- Keep rules: nothing changes in retention (G3).
+- Tests: sample/full check rules with recorded render results; approval rows; rebuild once.
+
+## Phase A6 — Package
+- Titles: existing "Suggest 3 with Claude" job → save A/B/C (< 90 chars, preferred + why).
+- Description: existing description bits job + real chapter times (first 0:00, ≥3, each ≥10 s), credits, 8–12 tags, pinned comment.
+- Thumbnails: new worker job `thumb.make` draws 3 different 1280×720 thumbnails with Pillow from the video's best real photos + 2–4 big words (text from Claude with the titles) in the channel look; then the existing `thumb.check` validates them. Saved as made_with `other` ("Made by the studio"). Owner uploads still replace them.
+- Stage `ready`: project status Ready, run status `ready`, notification + webhook: "Ready to schedule: <title>. Spent ₹X of ₹500 (voice ₹a, Claude ₹b, photos ₹c). Open the Upload tab to schedule — nothing is scheduled until you say yes."
+- Tests: thumb.make produces 3 distinct 1280×720 images (worker pytest); pack completeness check; ready message wording and spend breakdown; nothing scheduled.
+
+## Needs from the owner
+- A yes on a card before each phase's database change is applied to the live database.
+- For live use: Claude key (already in Settings), Google key with Generative Language API allowed or a separate Gemini key, Modal worker redeployed (automatic after CI on main when the Modal tokens are in GitHub secrets).
