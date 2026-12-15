@@ -1,5 +1,6 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
+import { rowsByPath } from "@/lib/media-lookup";
 import { startJob, loadJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
 import { jobFolder, pathInFolder, toView, type JobRow, type JobView } from "@/lib/jobs-core";
 import { jobTypeDef } from "@/lib/job-types";
@@ -177,7 +178,7 @@ export async function listEdits(): Promise<EditCard[]> {
   if (error) throw new Error("Could not read the edits");
   const rows = (data ?? []) as TextEditRow[];
   const paths = rows.map((r) => r.source_path).filter((p): p is string => Boolean(p));
-  const files = paths.length ? ((await db.from("media_files").select("path, expires_at, deleted_at").in("path", paths)).data ?? []) : [];
+  const files = await rowsByPath(paths, (batch) => db.from("media_files").select("path, expires_at, deleted_at").in("path", batch));
   const byPath = new Map((files as { path: string; expires_at: string | null; deleted_at: string | null }[]).map((f) => [f.path, f]));
   const jobIds = rows.filter((r) => r.status === "reading" && r.job_id).map((r) => r.job_id!);
   const jobs = jobIds.length ? ((await db.from("jobs").select("id, status").in("id", jobIds)).data ?? []) : [];
