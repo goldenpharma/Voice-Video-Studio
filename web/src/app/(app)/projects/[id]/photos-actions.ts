@@ -24,6 +24,10 @@ import {
   fetchSearchResult,
   startAutoPick,
   mediaTargets,
+  saveImage,
+  unsaveImage,
+  savedImages,
+  type SavedImagesView,
   type SceneTarget,
   type LinkInput,
 } from "@/lib/assets";
@@ -186,4 +190,23 @@ export async function autoPickAction(projectId: string): Promise<ActionResult<{ 
 export async function mediaTargetsAction(projectId: string): Promise<ActionResult<SceneTarget[]>> {
   await requireMember();
   return run([projectId], [], () => mediaTargets(projectId), "Could not read the scenes. Try again.");
+}
+
+/** "Save for future videos" (owner and editors): the photo goes into Saved images and is not deleted after 24 hours. */
+export async function saveImageAction(assetId: string): Promise<ActionResult> {
+  const me = await requireMember();
+  const a = UUID.test(assetId) ? await getAsset(assetId).catch(() => null) : null;
+  return run([assetId], page(a?.project_id ?? null), () => saveImage(me, assetId), "Could not save the photo. Try again.");
+}
+
+export async function unsaveImageAction(assetId: string): Promise<ActionResult> {
+  const me = await requireMember();
+  const a = UUID.test(assetId) ? await getAsset(assetId).catch(() => null) : null;
+  return run([assetId], page(a?.project_id ?? null), () => unsaveImage(me, assetId), "Could not remove the photo. Try again.");
+}
+
+/** The Saved images picker on a scene (loaded when opened, so the Photos tab stays light). */
+export async function savedImagesAction(words: string): Promise<ActionResult<SavedImagesView>> {
+  await requireMember();
+  return run([], [], async () => ({ ok: true as const, data: await savedImages(String(words ?? "").slice(0, 80)) }), "Could not load Saved images. Try again.");
 }

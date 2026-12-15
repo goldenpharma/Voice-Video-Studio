@@ -347,3 +347,18 @@ export function creditsFullList(rows: CreditRow[]): string {
 export function uploadCredit(isOwner: boolean, name: string): string {
   return isOwner ? "Photo supplied by the owner" : `Photo supplied by ${name}`;
 }
+
+// ---------------------------------------------------------------- saved images (owner approved 15/12/2026)
+
+/** Most photos kept in "Saved images". Saved files are never deleted after 24 hours. */
+export const SAVED_IMAGES_LIMIT = 500;
+
+/** Why this photo cannot go into Saved images (null = it can). */
+export function saveProblem(a: { kind: string; fetch_state: string; gate: string }, fileHere: boolean, savedCount: number): string | null {
+  if (a.kind !== "photo") return "Only photos can be saved for future videos.";
+  if (a.fetch_state !== "ready" || a.gate === "not_checked") return "This photo is still being checked.";
+  if (a.gate === "reject") return "This photo is too blurry to save. Pick another photo.";
+  if (!fileHere) return "This file was already deleted. Get the photo again, then save it.";
+  if (savedCount >= SAVED_IMAGES_LIMIT) return `Saved images is full (${SAVED_IMAGES_LIMIT} photos). Remove one you no longer use first.`;
+  return null;
+}

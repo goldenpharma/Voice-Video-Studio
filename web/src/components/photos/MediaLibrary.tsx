@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileX2, ImageOff, RotateCw } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, FileX2, ImageOff, RotateCw } from "lucide-react";
 import { Button, Card, Dialog, EmptyState, Pill, cn, inputClass, useToast } from "@/components/ui";
 import { JobButton } from "@/components/jobs/JobButton";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { formatDate, formatExpiresIn } from "@/lib/format";
 import { ASSET_KINDS, KIND_NAMES, SLOT_LABELS, defaultTreatment, type AssetKind, type Slot } from "@/lib/assets-core";
 import type { LibraryFilter, LibraryItem, SceneTarget } from "@/lib/assets";
-import { attachAssetAction, fetchAgainAction, mediaTargetsAction } from "@/app/(app)/projects/[id]/photos-actions";
+import { attachAssetAction, fetchAgainAction, mediaTargetsAction, saveImageAction, unsaveImageAction } from "@/app/(app)/projects/[id]/photos-actions";
 import { OtherWays } from "./OtherWays";
 
 /** Photos & media (/assets): everything collected across videos, with filters, uploads and "Use in a project". */
@@ -20,17 +20,21 @@ export function MediaLibrary({
   filter,
   isOwner,
   workerOn,
+  savedCount = 0,
+  savedLimit = 500,
 }: {
   items: LibraryItem[];
   projects: { id: string; title: string }[];
   filter: LibraryFilter;
   isOwner: boolean;
   workerOn: boolean;
+  savedCount?: number;
+  savedLimit?: number;
 }) {
   const router = useRouter();
   const refresh = useCallback(() => router.refresh(), [router]);
   const [using, setUsing] = useState<LibraryItem | null>(null);
-  const filtered = Boolean(filter.projectId || filter.kind || filter.file);
+  const filtered = Boolean(filter.projectId || filter.kind || filter.file || filter.saved);
 
   const go = (patch: Partial<LibraryFilter>) => {
     const next = { ...filter, ...patch };
@@ -38,12 +42,26 @@ export function MediaLibrary({
     if (next.projectId) p.set("project", next.projectId);
     if (next.kind) p.set("kind", next.kind);
     if (next.file) p.set("file", next.file);
+    if (next.saved) p.set("saved", "1");
     const qs = p.toString();
     router.push(qs ? `/assets?${qs}` : "/assets");
   };
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show">
+        <Button variant={filter.saved ? "ghost" : "secondary"} aria-pressed={!filter.saved} onClick={() => go({ saved: false })}>
+          Everything
+        </Button>
+        <Button variant={filter.saved ? "secondary" : "ghost"} aria-pressed={Boolean(filter.saved)} onClick={() => go({ saved: true, file: null })}>
+          <BookmarkCheck className="h-4 w-4" aria-hidden /> Saved images ({savedCount})
+        </Button>
+      </div>
+      {filter.saved ? (
+        <p className="text-sm text-zinc-600 dark:text-zinc-300">
+          Photos kept for future videos: {savedCount} of {savedLimit}. These are not deleted after 24 hours. To use one, open a video’s Photos tab and press “Pick from Saved images”, or press “Use in a project” here.
+        </p>
+      ) : null}
       <Card className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="block text-sm">
@@ -88,7 +106,7 @@ export function MediaLibrary({
         <Card>
           <EmptyState
             icon={<ImageOff className="h-6 w-6" aria-hidden />}
-            text={filtered ? "Nothing matches these filters." : "No photos yet. Open a video's Photos tab to start."}
+            text={filter.saved ? "No saved photos yet. Press “Save for future videos” on a photo to keep it here." : filtered ? "Nothing matches these filters." : "No photos yet. Open a video's Photos tab to start."}
           />
         </Card>
       ) : (
@@ -111,6 +129,20 @@ function LibraryCard({ item, isOwner, workerOn, onUse, onChanged }: { item: Libr
   const [busy, setBusy] = useState(false);
   const usable = item.fetchState === "ready" && !item.fileGone && item.gate !== "reject" && (item.kind === "photo" || item.kind === "recording");
   const expires = formatExpiresIn(item.expiresAt);
+
+  const [confirmUnsave, setConfirmUnsave] = useState(false);
+  const save = async (on: boolean) => {
+    setBusy(true);
+    try {
+      const r = on ? await saveImageAction(item.id) : await unsaveImageAction(item.id);
+      if (!r.ok) toast(r.error, "error");
+      else if (r.message) toast(r.message);
+      setConfirmUnsave(false);
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const again = async () => {
     setBusy(true);
@@ -141,6 +173,11 @@ function LibraryCard({ item, isOwner, workerOn, onUse, onChanged }: { item: Libr
         <Pill tone="grey">{KIND_NAMES[item.kind]}</Pill>
         {item.gate === "reject" ? <Pill tone="red">Too blurry</Pill> : item.gate === "small_only" ? <Pill tone="amber">Use smaller</Pill> : null}
         {item.autoPicked ? <Pill tone="amber">Picked — please check</Pill> : null}
+        {item.saved ? (
+          <Pill tone="indigo">
+            <BookmarkCheck className="h-3.5 w-3.5" aria-hidden /> Saved
+          </Pill>
+        ) : null}
       </div>
       <p className="font-medium break-words">{item.title}</p>
       <p className="text-sm break-words text-zinc-600 dark:text-zinc-300">{item.creditLine || <span className="text-accent">Add a credit line</span>}</p>
@@ -187,7 +224,30 @@ function LibraryCard({ item, isOwner, workerOn, onUse, onChanged }: { item: Libr
             <RotateCw className="h-4 w-4" aria-hidden /> Fetch again
           </JobButton>
         ) : null}
+        {item.kind === "photo" && usable && !item.saved ? (
+          <Button variant="ghost" disabled={busy} onClick={() => void save(true)}>
+            <BookmarkPlus className="h-4 w-4" aria-hidden /> Save for future videos
+          </Button>
+        ) : null}
+        {item.saved && !confirmUnsave ? (
+          <Button variant="ghost" disabled={busy} onClick={() => setConfirmUnsave(true)}>
+            Remove from saved
+          </Button>
+        ) : null}
       </div>
+      {item.saved && confirmUnsave ? (
+        <div className="space-y-2 rounded-lg bg-zinc-100 p-3 text-sm dark:bg-zinc-800/60">
+          <p>Remove it from Saved images? Its file is deleted in 24 hours, also from videos that still use it.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="danger" disabled={busy} onClick={() => void save(false)}>
+              Yes, remove
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirmUnsave(false)}>
+              Keep it
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </Card>
   );
 }

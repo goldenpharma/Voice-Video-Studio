@@ -162,3 +162,28 @@ test("Photos & media library: the seeded photo shows where it is used; filters a
   await open(page, "/media");
   await expect(page).toHaveURL(/\/assets$/);
 });
+
+test("Saved images: save a photo for future videos, find it under Saved images and on a scene's picker", async ({ page, request }, info) => {
+  const { id, assetTitle } = await seedPhotos(request, `Saved ${info.project.name}${EDITOR ? " editor" : ""}`);
+  await open(page, `/assets?project=${id}`);
+  // Owner and editors can both save.
+  await page.getByRole("button", { name: "Save for future videos" }).click();
+  await expect(page.getByText("Saved for future videos. It will not be deleted after 24 hours.")).toBeVisible();
+
+  await open(page, "/assets?saved=1");
+  const card = page.getByRole("listitem").filter({ hasText: assetTitle });
+  await expect(card).toBeVisible();
+  await expect(card.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Remove from saved" })).toBeVisible();
+  // A saved photo shows no 24-hour countdown.
+  await expect(card.getByText(/^Deleted in /)).toHaveCount(0);
+  await expectNoSideScroll(page);
+
+  await open(page, `/projects/${id}?tab=photos`);
+  await expect(page.getByRole("heading", { name: "Saved images" })).toBeVisible();
+  await page.getByRole("button", { name: "Pick from Saved images" }).click();
+  const picker = page.getByTestId("saved-picker");
+  await expect(picker.getByText(assetTitle)).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Attach to scene" }).first()).toBeVisible();
+  await expectNoSideScroll(page);
+});

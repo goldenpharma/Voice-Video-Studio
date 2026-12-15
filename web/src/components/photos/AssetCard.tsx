@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { AlertTriangle, CheckCircle2, Crop, ExternalLink, RotateCcw, XCircle } from "lucide-react";
+import { AlertTriangle, BookmarkCheck, BookmarkPlus, CheckCircle2, Crop, ExternalLink, RotateCcw, XCircle } from "lucide-react";
 import { Button, CostTag, Pill, Slider, cn, inputClass, useToast } from "@/components/ui";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { JobButton } from "@/components/jobs/JobButton";
 import { formatDuration, formatExpiresIn } from "@/lib/format";
 import { TREATMENT_LABELS, attachProblem, indian, treatmentsFor, defaultTreatment, type Slot, type Treatment } from "@/lib/assets-core";
 import type { AssetView } from "@/lib/assets";
-import { attachAssetAction, fetchAgainAction, removeAssetAction, saveCreditAction, syncAssetJobAction, treatAssetAction } from "@/app/(app)/projects/[id]/photos-actions";
+import { attachAssetAction, fetchAgainAction, removeAssetAction, saveCreditAction, saveImageAction, syncAssetJobAction, treatAssetAction, unsaveImageAction } from "@/app/(app)/projects/[id]/photos-actions";
 
 export type AssetTarget = { projectId: string; sceneId: string; slot: Slot; need: "photo" | "recording"; sceneKind: string; sceneIdx: number };
 type Crop = { x: number; y: number; w: number; h: number };
@@ -152,6 +152,7 @@ export function AssetCard({
   const [privacy, setPrivacy] = useState(asset.privacyChecked);
   const [cropOpen, setCropOpen] = useState(false);
   const [job, setJob] = useState<string | null>(asset.job?.id ?? null);
+  const [confirmUnsave, setConfirmUnsave] = useState(false);
   const expires = formatExpiresIn(asset.expiresAt);
   const allowed = treatmentsFor(asset);
 
@@ -223,6 +224,11 @@ export function AssetCard({
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 font-medium break-words">{asset.title}</p>
         {attached ? <Pill tone="green">{asset.autoPicked ? "Picked — please check" : "On this scene"}</Pill> : null}
+        {asset.saved ? (
+          <Pill tone="indigo">
+            <BookmarkCheck className="h-3.5 w-3.5" aria-hidden /> Saved
+          </Pill>
+        ) : null}
         {asset.realPerson ? <Pill tone="indigo">Real person (owner supplied)</Pill> : null}
         <Pill>{asset.sourceName}</Pill>
         {asset.licence ? <Pill tone="grey">{asset.licence}</Pill> : null}
@@ -369,6 +375,33 @@ export function AssetCard({
           <Button variant="secondary" disabled={busy || !credit.trim() || credit === asset.creditLine} onClick={() => call(() => saveCreditAction(asset.id, credit), () => onChanged())}>
             Save credit
           </Button>
+        </div>
+      ) : null}
+
+      {asset.kind === "photo" && !asset.fileGone && !readOnly && asset.gate !== "reject" && asset.gate !== "not_checked" ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-3 text-sm dark:border-zinc-800">
+          {!asset.saved ? (
+            <Button variant="ghost" disabled={busy} onClick={() => call(() => saveImageAction(asset.id), () => onChanged())}>
+              <BookmarkPlus className="h-4 w-4" aria-hidden /> Save for future videos
+            </Button>
+          ) : confirmUnsave ? (
+            <>
+              <span className="text-zinc-600 dark:text-zinc-300">Remove it? Its file is deleted in 24 hours, also from videos that still use it.</span>
+              <Button variant="danger" disabled={busy} onClick={() => call(() => unsaveImageAction(asset.id), () => { setConfirmUnsave(false); onChanged(); })}>
+                Yes, remove
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirmUnsave(false)}>
+                Keep it
+              </Button>
+            </>
+          ) : (
+            <>
+              <span className="text-zinc-600 dark:text-zinc-300">In Saved images — kept for future videos.</span>
+              <Button variant="ghost" disabled={busy} onClick={() => setConfirmUnsave(true)}>
+                Remove from saved
+              </Button>
+            </>
+          )}
         </div>
       ) : null}
     </div>

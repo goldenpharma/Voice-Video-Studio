@@ -31,6 +31,8 @@ import {
   uploadCredit,
   photoCheckCost,
   fitForScene,
+  saveProblem,
+  SAVED_IMAGES_LIMIT,
   TREATMENT_LABELS,
   NOT_ATTACHED_PREFIX,
   type AssetKind,
@@ -96,9 +98,11 @@ export type AssetRow = {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  saved_at: string | null;
+  saved_by: string | null;
 };
 export const ASSET_COLUMNS =
-  "id, project_id, kind, source, title, source_url, page_url, author, licence, licence_url, credit_line, width, height, duration_seconds, fps, sharpness, gate, gate_message, path, preview_path, cutout_path, card_path, crop, treatment, cutout_tolerance, real_person_owner_supplied, private_data_checked_by, private_data_checked_at, auto_picked, for_scene_id, for_slot, fetch_state, fetch_error, job_id, proxy_key, created_by, created_at, updated_at";
+  "id, project_id, kind, source, title, source_url, page_url, author, licence, licence_url, credit_line, width, height, duration_seconds, fps, sharpness, gate, gate_message, path, preview_path, cutout_path, card_path, crop, treatment, cutout_tolerance, real_person_owner_supplied, private_data_checked_by, private_data_checked_at, auto_picked, for_scene_id, for_slot, fetch_state, fetch_error, job_id, proxy_key, created_by, created_at, updated_at, saved_at, saved_by";
 
 export type SceneAssetRow = { scene_id: string; slot: Slot; project_id: string; asset_id: string | null; state: "attached" | "auto_picked" | "owner_needed"; created_by: string | null };
 
@@ -189,6 +193,8 @@ export type AssetView = {
   cardUrl: string | null;
   cutoutUrl: string | null;
   fileGone: boolean;
+  /** In "Saved images": its files are kept (not deleted after 24 hours) for future videos. */
+  saved: boolean;
   expiresAt: string | null;
   canFetchAgain: boolean;
   createdAt: string;
@@ -268,6 +274,7 @@ export async function assetViews(assets: AssetRow[]): Promise<AssetView[]> {
         cardUrl: await sign(a.card_path, files, issued),
         cutoutUrl: await sign(a.cutout_path, files, issued),
         fileGone,
+        saved: Boolean(a.saved_at),
         expiresAt: main?.expiresAt ?? null,
         canFetchAgain: (fileGone || a.fetch_state === "failed") && Boolean(a.source_url) && a.source !== "upload",
         createdAt: a.created_at,
@@ -720,6 +727,7 @@ async function applyTreat(job: JobRow, r: Record<string, unknown>): Promise<void
     if (num(r.tolerance)) patch.cutout_tolerance = Math.round(num(r.tolerance)!);
   } else return;
   await studioDb().from("assets").update(patch).eq("id", a.id);
+  if (a.saved_at) await keepFiles([r.path]);
   void job;
 }
 
@@ -1037,11 +1045,73 @@ export async function saveCredit(me: Member, assetId: string, credit: string): P
   return { ok: true, data: undefined, message: "Credit saved." };
 }
 
+// ---------------------------------------------------------------- saved images (owner approved 15/12/2026)
+
+/** Keeps these stored files for good: no 24-hour deletion (saved images only). */
+async function keepFiles(paths: (string | null | undefined)[]): Promise<void> {
+  const list = [...new Set(paths.filter((p): p is string => Boolean(p)))];
+  const db = studioDb();
+  for (let i = 0; i < list.length; i += 40) {
+    const { error } = await db.from("media_files").update({ retention: "keep", expires_at: null }).in("path", list.slice(i, i + 40)).is("deleted_at", null);
+    if (error) throw new Error("Could not keep the photo's files");
+  }
+}
+
+async function savedCount(): Promise<number> {
+  const { count, error } = await studioDb().from("assets").select("id", { count: "exact", head: true }).not("saved_at", "is", null);
+  if (error) throw new Error("Could not read Saved images");
+  return count ?? 0;
+}
+
+/** "Save for future videos": the photo goes into Saved images and its files are kept (owner and editors). */
+export async function saveImage(me: Member, assetId: string): Promise<R> {
+  const a = await getAsset(assetId);
+  if (!a) return no("That photo is not here.");
+  if (a.saved_at) return { ok: true, data: undefined, message: "Already in Saved images." };
+  const problem = saveProblem(a, await fileAlive(a.path), await savedCount());
+  if (problem) return no(problem);
+  await keepFiles([a.path, a.preview_path, a.card_path, a.cutout_path]);
+  const now = new Date().toISOString();
+  const { error } = await studioDb().from("assets").update({ saved_at: now, saved_by: me.id, updated_at: now }).eq("id", a.id);
+  if (error) throw new Error("Could not save the photo");
+  return { ok: true, data: undefined, message: "Saved for future videos. It will not be deleted after 24 hours." };
+}
+
+/** "Remove from Saved images": its files go back to the normal 24-hour clean-up, counted from now. */
+export async function unsaveImage(me: Member, assetId: string): Promise<R> {
+  const a = await getAsset(assetId);
+  if (!a) return no("That photo is not here.");
+  if (!a.saved_at) return { ok: true, data: undefined, message: "Not in Saved images." };
+  const settings = await getSettings();
+  const expires = new Date(Date.now() + settings.working_files_keep_hours * 3600_000).toISOString();
+  const list = [a.path, a.preview_path, a.card_path, a.cutout_path].filter((p): p is string => Boolean(p));
+  if (list.length) {
+    const { error } = await studioDb().from("media_files").update({ retention: "working", expires_at: expires }).in("path", list).is("deleted_at", null);
+    if (error) throw new Error("Could not update the photo's files");
+  }
+  await studioDb().from("assets").update({ saved_at: null, saved_by: null, updated_at: new Date().toISOString() }).eq("id", a.id);
+  void me;
+  return { ok: true, data: undefined, message: `Removed from Saved images. Its file is deleted in ${settings.working_files_keep_hours} hours.` };
+}
+
+export type SavedImagesView = { items: AssetView[]; count: number; limit: number };
+
+/** Saved images, newest first; `words` searches the title, author and credit. */
+export async function savedImages(words = "", max = 60): Promise<SavedImagesView> {
+  let q = studioDb().from("assets").select(ASSET_COLUMNS).not("saved_at", "is", null);
+  const w = words.replace(/[%_,()*\\]/g, " ").trim().slice(0, 80);
+  if (w) q = q.or(`title.ilike.*${w}*,author.ilike.*${w}*,credit_line.ilike.*${w}*`);
+  const { data, error } = await q.order("saved_at", { ascending: false }).limit(Math.min(Math.max(max, 1), SAVED_IMAGES_LIMIT));
+  if (error) throw new Error("Could not read Saved images");
+  const items = await assetViews(((data ?? []) as AssetRow[]).map(normalise));
+  return { items, count: await savedCount(), limit: SAVED_IMAGES_LIMIT };
+}
+
 // ---------------------------------------------------------------- media library (/assets)
 
-export type LibraryFilter = { projectId: string | null; kind: AssetKind | null; file: "here" | "deleted" | null };
+export type LibraryFilter = { projectId: string | null; kind: AssetKind | null; file: "here" | "deleted" | null; saved?: boolean };
 export type LibraryItem = AssetView & { projectTitle: string | null; usedIn: { projectId: string; projectTitle: string; sceneIdx: number }[] };
-export type LibraryView = { items: LibraryItem[]; projects: { id: string; title: string }[]; total: number };
+export type LibraryView = { items: LibraryItem[]; projects: { id: string; title: string }[]; total: number; savedCount: number; savedLimit: number };
 
 const LIBRARY_LIMIT = 120;
 
@@ -1050,7 +1120,8 @@ export async function libraryView(f: LibraryFilter): Promise<LibraryView> {
   let q = studioDb().from("assets").select(ASSET_COLUMNS);
   if (f.projectId) q = q.eq("project_id", f.projectId);
   if (f.kind) q = q.eq("kind", f.kind);
-  const { data, error } = await q.order("created_at", { ascending: false }).limit(LIBRARY_LIMIT);
+  if (f.saved) q = q.not("saved_at", "is", null);
+  const { data, error } = await q.order(f.saved ? "saved_at" : "created_at", { ascending: false }).limit(f.saved ? SAVED_IMAGES_LIMIT : LIBRARY_LIMIT);
   if (error) throw new Error("Could not read the media library");
   const rows = ((data ?? []) as AssetRow[]).map(normalise);
   let views = await assetViews(rows);
@@ -1079,7 +1150,7 @@ export async function libraryView(f: LibraryFilter): Promise<LibraryView> {
       .map((u) => ({ projectId: u.project_id, projectTitle: titleOf.get(u.project_id) ?? "A video", sceneIdx: idxOf.get(u.scene_id)! }))
       .sort((a, b) => a.sceneIdx - b.sceneIdx),
   }));
-  return { items, projects: projects.filter((p) => !p.archived_at).map((p) => ({ id: p.id, title: p.title })), total: items.length };
+  return { items, projects: projects.filter((p) => !p.archived_at).map((p) => ({ id: p.id, title: p.title })), total: items.length, savedCount: await savedCount(), savedLimit: SAVED_IMAGES_LIMIT };
 }
 
 export type SceneTarget = { sceneId: string; idx: number; kind: string; need: "photo" | "recording"; description: string; slots: { slot: Slot; filled: boolean }[] };
