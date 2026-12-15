@@ -163,6 +163,24 @@ export function fitForScene(
   return { treatment };
 }
 
+/** "Find photos for all" checks up to this many photos per slot (worker AUTO_MAX_CANDIDATES). */
+export const PHOTO_CHECK_LOOKS_PER_SLOT = 5;
+
+export type PhotoCheckPrices = { inUsdPerMtok: number; outUsdPerMtok: number; usdInr: number };
+
+/**
+ * G3: what the Gemini photo check costs for a run. Typical: about 1.5 looks per slot at about 900 tokens in (a
+ * 768-px photo and the question) and 60 out. Most: every slot looks at 5 photos at 1,500 in and 300 out — that much
+ * is set aside before the run, and the worker stops checking there. The real cost is settled afterwards.
+ */
+export function photoCheckCost(slots: number, p: PhotoCheckPrices): { typicalInr: number; maxInr: number; maxUsd: number } {
+  const usd = (tin: number, tout: number) => (tin * p.inUsdPerMtok + tout * p.outUsdPerMtok) / 1_000_000;
+  const n = Math.max(0, Math.floor(slots));
+  const maxUsd = n * PHOTO_CHECK_LOOKS_PER_SLOT * usd(1500, 300);
+  const r2 = (x: number) => Math.ceil(x * 100) / 100;
+  return { typicalInr: r2(n * 1.5 * usd(900, 60) * p.usdInr), maxInr: r2(maxUsd * p.usdInr), maxUsd: Math.ceil(maxUsd * 100000) / 100000 };
+}
+
 /** Text saved with a fetched photo that "Use" could not put on its scene (shown on its card). */
 export const NOT_ATTACHED_PREFIX = "Not put on the scene: ";
 

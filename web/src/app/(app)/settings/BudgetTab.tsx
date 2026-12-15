@@ -6,7 +6,7 @@ import { BudgetMeter } from "@/components/shell/BudgetMeter";
 import type { StudioSettings } from "@/lib/settings-schema";
 import type { MeterReading } from "@/lib/budget-status";
 import { formatINR } from "@/lib/format";
-import { saveBudgetAction, saveClaudePricesAction } from "./actions";
+import { saveBudgetAction, saveClaudePricesAction, saveGeminiAction } from "./actions";
 import { saveAiSettingsAction } from "./runpod-actions";
 
 type Fields = "budget_cap_inr" | "budget_warn_percent" | "usd_inr_rate" | "claude_cap_usd" | "ai_clips_per_video";
@@ -81,6 +81,7 @@ export function BudgetTab({
       </Card>
       <ClaudePricesCard settings={settings} />
       <AiSettingsCard settings={settings} />
+      <GeminiCard settings={settings} />
       <Card>
         <CardTitle>This month</CardTitle>
         <CardHint>Totals for the current month (India time).</CardHint>
@@ -221,6 +222,51 @@ function AiSettingsCard({ settings }: { settings: StudioSettings }) {
         {error && !error.field ? <p className="text-sm text-accent">{error.text}</p> : null}
         <Button type="submit" loading={pending}>
           Save AI settings
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+/** G3: Gemini looks at each photo before "Find photos for all" picks it. Uses the Google Cloud key (Settings → Keys). */
+function GeminiCard({ settings }: { settings: StudioSettings }) {
+  const toast = useToast();
+  const [on, setOn] = useState(settings.gemini_photo_check);
+  const [model, setModel] = useState(settings.gemini_model);
+  const [pin, setPin] = useState(String(settings.gemini_price_in_usd_per_mtok));
+  const [pout, setPout] = useState(String(settings.gemini_price_out_usd_per_mtok));
+  const [error, setError] = useState<{ field?: string; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const save = () =>
+    start(async () => {
+      setError(null);
+      const r = await saveGeminiAction({ gemini_photo_check: on, gemini_model: model.trim(), gemini_price_in_usd_per_mtok: Number(pin), gemini_price_out_usd_per_mtok: Number(pout) });
+      if (r.ok) toast(r.message ?? "Saved.");
+      else setError({ field: r.field, text: r.error });
+    });
+  return (
+    <Card data-testid="gemini-settings">
+      <CardTitle>Gemini photo check</CardTitle>
+      <CardHint>
+        Before “Find photos for all” picks a photo, Gemini looks at it: is it the right product, is a real person in it, is there a watermark? Uses the Google Cloud key, is paid per look and counts against the monthly cap.
+      </CardHint>
+      <form
+        className="mt-4 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <input type="checkbox" role="switch" className="h-5 w-5 accent-indigo-600" checked={on} onChange={(e) => setOn(e.target.checked)} data-testid="gemini-switch" />
+          Check photos with Gemini before they are auto-picked
+        </label>
+        <TextField label="Gemini model" hint="Default gemini-2.5-flash. Change it if Google renames the model." value={model} onChange={(e) => setModel(e.target.value)} error={error?.field === "gemini_model" ? error.text : null} />
+        <TextField label="Input price ($ per million tokens)" type="number" inputMode="decimal" min={0} step="0.01" value={pin} onChange={(e) => setPin(e.target.value)} error={error?.field === "gemini_price_in_usd_per_mtok" ? error.text : null} />
+        <TextField label="Output price ($ per million tokens)" type="number" inputMode="decimal" min={0} step="0.01" value={pout} onChange={(e) => setPout(e.target.value)} error={error?.field === "gemini_price_out_usd_per_mtok" ? error.text : null} />
+        {error && !error.field ? <p className="text-sm text-accent">{error.text}</p> : null}
+        <Button type="submit" loading={pending}>
+          Save Gemini settings
         </Button>
       </form>
     </Card>

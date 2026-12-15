@@ -7,16 +7,19 @@ import { samePhoneModel } from "@/lib/assets-core";
 let db: FakeDb;
 let jobSeq = 0;
 let connected = true;
-const started: { type: string; input: Record<string, unknown>; files?: Record<string, string> }[] = [];
+const started: { type: string; input: Record<string, unknown>; files?: Record<string, string>; keys?: string[]; spend?: Record<string, unknown> | null }[] = [];
+let googleKey = false;
+let settingsOver: Record<string, unknown> = {};
 
 vi.mock("@/lib/supabase/service", () => ({ studioDb: () => db }));
-vi.mock("@/lib/settings", () => ({ getSettings: vi.fn(async () => ({ ...DEFAULT_SETTINGS })) }));
+vi.mock("@/lib/settings", () => ({ getSettings: vi.fn(async () => ({ ...DEFAULT_SETTINGS, ...settingsOver })) }));
+vi.mock("@/lib/secrets", async (orig) => ({ ...(await orig()), secretStatus: vi.fn(async () => (googleKey ? [{ name: "google_api_key", connected: true }] : [])) }));
 vi.mock("@/lib/jobs", () => ({
   NOT_CONNECTED_MESSAGE: "Not connected yet — add your key in Settings",
-  startJob: vi.fn(async (req: { type: string; input: Record<string, unknown>; files?: Record<string, string>; projectId: string | null }) => {
+  startJob: vi.fn(async (req: { type: string; input: Record<string, unknown>; files?: Record<string, string>; keys?: string[]; spend?: Record<string, unknown> | null; projectId: string | null }) => {
     if (!connected) return { ok: false, reason: "not_connected", message: "Not connected yet — add your key in Settings" };
     const id = `00000000-0000-4000-8000-${String(++jobSeq).padStart(12, "0")}`;
-    started.push({ type: req.type, input: req.input, files: req.files });
+    started.push({ type: req.type, input: req.input, files: req.files, keys: req.keys, spend: req.spend });
     db.rows("jobs").push({ id, type: req.type, project_id: req.projectId, status: "running", input: { ...req.input, ...(req.files ? { _files: req.files } : {}) }, result: null, percent: 0, title: "t", created_at: new Date().toISOString(), attempt: 1, error_code: null, error_what: null, error_try: null });
     return { ok: true, jobId: id, sent: true };
   }),
@@ -84,6 +87,8 @@ beforeEach(() => {
   db = new FakeDb();
   started.length = 0;
   connected = true;
+  googleKey = false;
+  settingsOver = {};
   seed();
 });
 
@@ -474,5 +479,45 @@ describe('"Use" puts the photo on the scene it was picked for (fix 25)', () => {
     expect(started.at(-1)!.input.attach).toBeUndefined();
     await finish();
     expect(db.rows("scene_assets")).toHaveLength(0);
+  });
+});
+
+describe("Find photos for all — Gemini photo check (G3)", () => {
+  it("sets aside the most it can cost, sends the Google key sealed with the job, and shows the cost first", async () => {
+    googleKey = true;
+    const view = await A.photosView(P);
+    // 2 empty slots (S2 main, S3 a and b → 3): at most 5 looks each at 1,500 in / 300 out tokens.
+    expect(view!.photoCheck).toMatchObject({ slots: 3, model: "gemini-2.5-flash" });
+    expect(view!.photoCheck!.maxInr).toBeCloseTo(Math.ceil(3 * 5 * ((1500 * 0.3 + 300 * 2.5) / 1e6) * 95 * 100) / 100, 2);
+    expect(view!.photoCheck!.typicalInr).toBeLessThan(view!.photoCheck!.maxInr);
+    const r = await A.startAutoPick(EDITOR, P);
+    expect(r).toMatchObject({ ok: true, message: expect.stringContaining("Gemini checks each photo first") });
+    const job = started.at(-1)!;
+    expect(job.keys).toEqual(["google_api_key"]);
+    expect(job.spend).toMatchObject({ meter: "paid", provider: "gemini", action: "gemini.photo_check", amountInr: view!.photoCheck!.maxInr });
+    expect(job.input.photo_check).toEqual({ model: "gemini-2.5-flash", price_in_usd_per_mtok: 0.3, price_out_usd_per_mtok: 2.5, usd_inr_rate: 95, budget_inr: view!.photoCheck!.maxInr });
+    expect(JSON.stringify(job.input)).not.toMatch(/google_api_key/);
+  });
+
+  it("stays free (no key, no money) when the check is off or the Google key is not saved", async () => {
+    settingsOver = { gemini_photo_check: false };
+    googleKey = true;
+    expect((await A.photosView(P))!.photoCheck).toBeNull();
+    await A.startAutoPick(EDITOR, P);
+    expect(started.at(-1)).toMatchObject({ keys: undefined, spend: undefined });
+    expect(started.at(-1)!.input.photo_check).toBeUndefined();
+    db.rows("jobs").length = 0;
+    settingsOver = {};
+    googleKey = false;
+    expect((await A.photosView(P))!.photoCheck).toBeNull();
+    await A.startAutoPick(EDITOR, P);
+    expect(started.at(-1)!.input.photo_check).toBeUndefined();
+  });
+
+  it("says how to keep finding photos for free when the cap is reached", async () => {
+    googleKey = true;
+    const jobs = await import("@/lib/jobs");
+    vi.mocked(jobs.startJob).mockResolvedValueOnce({ ok: false, reason: "cap_reached", message: "This month's cap of ₹1,000 is reached." } as never);
+    expect(await A.startAutoPick(EDITOR, P)).toEqual({ ok: false, error: "This month's cap of ₹1,000 is reached. To find photos for free, turn off the Gemini photo check in Settings → Budget." });
   });
 });
