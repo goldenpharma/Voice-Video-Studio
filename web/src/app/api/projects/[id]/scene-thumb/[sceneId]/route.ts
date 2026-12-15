@@ -9,7 +9,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * Phase 12: one scene's small frame on the editor's timeline. The strip asks for each picture only when it scrolls
- * into view, so a 600-scene video does not sign 600 links up front. Members only; deleted after 24 hours like any build.
+ * into view, so a 600-scene video does not sign 600 links up front. Members only; deleted by the 10-day cleanup like any build.
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string; sceneId: string }> }) {
   const me = await apiMember();

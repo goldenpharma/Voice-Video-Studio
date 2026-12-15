@@ -6,6 +6,7 @@ import { fail, type ActionResult } from "@/lib/action-result";
 import { publicSupabaseEnv } from "@/lib/env";
 import { createUploadUrl } from "@/lib/storage";
 import { getProject } from "@/lib/projects";
+import { markVideoDownloaded } from "@/lib/retention";
 import { MUSIC_EXTS, MUSIC_MAX_BYTES, cleanSound, type MusicMeta, type SoundSettings } from "@/lib/render-core";
 import {
   addMusicUpload,
@@ -17,6 +18,7 @@ import {
   musicTrackUrl,
   overrideCheck,
   removeMusicTrack,
+  getRender,
   renderVideoUrl,
   saveSound,
   sendSample,
@@ -84,9 +86,26 @@ export async function renderUrlAction(projectId: string, renderId: string): Prom
     projectId,
     async () => {
       const links = await renderVideoUrl(projectId, renderId);
-      return links ? { ok: true as const, data: links } : { ok: false as const, error: "This video was deleted after 24 hours. Build it again." };
+      return links ? { ok: true as const, data: links } : { ok: false as const, error: "This video was deleted by the cleanup. Build it again." };
     },
     "Could not open the video. Try again.",
+    true,
+  );
+}
+
+/** Called when someone presses "Download video": the video may now be cleaned up (keep rule 2). */
+export async function markDownloadedAction(projectId: string, renderId: string): Promise<ActionResult> {
+  const me = await requireMember();
+  if (!UUID.test(renderId)) return fail("That video is not here.");
+  return run(
+    projectId,
+    async () => {
+      const r = await getRender(renderId);
+      if (!r || r.project_id !== projectId || !r.video_path) return { ok: false as const, error: "That video is not here." };
+      await markVideoDownloaded(r.video_path, me.id);
+      return { ok: true as const, data: undefined };
+    },
+    "Could not record the download.",
     true,
   );
 }
@@ -158,7 +177,7 @@ export async function musicUrlAction(projectId: string): Promise<ActionResult<{ 
     projectId,
     async () => {
       const url = await musicTrackUrl(projectId);
-      return url ? { ok: true as const, data: { url } } : { ok: false as const, error: "The track was deleted after 24 hours. Upload or make it again." };
+      return url ? { ok: true as const, data: { url } } : { ok: false as const, error: "The track was deleted by the 10-day cleanup. Upload or make it again." };
     },
     "Could not open the track. Try again.",
     true,

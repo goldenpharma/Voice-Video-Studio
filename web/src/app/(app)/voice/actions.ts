@@ -108,7 +108,7 @@ export async function takeAudioAction(raw: { takeId: string; which: "mp3" | "wav
   const member = await requireMember();
   if (!UUID.test(raw.takeId) || !["mp3", "wav", "chunk"].includes(raw.which)) return fail("That file is not here.");
   const url = await takeAudioUrl(member, raw.takeId, raw.which, raw.idx);
-  return url ? { ok: true, data: { url } } : fail("This file was deleted after 24 hours. Make the voiceover again.");
+  return url ? { ok: true, data: { url } } : fail("This file was deleted by the 10-day cleanup. Make the voiceover again.");
 }
 
 // ------------------------------------------------------------------ pronunciations

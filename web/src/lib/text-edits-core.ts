@@ -46,7 +46,7 @@ export function checkEditFile(name: string, bytes: number): { ok: true; ext: str
   return { ok: true, ext };
 }
 
-/** "<bytes>:<sha256 of the first MiB>" — the same file uploaded again after the 24-hour delete matches it. */
+/** "<bytes>:<sha256 of the first MiB>" — the same file uploaded again after the 10-day delete matches it. */
 export function isFingerprint(v: unknown): v is string {
   return typeof v === "string" && /^\d{1,13}:[0-9a-f]{64}$/.test(v);
 }
@@ -254,7 +254,7 @@ export const STATUS_TEXT: Record<EditStatus, string> = {
 };
 
 export const NO_SPEECH_TEXT = "No speech found. Is this the right file?";
-export const EXPIRED_TEXT = "This recording was deleted after 24 hours. Upload it again — your cuts are saved and will be re-applied if the file is the same.";
+export const EXPIRED_TEXT = "This recording was deleted by the 10-day cleanup. Upload it again — your cuts are saved and will be re-applied if the file is the same.";
 export const PRIVATE_TICK_TEXT = "I checked this recording for private details (emails, phone numbers, prices, keys).";
 export const PHONE_LINE = "Cutting works on a wider screen.";
 

@@ -484,7 +484,7 @@ export function rebuildMode(changed: number, total: number, soundChanged: boolea
 /** The status line under the editor's title (plain words). */
 export function editorStatus(o: { building: { message: string | null } | null; hasVideo: boolean; expired: boolean; changed: number; soundChanged: boolean }): string {
   if (o.building) return o.building.message || "Building…";
-  if (!o.hasVideo) return o.expired ? "The video was deleted after 24 hours. Rebuild to watch again." : "No video yet. This shows the plan as pictures. Build the 2-minute sample to watch it.";
+  if (!o.hasVideo) return o.expired ? "The video was deleted by the 10-day cleanup. Rebuild to watch again." : "No video yet. This shows the plan as pictures. Build the 2-minute sample to watch it.";
   if (o.changed) return `${o.changed} scene${o.changed === 1 ? "" : "s"} changed — rebuild to see ${o.changed === 1 ? "it" : "them"}`;
   if (o.soundChanged) return "The sound changed — rebuild to hear it";
   return "Your video is ready to download";

@@ -597,7 +597,7 @@ export async function pickResult(me: Member, projectId: string, sceneId: string,
   return { ok: true, data: undefined, message: g.kind === "clip" ? `Scene ${c.scene.idx} uses this clip.` : `Scene ${c.scene.idx} uses this picture.` };
 }
 
-/** "Remove": the scene goes back to not painted (the result stays in the list until its file is deleted after 24 hours). */
+/** "Remove": the scene goes back to not painted (the result stays in the list until its file is deleted by the 10-day cleanup). */
 export async function removeResult(me: Member, projectId: string, sceneId: string): Promise<Ok | Fail> {
   if (!UUID_RE.test(projectId) || !UUID_RE.test(sceneId)) return no("That scene is not here.");
   const project = await getProject(projectId);

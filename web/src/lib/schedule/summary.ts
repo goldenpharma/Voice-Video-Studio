@@ -228,7 +228,7 @@ export const UPLOAD_ERRORS: Record<string, { what: string; try: string }> = {
   yt_quota: { what: "YouTube's daily limit is used up.", try: "Try after 1:30 PM IST, or use the hand-off pack." },
   yt_auth: { what: "YouTube sign-in has expired.", try: "Ask the owner to reconnect the channel in Channels." },
   yt_rejected: { what: "YouTube did not accept the upload.", try: "Try this instead: use the hand-off pack and upload in YouTube Studio." },
-  file_expired: { what: "The video was deleted after 24 hours.", try: "Rebuild it (only takes a few minutes) and come back." },
+  file_expired: { what: "The video was deleted by the 10-day cleanup.", try: "Rebuild it (only takes a few minutes) and come back." },
   not_connected: { what: "This channel is not connected to YouTube yet.", try: "Connect it in Channels." },
-  thumb_gone: { what: "Thumbnail A is not there any more (files are deleted after 24 hours).", try: "Upload thumbnail A again on the Upload tab, then try again." },
+  thumb_gone: { what: "Thumbnail A is not there any more (files are deleted by the 10-day cleanup).", try: "Upload thumbnail A again on the Upload tab, then try again." },
 };

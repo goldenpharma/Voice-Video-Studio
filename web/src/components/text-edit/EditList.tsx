@@ -109,7 +109,7 @@ export function EditList({ cards, workerOn, isOwner }: { cards: EditCardData[]; 
 function EditCard({ card, onDeleted }: { card: EditCardData; onDeleted: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const countdown = card.expired ? "Recording deleted after 24 hours" : deleteCountdown(card.expiresAt);
+  const countdown = card.expired ? "Recording deleted by the 10-day cleanup" : deleteCountdown(card.expiresAt);
   return (
     <Card className="flex h-full flex-col gap-2">
       <div className="flex items-start justify-between gap-2">

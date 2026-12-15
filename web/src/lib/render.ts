@@ -58,7 +58,7 @@ import {
 /**
  * Phase 9 — the video builder on the app side. All drawing and sound work runs on the worker (never on Vercel):
  * this file prepares the worker's input, stores what comes back and enforces STOP 2 (only the owner approves the
- * 2-minute sample — checked here, whatever the screen shows). Renders are deleted after 24 hours (rule 6):
+ * 2-minute sample — checked here, whatever the screen shows). Renders are deleted by the 10-day cleanup (rule 6):
  * the full video is registered as `final`, the sample as `working`.
  */
 
@@ -294,7 +294,7 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
   if (!vo || !vo.accepted_at || !align || align.voiceover_id !== vo.id) return no("Check and accept the voiceover first.");
   if (!channel) return no("The channel for this video is gone.");
   const voice = vo.wav_path ?? vo.original_path;
-  if (!voice || (await goneSet([voice])).size) return no("The voiceover file was deleted after 24 hours. Upload it again on the Voice tab.");
+  if (!voice || (await goneSet([voice])).size) return no("The voiceover file was deleted by the 10-day cleanup. Upload it again on the Voice tab.");
   const scenes = await listScenes(plan.id);
   if (!scenes.length) return no("There are no scenes yet.");
   const eff = effectiveSentences(align.sentences, align.overrides);
@@ -316,7 +316,7 @@ async function prepare(projectId: string, kind: RenderKind): Promise<Prepared | 
   if (sound.musicEnabled) {
     const track = await trackOf(sound.musicTrackId);
     if (!track || track.state !== "ready" || !track.path) return no("Background music is on but no track is ready. Upload or make a track, or switch music off.");
-    if ((await goneSet([track.path])).size) return no("The music track was deleted after 24 hours. Upload or make it again, or switch music off.");
+    if ((await goneSet([track.path])).size) return no("The music track was deleted by the 10-day cleanup. Upload or make it again, or switch music off.");
     files.music = track.path;
     music = { file: "music", under_db: sound.musicUnderDb, fade_in: sound.fadeIn, fade_out: sound.fadeOut, loop: sound.loop, title: track.title };
   }
@@ -365,6 +365,8 @@ export type RenderCardView = {
   render: RenderRow;
   job: JobView | null;
   expiresAt: string | null;
+  /** When someone downloaded the video (keep rule 2: a full video is kept until then). */
+  downloadedAt: string | null;
   failure: { what: string; try: string } | null;
   sheetUrl: string | null;
   approverName: string | null;
@@ -394,9 +396,11 @@ async function cardView(r: RenderRow | null, sceneNames: Map<number, string>): P
   if (!s.render) return null;
   const render = s.render;
   let expiresAt: string | null = null;
+  let downloadedAt: string | null = null;
   if (render.video_path) {
-    const { data } = await studioDb().from("media_files").select("expires_at").eq("path", render.video_path).maybeSingle();
+    const { data } = await studioDb().from("media_files").select("expires_at, downloaded_at").eq("path", render.video_path).maybeSingle();
     expiresAt = (data as { expires_at: string | null } | null)?.expires_at ?? null;
+    downloadedAt = (data as { downloaded_at?: string | null } | null)?.downloaded_at ?? null;
   }
   let failure: RenderCardView["failure"] = null;
   if (render.status === "failed") {
@@ -408,7 +412,7 @@ async function cardView(r: RenderRow | null, sceneNames: Map<number, string>): P
     const m = data as { display_name: string | null; email: string } | null;
     approverName = m ? m.display_name || m.email : null;
   }
-  return { render, job: s.job ? toView(s.job) : null, expiresAt, failure, sheetUrl: render.sheet_path ? await signedUrlFor(render.sheet_path) : null, approverName };
+  return { render, job: s.job ? toView(s.job) : null, expiresAt, downloadedAt, failure, sheetUrl: render.sheet_path ? await signedUrlFor(render.sheet_path) : null, approverName };
 }
 
 async function priceUsdPerMinute(): Promise<number> {
@@ -943,7 +947,7 @@ export async function markQcDone(me: Member, projectId: string): Promise<Ok | Fa
 export async function startMoreFrames(me: Member, projectId: string, page: number): Promise<Ok<{ jobId: string }> | Fail> {
   const render = await checkedRender(projectId);
   if (!render || !render.video_path) return no("Build the full video first.");
-  if ((await goneSet([render.video_path])).size) return no("The video was deleted after 24 hours. Build it again.");
+  if ((await goneSet([render.video_path])).size) return no("The video was deleted by the 10-day cleanup. Build it again.");
   const p = await prepare(projectId, "full");
   if (!("plan" in p)) return p;
   const pages = Math.ceil((p.data.scenes as unknown[]).length / 16);
@@ -1177,7 +1181,7 @@ export async function onMusicComplete(job: JobRow, result: Record<string, unknow
 export type EditorRenderInfo = {
   /** The video the editor plays (the newest build whose file is still there). */
   video: { renderId: string; kind: RenderKind; url: string; downloadUrl: string; expiresAt: string | null; tEnd: number | null; approved: boolean } | null;
-  /** A build existed but its file was deleted after 24 hours. */
+  /** A build existed but its file was deleted by the 10-day cleanup. */
   expired: boolean;
   building: { renderId: string; kind: RenderKind; remix: boolean; job: JobView | null } | null;
   failure: { what: string; try: string } | null;

@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Photos & media (Phase 8): everything collected across videos. Files go after 24 hours; records stay. */
+/** Photos & media (Phase 8): everything collected across videos. Files go after 10 days; records stay. */
 export default async function AssetsPage({ searchParams }: { searchParams: Promise<{ project?: string; kind?: string; file?: string; saved?: string }> }) {
   const member = await requireMember();
   const sp = await searchParams;

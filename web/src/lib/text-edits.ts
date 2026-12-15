@@ -250,7 +250,7 @@ export async function addRecording(member: Member, f: UploadedRecording): Promis
   return { ok: true, data: { editId: id, jobId: started.data!.jobId }, message: "Uploaded. Reading the words now." };
 }
 
-/** The same file uploaded again after the 24-hour delete: the words and cuts are kept, only the preview is made again. */
+/** The same file uploaded again after the 10-day delete: the words and cuts are kept, only the preview is made again. */
 export async function reattachRecording(member: Member, editId: string, f: Omit<UploadedRecording, "language">): Promise<Ok<{ jobId: string | null }> | Fail> {
   const row = await getEdit(editId);
   if (!row || row.source_kind !== "upload") return NOT_HERE;
@@ -276,7 +276,7 @@ export async function openBuiltVideo(member: Member, projectId: string): Promise
   const db = studioDb();
   const { data } = await db.from("renders").select(RENDER_COLUMNS).eq("project_id", projectId).eq("kind", "full").eq("status", "ready").order("created_at", { ascending: false }).limit(1);
   const render = ((data ?? []) as RenderRow[])[0];
-  if (!render?.video_path || fileGone(await fileState(render.video_path))) return { ok: false, error: "Build the full video first (videos are deleted 24 hours after they are made)." };
+  if (!render?.video_path || fileGone(await fileState(render.video_path))) return { ok: false, error: "Build the full video first (videos are deleted 10 days after they are made)." };
   const existing = await db.from("text_edits").select("id").eq("source_render_id", render.id).limit(1);
   const found = ((existing.data ?? []) as { id: string }[])[0];
   if (found) return { ok: true, data: { editId: found.id } };
@@ -569,7 +569,7 @@ export async function deleteEdit(member: Member, editId: string): Promise<Ok | F
   if (member.role !== "owner" && row.created_by !== member.id) return { ok: false, error: "Only the owner or the person who uploaded it can delete this edit." };
   const { error } = await studioDb().from("text_edits").delete().eq("id", row.id);
   if (error) return { ok: false, error: "Could not delete the edit. Try again." };
-  return { ok: true, message: "Edit deleted. Its files are removed with the 24-hour clean-up." };
+  return { ok: true, message: "Edit deleted. Its files are removed with the 10-day clean-up." };
 }
 
 // ---------------------------------------------------------------- re-voice one sentence
@@ -588,7 +588,7 @@ export async function startRevoice(
   const text = input.text.replace(/\s+/g, " ").trim();
   if (!text) return { ok: false, error: "Type the sentence to say." };
   if (text.length > 1000) return { ok: false, error: "Re-voice one sentence at a time (up to 1,000 characters)." };
-  if (!row.source_path || fileGone(await fileState(row.source_path))) return { ok: false, error: "This recording was deleted after 24 hours. Upload it again first." };
+  if (!row.source_path || fileGone(await fileState(row.source_path))) return { ok: false, error: "This recording was deleted by the 10-day cleanup. Upload it again first." };
   if (row.source_kind === "render" && row.project_id) {
     // A built video's line goes into its voiceover: check before anything is made (or paid for).
     const align = await getAlignment(row.project_id);
@@ -663,7 +663,7 @@ export async function putRevoiceIn(member: Member, editId: string, revoiceId: st
   const db = studioDb();
   const r = ((await db.from("text_edit_revoices").select(REVOICE_COLUMNS).eq("id", revoiceId).eq("edit_id", row.id).maybeSingle()).data ?? null) as RevoiceRow | null;
   if (!r || r.status !== "ready" || !r.audio_path || !(Number(r.duration_seconds) > 0)) return { ok: false, error: "Make the new line first." };
-  if (fileGone(await fileState(r.audio_path))) return { ok: false, error: "The new line was deleted after 24 hours. Make it again." };
+  if (fileGone(await fileState(r.audio_path))) return { ok: false, error: "The new line was deleted by the 10-day cleanup. Make it again." };
 
   if (row.source_kind === "render" && row.project_id) {
     const vo = await getCurrentVoiceover(row.project_id);
@@ -721,7 +721,7 @@ export async function startExport(member: Member, editId: string, o: { srt: bool
     const j = jid ? await loadJob(jid).catch(() => null) : null;
     if (j && (j.status === "queued" || j.status === "running")) return { ok: false, error: "An export is already running." };
   }
-  if (!row.source_path || fileGone(await fileState(row.source_path))) return { ok: false, error: "This recording was deleted after 24 hours. Upload it again — your cuts are saved." };
+  if (!row.source_path || fileGone(await fileState(row.source_path))) return { ok: false, error: "This recording was deleted by the 10-day cleanup. Upload it again — your cuts are saved." };
   if (row.source_kind === "upload" && !row.private_checked_at && !o.privateChecked) return { ok: false, error: "Tick that you checked the recording for private details first." };
   const state = stateOf(row);
   const k = keepRanges({ words: row.words, pauses: row.pauses, duration: Number(row.duration_seconds) || 0, state });
@@ -732,7 +732,7 @@ export async function startExport(member: Member, editId: string, o: { srt: bool
   const revoices = [];
   for (const r of state.revoices) {
     const rr = revoiceRows.find((x) => x.id === r.id);
-    if (!rr?.audio_path || fileGone(await fileState(rr.audio_path))) return { ok: false, error: "A re-voiced line was deleted after 24 hours. Undo it or make it again." };
+    if (!rr?.audio_path || fileGone(await fileState(rr.audio_path))) return { ok: false, error: "A re-voiced line was deleted by the 10-day cleanup. Undo it or make it again." };
     files[`rv_${r.id}`] = rr.audio_path;
     revoices.push({ ...r, words: rr.words ?? [] });
   }

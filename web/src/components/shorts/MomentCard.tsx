@@ -42,7 +42,7 @@ export function MiniPlayer({ url, t0, t1, label }: { url: string | null; t0: num
       v.removeEventListener("pause", off);
     };
   }, [t0, t1]);
-  if (!url) return <p className="text-sm text-zinc-500 dark:text-zinc-400">The video was deleted after 24 hours, so it cannot play.</p>;
+  if (!url) return <p className="text-sm text-zinc-500 dark:text-zinc-400">The video was deleted by the 10-day cleanup, so it cannot play.</p>;
   return (
     <div className="space-y-2">
       <video ref={ref} src={`${url}#t=${t0},${t1}`} preload="none" playsInline className="aspect-video w-full rounded-lg bg-black" aria-label={label} />

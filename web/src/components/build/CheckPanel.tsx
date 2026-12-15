@@ -22,7 +22,7 @@ function FrameTile({ f, projectId, onOpen }: { f: SheetFrame; projectId: string;
           // eslint-disable-next-line @next/next/no-img-element
           <img src={f.url} alt="" className="aspect-video w-full object-cover" loading="lazy" />
         ) : (
-          <div className="flex aspect-video w-full items-center justify-center bg-zinc-100 text-xs text-zinc-500 dark:bg-zinc-800">Deleted after 24 hours</div>
+          <div className="flex aspect-video w-full items-center justify-center bg-zinc-100 text-xs text-zinc-500 dark:bg-zinc-800">Deleted by the 10-day cleanup</div>
         )}
       </button>
       <figcaption className="mt-1 text-xs">

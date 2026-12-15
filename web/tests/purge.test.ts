@@ -4,14 +4,19 @@ import { purgeDepsFromDb } from "@/lib/purge";
 import { wrapStudioClient, type AnyStudioClient } from "@/lib/supabase/service";
 import { bearerMatches } from "@/lib/bearer";
 
-type Row = { id: string; path: string; expires_at: string | null; deleted_at: string | null };
+type Row = { id: string; path: string; kind: string; project_id: string | null; downloaded_at: string | null; expires_at: string | null; deleted_at: string | null };
+type RowIn = Pick<Row, "id" | "path" | "expires_at" | "deleted_at"> & Partial<Row>;
 
 /** Two buckets in memory; the cleaner only ever gets the studio one. */
 function world(nowIso: string) {
   const clock = { now: new Date(nowIso) };
   const buckets: Record<string, Map<string, string>> = { "studio-media": new Map(), "golden-pharma": new Map() };
   const rows: Row[] = [];
+  /** Finished full videos (project → video path) and current voiceover audio (path → project). */
+  const finished = new Map<string, string>();
+  const voicePaths = new Map<string, string>();
   const studio = buckets["studio-media"]!;
+  const add = (r: RowIn) => rows.push({ kind: "tool_file", project_id: null, downloaded_at: null, ...r });
   const deps: PurgeDeps = {
     now: () => clock.now,
     async listExpired(iso, limit) {
@@ -29,8 +34,14 @@ function world(nowIso: string) {
     async knownPaths(paths) {
       return new Set(rows.filter((r) => paths.includes(r.path)).map((r) => r.path));
     },
+    async holdContext() {
+      return { finishedProjects: new Set(finished.keys()), latestVideos: new Set(finished.values()), voicePaths };
+    },
+    async extendExpiry(ids, untilIso) {
+      for (const r of rows) if (ids.includes(r.id)) r.expires_at = untilIso;
+    },
   };
-  return { clock, buckets, rows, studio, deps };
+  return { clock, buckets, rows, add, finished, voicePaths, studio, deps };
 }
 
 describe("hourly cleaner", () => {
@@ -39,17 +50,17 @@ describe("hourly cleaner", () => {
     for (let i = 0; i < 250; i++) {
       const path = `tools/x/${i}.mp4`;
       w.studio.set(path, "2026-12-08T00:00:00Z");
-      w.rows.push({ id: `r${i}`, path, expires_at: "2026-12-09T00:00:00Z", deleted_at: null });
+      w.add({ id: `r${i}`, path, expires_at: "2026-12-09T00:00:00Z", deleted_at: null });
     }
     w.studio.set("tools/x/fresh.mp4", "2026-12-08T23:00:00Z");
-    w.rows.push({ id: "fresh", path: "tools/x/fresh.mp4", expires_at: "2026-12-09T23:00:00Z", deleted_at: null });
+    w.add({ id: "fresh", path: "tools/x/fresh.mp4", expires_at: "2026-12-09T23:00:00Z", deleted_at: null });
     w.studio.set("voices/own/sample.wav", "2026-11-01T00:00:00Z");
-    w.rows.push({ id: "keep", path: "voices/own/sample.wav", expires_at: null, deleted_at: null });
+    w.add({ id: "keep", path: "voices/own/sample.wav", expires_at: null, deleted_at: null });
     w.buckets["golden-pharma"]!.set("tools/x/1.mp4", "2020-01-01T00:00:00Z");
 
     const listSpy = vi.spyOn(w.deps, "listExpired");
     const r = await runPurge(w.deps);
-    expect(r).toEqual({ expiredDeleted: 250, orphansDeleted: 0, failedBatches: 0 });
+    expect(r).toEqual({ expiredDeleted: 250, orphansDeleted: 0, failedBatches: 0, held: 0 });
     expect(listSpy).toHaveBeenCalledTimes(3);
     expect(w.studio.has("tools/x/fresh.mp4")).toBe(true);
     expect(w.studio.has("voices/own/sample.wav")).toBe(true);
@@ -72,7 +83,7 @@ describe("hourly cleaner", () => {
 
   it("stops (no loop) when a delete fails", async () => {
     const w = world("2026-12-09T00:00:00Z");
-    w.rows.push({ id: "a", path: "tools/x/a.mp4", expires_at: "2026-12-08T00:00:00Z", deleted_at: null });
+    w.add({ id: "a", path: "tools/x/a.mp4", expires_at: "2026-12-08T00:00:00Z", deleted_at: null });
     w.deps.removeObjects = vi.fn(async () => {
       throw new Error("down");
     });

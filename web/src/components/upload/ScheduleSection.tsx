@@ -94,7 +94,7 @@ function VideoState({ data }: { data: ScheduleView }) {
   if (data.video.gone)
     return (
       <p className="mt-3 text-sm text-accent" data-testid="schedule-video-gone">
-        The video was deleted after 24 hours. Rebuild it (only takes a few minutes) and come back.
+        The video was deleted by the 10-day cleanup. Rebuild it (only takes a few minutes) and come back.
       </p>
     );
   return null;

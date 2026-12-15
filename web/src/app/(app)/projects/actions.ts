@@ -357,7 +357,7 @@ export async function fileLinkAction(fileId: string): Promise<ActionResult<{ url
   if (!UUID.test(fileId)) return fail("That file is not here.");
   try {
     const link = await createDownloadUrl(fileId, me.id);
-    if (!link) return fail("This file was deleted after 24 hours. Upload it again to continue.");
+    if (!link) return fail("This file was deleted by the 10-day cleanup. Upload it again to continue.");
     return { ok: true, data: { url: link.url } };
   } catch {
     return fail("Could not open the file. Try again.");

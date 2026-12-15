@@ -193,7 +193,7 @@ export type AssetView = {
   cardUrl: string | null;
   cutoutUrl: string | null;
   fileGone: boolean;
-  /** In "Saved images": its files are kept (not deleted after 24 hours) for future videos. */
+  /** In "Saved images": its files are kept (not deleted by the 10-day cleanup) for future videos. */
   saved: boolean;
   expiresAt: string | null;
   canFetchAgain: boolean;
@@ -602,7 +602,7 @@ export async function addUpload(me: Member, t: Target | { projectId: null; scene
   return startIngest(me, asset, { original: input.path }, check.ext);
 }
 
-/** "Fetch again" for a sourced photo whose file was deleted after 24 hours (uploads must be uploaded again). */
+/** "Fetch again" for a sourced photo whose file was deleted by the 10-day cleanup (uploads must be uploaded again). */
 export async function fetchAgain(me: Member, assetId: string): Promise<R<{ assetId: string; jobId: string }>> {
   const a = await getAsset(assetId);
   if (!a) return no("That photo is not here.");
@@ -947,7 +947,7 @@ export async function treatAsset(me: Member, assetId: string, input: TreatInput)
   await studioDb().from("assets").update(patch).eq("id", a.id);
   const needsJob = (t === "photo_card" && (cropChanged || !(await fileAlive(a.card_path)))) || (t === "cutout" && (cropChanged || tolerance !== a.cutout_tolerance || !(await fileAlive(a.cutout_path))));
   if (!needsJob) return { ok: true, data: { jobId: null } };
-  if (!(await fileAlive(a.path))) return no(a.source === "upload" ? "This photo was deleted after 24 hours. Upload it again." : "This photo was deleted after 24 hours. Press 'Fetch again' to get it back.");
+  if (!(await fileAlive(a.path))) return no(a.source === "upload" ? "This photo was deleted by the 10-day cleanup. Upload it again." : "This photo was deleted by the 10-day cleanup. Press 'Fetch again' to get it back.");
   const r = await startJob({
     type: "asset.treat",
     projectId: a.project_id,
@@ -987,7 +987,7 @@ export async function attachAsset(me: Member, t: Target & { sceneId: string }, a
   const treatment = need === "photo" ? input.treatment : null;
   const problem = attachProblem(a, need, treatment);
   if (problem) return no(problem);
-  if (!(await fileAlive(a.path))) return no(a.source === "upload" ? "This file was deleted after 24 hours. Upload it again." : "This photo was deleted after 24 hours. Press 'Fetch again' to get it back.");
+  if (!(await fileAlive(a.path))) return no(a.source === "upload" ? "This file was deleted by the 10-day cleanup. Upload it again." : "This photo was deleted by the 10-day cleanup. Press 'Fetch again' to get it back.");
   const credit = String(input.creditLine ?? "").trim();
   if (!credit) return no("Add a credit line.");
   if (a.source === "upload" && !input.privacyChecked && !a.private_data_checked_at) return no("Tick that you checked this for private details (phone numbers, prices, addresses).");
@@ -1047,7 +1047,7 @@ export async function saveCredit(me: Member, assetId: string, credit: string): P
 
 // ---------------------------------------------------------------- saved images (owner approved 15/12/2026)
 
-/** Keeps these stored files for good: no 24-hour deletion (saved images only). */
+/** Keeps these stored files for good: no 10-day deletion (saved images only). */
 async function keepFiles(paths: (string | null | undefined)[]): Promise<void> {
   const list = [...new Set(paths.filter((p): p is string => Boolean(p)))];
   const db = studioDb();
@@ -1074,10 +1074,14 @@ export async function saveImage(me: Member, assetId: string): Promise<R> {
   const now = new Date().toISOString();
   const { error } = await studioDb().from("assets").update({ saved_at: now, saved_by: me.id, updated_at: now }).eq("id", a.id);
   if (error) throw new Error("Could not save the photo");
-  return { ok: true, data: undefined, message: "Saved for future videos. It will not be deleted after 24 hours." };
+  return { ok: true, data: undefined, message: "Saved for future videos. It will not be deleted by the 10-day cleanup." };
 }
 
-/** "Remove from Saved images": its files go back to the normal 24-hour clean-up, counted from now. */
+function keepText(hours: number): string {
+  return hours % 24 === 0 && hours >= 48 ? `${hours / 24} days` : `${hours} hours`;
+}
+
+/** "Remove from Saved images": its files go back to the normal 10-day clean-up, counted from now. */
 export async function unsaveImage(me: Member, assetId: string): Promise<R> {
   const a = await getAsset(assetId);
   if (!a) return no("That photo is not here.");
@@ -1091,7 +1095,7 @@ export async function unsaveImage(me: Member, assetId: string): Promise<R> {
   }
   await studioDb().from("assets").update({ saved_at: null, saved_by: null, updated_at: new Date().toISOString() }).eq("id", a.id);
   void me;
-  return { ok: true, data: undefined, message: `Removed from Saved images. Its file is deleted in ${settings.working_files_keep_hours} hours.` };
+  return { ok: true, data: undefined, message: `Removed from Saved images. Its file is deleted in ${keepText(settings.working_files_keep_hours)}.` };
 }
 
 export type SavedImagesView = { items: AssetView[]; count: number; limit: number };

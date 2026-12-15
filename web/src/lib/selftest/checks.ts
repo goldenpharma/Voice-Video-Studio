@@ -89,7 +89,7 @@ async function oldFilesCheck(now: Date): Promise<SystemCheck> {
   if (error) return { key: "old_files", label, tone: "fail", line: "Could not read the file list." };
   const n = (data ?? []).length;
   return n === 0
-    ? { key: "old_files", label, tone: "pass", line: "Every file is inside its 24-hour limit." }
+    ? { key: "old_files", label, tone: "pass", line: "Every file is inside its time limit." }
     : { key: "old_files", label, tone: "fail", line: `${n}${n === 50 ? "+" : ""} files are past their delete time. Press “Run cleanup now” on the Files tab.` };
 }
 

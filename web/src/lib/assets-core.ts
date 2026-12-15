@@ -350,7 +350,7 @@ export function uploadCredit(isOwner: boolean, name: string): string {
 
 // ---------------------------------------------------------------- saved images (owner approved 15/12/2026)
 
-/** Most photos kept in "Saved images". Saved files are never deleted after 24 hours. */
+/** Most photos kept in "Saved images". Saved files are never deleted by the 10-day cleanup. */
 export const SAVED_IMAGES_LIMIT = 500;
 
 /** Why this photo cannot go into Saved images (null = it can). */

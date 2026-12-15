@@ -22,20 +22,21 @@ describe("media paths", () => {
 });
 
 describe("expiry by retention", () => {
-  it("final is always 24 hours", () => {
-    expect(expiresAtFor("final", 168, NOW)?.toISOString()).toBe("2026-12-10T00:00:00.000Z");
+  it("final is always 10 days", () => {
+    expect(expiresAtFor("final", 168, NOW)?.toISOString()).toBe("2026-12-19T00:00:00.000Z");
   });
   it("working follows the owner's setting", () => {
     expect(expiresAtFor("working", 24, NOW)?.toISOString()).toBe("2026-12-10T00:00:00.000Z");
     expect(expiresAtFor("working", 72, NOW)?.toISOString()).toBe("2026-12-12T00:00:00.000Z");
-    expect(expiresAtFor("working", 999, NOW)?.toISOString()).toBe("2026-12-10T00:00:00.000Z");
+    expect(expiresAtFor("working", 240, NOW)?.toISOString()).toBe("2026-12-19T00:00:00.000Z");
+    expect(expiresAtFor("working", 999, NOW)?.toISOString()).toBe("2026-12-19T00:00:00.000Z");
   });
   it("keep is never auto-deleted", () => {
     expect(expiresAtFor("keep", 24, NOW)).toBeNull();
   });
   it("registerFile row carries expires_at", () => {
     const row = buildFileRow({ path: `projects/${PID}/final/${FID}.mp4`, kind: "final", retention: "final", bytes: 10 }, 72, NOW);
-    expect(row.expires_at).toBe("2026-12-10T00:00:00.000Z");
+    expect(row.expires_at).toBe("2026-12-19T00:00:00.000Z");
     expect(() => buildFileRow({ path: "../x", kind: "x", retention: "final" }, 24, NOW)).toThrow();
   });
 });

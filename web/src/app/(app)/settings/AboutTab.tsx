@@ -9,7 +9,7 @@ const PLAN_SUMMARY = [
   "Turns a script into a finished, captioned 1080p video for your faceless channels.",
   "Free voices on a rented computer first; paid services only when you switch them on.",
   "Keeps paid running costs inside your monthly cap (₹1,000 by default).",
-  "Deletes videos and working files automatically after 24 hours.",
+  "Deletes videos and working files automatically after 10 days (voiceovers and finished videos are kept until the video is made and downloaded).",
   "Uploads go through a YouTube Studio hand-off until the YouTube audit is approved.",
 ];
 

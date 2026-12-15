@@ -54,7 +54,7 @@ describe("thumbnails (rule 13)", () => {
     expect(onlyA.ok).toBe(true);
     expect(onlyA.notes).toEqual(["Add B and C for the A/B test."]);
     expect(thumbsReady([{ slot: "A", ok: true, gone: false }], { spelling: false, readable: true }).ok).toBe(false);
-    expect(thumbsReady([{ slot: "A", ok: true, gone: true }], ticks).problems[0]).toBe("Thumbnail A was deleted after 24 hours. Upload it again.");
+    expect(thumbsReady([{ slot: "A", ok: true, gone: true }], ticks).problems[0]).toBe("Thumbnail A was deleted by the 10-day cleanup. Upload it again.");
     expect(thumbsReady([{ slot: "A", ok: false, gone: false }], ticks).ok).toBe(false);
   });
 });

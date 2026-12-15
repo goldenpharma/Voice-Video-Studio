@@ -162,7 +162,7 @@ describe("quality check rules", () => {
   });
 });
 
-describe("job types (rule 6: renders deleted after 24 hours)", () => {
+describe("job types (rule 6: renders deleted by the 10-day cleanup)", () => {
   it("the full video is final (24 h), the sample and everything else working", () => {
     expect(JOB_TYPES["render.full"].uploads.render_full).toBe("final");
     expect(JOB_TYPES["render.join"].uploads.render_full).toBe("final");

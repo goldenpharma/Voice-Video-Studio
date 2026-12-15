@@ -208,7 +208,7 @@ export async function checkAgain(member: Member, voiceoverId: string): Promise<O
   if (!vo) return NOT_HERE;
   const ctx = await ctxFor(vo.project_id);
   if (!ctx) return NOT_HERE;
-  if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted after 24 hours. Upload it again to continue." };
+  if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted by the 10-day cleanup. Upload it again to continue." };
   await patchVoiceover(vo.id, {
     intake_status: "checking",
     intake_report: { minSeconds: ctx.project.is_test ? 0 : ctx.channel.min_length_seconds, channelName: ctx.channel.name, rerecord: vo.intake_report?.rerecord ?? [] },
@@ -470,7 +470,7 @@ export async function onAlignComplete(job: JobRow, result: Record<string, unknow
 export async function acceptVoiceover(member: Member, voiceoverId: string, listened: boolean, override = false): Promise<Ok | Fail> {
   const vo = await getVoiceover(voiceoverId);
   if (!vo || !vo.is_current) return NOT_HERE;
-  if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted after 24 hours. Upload it again to continue." };
+  if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted by the 10-day cleanup. Upload it again to continue." };
   const rows = checkRows(vo);
   const steps = await getSteps(vo.project_id);
   // Only the owner can use a voiceover that failed a rule: by ticking "Use it anyway" or by marking step 2 done.
@@ -553,7 +553,7 @@ export async function startSplice(
   if (!vo || !vo.is_current) return NOT_HERE;
   const ctx = await ctxFor(vo.project_id);
   if (!ctx) return NOT_HERE;
-  if (!vo.wav_path || fileGone(await fileState(vo.wav_path))) return { ok: false, error: "This voiceover was deleted after 24 hours. Upload it again to continue." };
+  if (!vo.wav_path || fileGone(await fileState(vo.wav_path))) return { ok: false, error: "This voiceover was deleted by the 10-day cleanup. Upload it again to continue." };
   const align = await getAlignment(vo.project_id);
   if (!align || align.voiceover_id !== vo.id) return { ok: false, error: "Wait for the sentence timings first." };
   const eff = effectiveSentences(align.sentences, align.overrides);
