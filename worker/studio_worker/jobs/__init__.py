@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import ai, align, assets, edit, llm, music, peaks, render, research, scenes, shorts, system, upload, voice
+from . import ai, align, assets, edit, llm, music, peaks, render, research, scenes, shorts, system, thumbs, upload, voice
 
 Handler = Callable[[Any, dict[str, Any]], dict[str, Any]]
 
@@ -56,6 +56,7 @@ REGISTRY: dict[str, Handler] = {
     "shorts.zip": shorts.zip_all,
     "llm.shorts_pick": shorts.shorts_pick,
     "thumb.check": upload.thumb_check,
+    "thumb.make": thumbs.thumb_make,
     "llm.description_bits": upload.description_bits,
     "upload.pack_zip": upload.pack_zip,
     "youtube.upload": upload.youtube_upload,
@@ -111,6 +112,7 @@ COMPUTE: dict[str, str] = {
     "shorts.zip": "cpu",
     "llm.shorts_pick": "cpu",
     "thumb.check": "cpu",
+    "thumb.make": "cpu",
     "llm.description_bits": "cpu",
     "upload.pack_zip": "cpu",
     "youtube.upload": "cpu",

@@ -10,6 +10,8 @@ import { notify } from "@/lib/notify";
 import { LOOKS, type Look } from "@/lib/channels-core";
 import type { Member } from "@/lib/members";
 import { STAGES } from "@/lib/auto/stages";
+import { projectSpend } from "@/lib/auto/stages/wiring";
+import { readyMessage, type SpendBreakdown } from "@/lib/auto/package-core";
 import {
   MissingTableError,
   PROMPT_MAX,
@@ -236,6 +238,8 @@ export type RunView = {
   createdAt: string;
   finishedAt: string | null;
   events: RunEventView[];
+  /** Once the run is Ready (Phase A6): the same message the owner was sent, with the spend split. Never scheduled. */
+  ready: { titleA: string; message: string; spend: SpendBreakdown } | null;
 };
 
 export type RunCard = { id: string; projectTitle: string; status: RunStatus; statusText: string; stageLabel: string; percent: number; createdAt: string };
@@ -263,6 +267,12 @@ export async function getRunView(runId: string): Promise<RunView | null> {
   ]);
   const p = project.data as { title: string; channel_id: string } | null;
   const channel = p?.channel_id ? await getChannelById(p.channel_id).catch(() => null) : null;
+  let ready: RunView["ready"] = null;
+  if (run.status === "ready") {
+    const [split, titleRow] = await Promise.all([projectSpend(run.project_id), db.from("project_titles").select("title").eq("project_id", run.project_id).eq("slot", "A").maybeSingle()]);
+    const titleA = ((titleRow.data as { title?: string } | null)?.title ?? "").trim() || p?.title || "Your video";
+    ready = { titleA, message: readyMessage(titleA, split, Number(run.cap_inr)), spend: split };
+  }
   return {
     id: run.id,
     projectId: run.project_id,
@@ -289,6 +299,7 @@ export async function getRunView(runId: string): Promise<RunView | null> {
       stageLabel: stageLabelOf(e.stage),
       message: e.message,
     })),
+    ready,
   };
 }
 

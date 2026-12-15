@@ -35,7 +35,7 @@ These are never changed without the owner's say-so.
     | Computer World | Tamil | No | Yes if narration is AI |
 11. Default schedule time 12:00 AM IST. Never schedule two videos on the same channel within 6 hours of each other — warn and suggest the next free slot.
 12. YouTube description chapters: first chapter must be 0:00, at least three chapters, each ≥10 seconds, times taken from the real audio.
-13. Thumbnails are made by the owner in ChatGPT/Gemini and uploaded into the app (up to 3, 1280×720). The app does not generate thumbnails. Three titles + three thumbnails are kept for YouTube's A/B test (set in Studio — the API cannot set A/B tests).
+13. (Changed by the owner 15/12/2026) In an automatic run the app draws 3 thumbnails from the video's real photos plus big text (free, never an AI image). The owner can still upload up to 3 thumbnails made in ChatGPT/Gemini, which replace them (1280×720). Three titles + three thumbnails are kept for YouTube's A/B test (set in Studio — the API cannot set A/B tests).
 14. Subtitles on YouTube go through YouTube's Auto-sync (owner's rule), so the uploader does not push an SRT by default. SRT and burned-in captions remain available as downloads / for Shorts.
 15. Until the YouTube API compliance audit is approved, uploads run in "Studio hand-off" mode (upload pack + Claude/owner uploads via YouTube Studio). Direct API upload is switched on only when the owner ticks "Audit approved" in Settings — videos uploaded by an unaudited API project are locked private with no appeal.
 16. Loudness: master every finished video to about −14 LUFS integrated, true peak −1.5 dB. Video and audio duration must match within 50 ms.

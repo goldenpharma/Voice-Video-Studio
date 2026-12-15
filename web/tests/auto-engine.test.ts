@@ -1,3 +1,4 @@
+import { notBuiltStage } from "@/lib/auto/stages/not-built";
 import { describe, expect, it, vi } from "vitest";
 import {
   LEASE_SECONDS,
@@ -111,13 +112,11 @@ describe("stages", () => {
     expect(nextStage("ready")).toBeNull();
   });
 
-  it("every stage is in the registry; A2 built script, voice and voice check, A3 scenes and scene check, A4 photos, A5 the builds and their checks, the rest still fail as not built yet", async () => {
-    const built: StageId[] = ["script", "voice", "voice_check", "scenes", "scene_check", "photos", "sample", "sample_check", "full", "full_check"];
+  it("every stage is in the registry and every one is built (A2–A6); none is the not-built stub any more", async () => {
     for (const id of STAGE_ORDER) {
       expect(STAGES[id].id).toBe(id);
       expect(STAGES[id].label).toMatch(/^[A-Z]/);
-      if (built.includes(id)) continue;
-      expect(await STAGES[id].start({} as never)).toEqual({ fail: NOT_BUILT_YET });
+      expect(STAGES[id].tryInstead).not.toBe(notBuiltStage(id).tryInstead);
     }
   });
 
@@ -198,11 +197,8 @@ describe("advanceRun", () => {
     expect(hints).toEqual([null, "The script was too short"]);
   });
 
-  it("with the real registry, a run that gets past A2's–A5's stages stops at the first stage not built yet", async () => {
-    const stages = {
-      ...STAGES,
-      ...Object.fromEntries((["script", "voice", "voice_check", "scenes", "scene_check", "photos", "sample", "sample_check", "full", "full_check"] as const).map((id) => [id, instant(id)])),
-    };
+  it("a stage that is not built yet still fails as not built (nothing passes silently)", async () => {
+    const stages = { ...allInstant(), package: notBuiltStage("package") };
     const f = fake(stages);
     expect(await advanceRun(f.deps, "run-1")).toBe("failed");
     expect(f.run()).toMatchObject({ status: "failed", stage: "package" });
