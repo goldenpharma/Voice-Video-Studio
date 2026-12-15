@@ -11,7 +11,6 @@ import { loadJob, startJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
 import { isActive, toView, type JobRow, type JobView } from "@/lib/jobs-core";
 import { failureText } from "@/lib/job-errors";
 import { registerFile } from "@/lib/storage";
-import { getSettings } from "@/lib/settings";
 import { addActivity, type Actor } from "@/lib/steps";
 import { creditLine, licenceOf, SOURCE_NAMES as SEARCH_SOURCE_NAMES, MIN_RESULT_WIDTH, type PhotoResult } from "@/lib/photo-search-core";
 import {
