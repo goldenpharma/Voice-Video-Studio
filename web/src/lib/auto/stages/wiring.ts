@@ -1,0 +1,269 @@
+import "server-only";
+import { studioDb } from "@/lib/supabase/service";
+import { loadJob, startJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
+import { getProject } from "@/lib/projects";
+import { getChannelById } from "@/lib/channels";
+import { getSettings } from "@/lib/settings";
+import { addActivity, getSteps, setStep } from "@/lib/steps";
+import { claudeConnected } from "@/lib/research";
+import { profile } from "@/lib/facts";
+import { quoteClaude } from "@/lib/claude-money";
+import { autoScriptMaxTokens } from "@/lib/claude-core";
+import { guardContent } from "@/lib/content-check-server";
+import { saveProjectScript } from "@/lib/script-save";
+import { generateTake, loadChunks, loadTake, redoChunk, refreshTakeStatus, SAVE_GRACE_MS } from "@/lib/voice-takes";
+import { acceptVoiceover, addVoiceover, checkAgain, getAlignment, getCurrentVoiceover } from "@/lib/voiceovers";
+import { tickStep3, transcriptView } from "@/lib/timings";
+import { getVoiceRow } from "@/lib/voices";
+import { PROVIDERS } from "@/lib/voice-core";
+import { effectiveSentences } from "@/lib/timings-core";
+import { AUTO_PASSED } from "@/lib/auto/voice-check-core";
+import type { Member } from "@/lib/members";
+import type { StageActor, StageContext } from "@/lib/auto/stages-core";
+import type { JobState, ScriptDeps } from "@/lib/auto/stages/script";
+import type { TakeState, VoiceDeps } from "@/lib/auto/stages/voice";
+
+/** Real wiring for the Phase A2 stages (script, voice, voice_check): every call goes through the app's own paths. */
+
+const MEMBER_COLUMNS = "id, email, display_name, role, user_id, active, created_at";
+
+/** The owner who started the run, as a Member (the stages act on their behalf, G6). */
+async function memberOf(actor: StageActor): Promise<Member | null> {
+  if (!actor.id) return null;
+  const { data } = await studioDb().from("members").select(MEMBER_COLUMNS).eq("id", actor.id).maybeSingle();
+  const m = data as Member | null;
+  return m && m.active ? m : null;
+}
+
+const NO_OWNER = "The owner who started this run is no longer a member";
+
+export async function jobState(jobId: string): Promise<JobState> {
+  const job = await loadJob(jobId);
+  if (!job) return { state: "failed", message: "The job is gone" };
+  if (job.status === "queued" || job.status === "running") return { state: "running" };
+  if (job.status === "done") return { state: "done", result: (job.result ?? {}) as Record<string, unknown> };
+  if (job.status === "cancelled") return { state: "failed", message: "The job was stopped" };
+  return { state: "failed", message: job.error_what || "The job failed" };
+}
+
+// ---------------------------------------------------------------- script
+
+export const scriptDeps: ScriptDeps = {
+  async context(projectId) {
+    const p = await getProject(projectId);
+    if (!p || p.archived_at) return null;
+    const ch = await getChannelById(p.channel_id);
+    if (!ch) return null;
+    return { channel: { name: ch.name, wordsPerMinute: ch.words_per_minute || 179 }, title: p.title };
+  },
+  async startScriptJob(ctx, brief) {
+    if (!(await claudeConnected())) return { ok: false, error: NOT_CONNECTED_MESSAGE };
+    const p = await getProject(ctx.projectId);
+    const ch = p ? await getChannelById(p.channel_id) : null;
+    if (!p || !ch) return { ok: false, error: "The video for this run is gone" };
+    const input = { channel: profile(ch), topic: brief.topic, title: brief.title, target_minutes: brief.targetMinutes, hint: brief.hint ?? "" };
+    const maxTokens = autoScriptMaxTokens(brief.targetWords);
+    const quote = await quoteClaude("llm.auto_script", { promptChars: JSON.stringify(input).length + 6000, maxTokens });
+    if (!quote.ok) return { ok: false, error: quote.message };
+    const s = await getSettings();
+    const r = await startJob({
+      type: "llm.auto_script",
+      projectId: ctx.projectId,
+      title: `Script — ${p.title}`.slice(0, 200),
+      input: {
+        ...input,
+        model: quote.prices.model,
+        prices: { in_per_mtok: quote.prices.inPerMtok, out_per_mtok: quote.prices.outPerMtok, search_per_1000: quote.prices.searchPer1000 },
+        usd_inr_rate: s.usd_inr_rate,
+        max_tokens: maxTokens,
+      },
+      keys: ["anthropic_api_key"],
+      spend: quote.spend,
+      actor: ctx.actor,
+    });
+    if (!r.ok) return { ok: false, error: r.message };
+    return { ok: true, jobId: r.jobId };
+  },
+  jobState,
+  async contentCheck(projectId, actor, script) {
+    const g = await guardContent({ projectId, memberId: actor.id || null, fields: [{ where: "the script", text: script }], products: [] });
+    return g.ok ? { ok: true } : { ok: false, error: g.error };
+  },
+  async saveScript(projectId, script, actor, words) {
+    const p = await getProject(projectId);
+    if (!p) throw new Error("The video is gone");
+    await saveProjectScript(p, script, actor, `Claude wrote the script for the automatic video (${words.toLocaleString("en-IN")} words).`);
+  },
+  async saveFacts(projectId, facts) {
+    if (!facts.length) return;
+    const db = studioDb();
+    const { data } = await db.from("fact_items").select("idx, claim").eq("project_id", projectId);
+    const rows = (data ?? []) as { idx: number; claim: string }[];
+    const seen = new Set(rows.map((r) => r.claim.trim().toLowerCase()));
+    let idx = rows.reduce((m, r) => Math.max(m, r.idx), 0) + 1;
+    const fresh = facts.filter((f) => !seen.has(f.claim.toLowerCase()));
+    if (!fresh.length) return;
+    await db
+      .from("fact_items")
+      .insert(fresh.map((f) => ({ project_id: projectId, idx: idx++, claim: f.claim.slice(0, 2000), script_line: f.line.slice(0, 2000), status: "unchecked", source_urls: [] })));
+    await addActivity(projectId, null, `Claude listed ${fresh.length} fact${fresh.length === 1 ? "" : "s"} to check. The automatic video does not check them; open Fact check on the Script tab to check them yourself.`);
+  },
+  async skipFactCheck(projectId, actor, reason) {
+    const s1 = (await getSteps(projectId)).find((s) => s.step_no === 1);
+    if (s1 && (s1.state === "done" || s1.state === "skipped")) return;
+    await setStep(projectId, 1, "skipped", null, { actor, skipReason: reason });
+  },
+};
+
+// ---------------------------------------------------------------- voice
+
+async function takeState(takeId: string): Promise<TakeState | null> {
+  let take = await loadTake(takeId);
+  if (!take) return null;
+  if (take.status === "making" && take.job_id) {
+    // A finished job saves the joined take a moment later; after the grace time, work the status out again.
+    const job = await loadJob(take.job_id);
+    if (job && job.status !== "queued" && job.status !== "running" && job.finished_at && Date.now() - Date.parse(job.finished_at) > SAVE_GRACE_MS) {
+      await refreshTakeStatus(takeId);
+      take = (await loadTake(takeId)) ?? take;
+    }
+  }
+  const chunks = await loadChunks(takeId);
+  return {
+    id: take.id,
+    status: take.status,
+    jobId: take.job_id,
+    hasFull: Boolean(take.wav_path && take.mp3_path),
+    chunks: chunks.map((c) => ({ idx: c.idx, paragraph: c.paragraph, status: c.status, hasAudio: Boolean(c.audio_path) })),
+  };
+}
+
+async function attachTake(ctx: StageContext, takeId: string): Promise<{ ok: true; voiceoverId: string } | { ok: false; error: string }> {
+  const take = await loadTake(takeId);
+  if (!take || take.project_id !== ctx.projectId) return { ok: false, error: "The voice take is missing" };
+  if (!take.wav_path) return { ok: false, error: "The joined voice file is missing" };
+  // Voice Studio's "Use this voiceover" (chooseTake + addVoiceover). The run's own checker stands in for the person
+  // who would accept paragraphs marked "Check this", so the take does not have to be Ready first.
+  const db = studioDb();
+  await db.from("voice_takes").update({ chosen: false }).eq("project_id", ctx.projectId);
+  await db.from("voice_takes").update({ chosen: true }).eq("id", takeId);
+  await addActivity(ctx.projectId, ctx.actor.id || null, `${ctx.actor.name}'s automatic video chose the voiceover from Voice Studio.`);
+  const added = await addVoiceover(ctx.actor, ctx.projectId, {
+    source: "take",
+    takeId,
+    path: take.wav_path,
+    name: `Automatic video voice (${new Date(take.created_at).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" })})`,
+  });
+  if (!added.ok) return { ok: false, error: added.error };
+  if (!added.data?.jobId) return { ok: false, error: added.message ?? "The voice check could not start" };
+  return { ok: true, voiceoverId: added.data.voiceoverId };
+}
+
+export const voiceDeps: VoiceDeps = {
+  async context(projectId) {
+    const p = await getProject(projectId);
+    if (!p || p.archived_at) return null;
+    const ch = await getChannelById(p.channel_id);
+    if (!ch) return null;
+    return { script: p.script_text, language: ch.language, channelVoiceId: ch.default_voice_id };
+  },
+  async pickVoice(ctx, language, channelVoiceId) {
+    const usable = (v: { enabled: boolean; language: string; provider: string; sample_path: string | null } | null) =>
+      Boolean(v && v.enabled && v.language === language && (v.provider !== "chatterbox" || v.sample_path));
+    if (ctx.options.voice_id) {
+      const v = await getVoiceRow(ctx.options.voice_id).catch(() => null);
+      return v && usable(v) ? { id: v.id, name: v.name } : null;
+    }
+    // No voice picked: a free one (owner plan A2: free Kokoro by default).
+    if (channelVoiceId) {
+      const v = await getVoiceRow(channelVoiceId).catch(() => null);
+      if (v && usable(v) && !PROVIDERS[v.provider].paid) return { id: v.id, name: v.name };
+    }
+    const { data } = await studioDb().from("voices").select("id, name, provider, language, enabled, sample_path").eq("enabled", true).eq("language", language).order("name", { ascending: true }).limit(200);
+    const rows = ((data ?? []) as { id: string; name: string; provider: string; language: string; enabled: boolean; sample_path: string | null }[]).filter(
+      (v) => v.provider in PROVIDERS && usable(v) && !PROVIDERS[v.provider as keyof typeof PROVIDERS].paid,
+    );
+    const pick = rows.find((v) => v.provider === "kokoro") ?? rows[0];
+    return pick ? { id: pick.id, name: pick.name } : null;
+  },
+  async makeTake(ctx, req) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    // confirmed: the owner picked the voice (and saw its cost) when starting the run; the per-video cap still applies.
+    const r = await generateTake(me, { script: req.script, voiceId: req.voiceId, language: req.language, settings: {}, projectId: ctx.projectId, confirmed: true });
+    if (!r.ok) return { ok: false, error: r.error };
+    const take = await loadTake(r.takeId);
+    return { ok: true, takeId: r.takeId, jobId: take?.job_id ?? null };
+  },
+  takeState,
+  jobState,
+  async redoChunk(ctx, takeId, idx) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const r = await redoChunk(me, takeId, idx, true);
+    if (!r.ok) return { ok: false, error: r.error };
+    const take = await loadTake(takeId);
+    return { ok: true, jobId: take?.job_id ?? null };
+  },
+  attachTake,
+  async voiceFacts(projectId, targetMinutes) {
+    const vo = await getCurrentVoiceover(projectId);
+    if (!vo) return { state: "failed", message: "The video has no voiceover" };
+    const report = vo.intake_report ?? {};
+    if (vo.job_id) {
+      const job = await loadJob(vo.job_id);
+      if (job && job.status === "failed") return { state: "failed", message: `The voice check did not finish: ${(job.error_what || "it failed").replace(/\.$/, "")}` };
+      if (job && job.status === "cancelled") return { state: "failed", message: "The voice check was stopped" };
+      if (job && (job.status === "queued" || job.status === "running")) return { state: "waiting" };
+      // The check finished but the timing never started (for example no words were heard): nothing more will come.
+      const stale = job?.finished_at ? Date.now() - Date.parse(job.finished_at) > SAVE_GRACE_MS : false;
+      if (job?.type === "voice.intake" && !report.aligned && !report.alignFailed && stale) return { state: "failed", message: "The voice could not be matched to the script (no words were heard)" };
+    }
+    if (vo.intake_status === "checking" && !report.alignFailed) return { state: "waiting" };
+    if (!report.aligned && !report.alignFailed) return { state: "waiting" };
+    const al = await getAlignment(projectId);
+    const sentences = al && al.voiceover_id === vo.id ? effectiveSentences(al.sentences, al.overrides) : [];
+    const chunks = vo.take_id ? await loadChunks(vo.take_id) : [];
+    return {
+      state: "ready",
+      voiceoverId: vo.id,
+      takeId: vo.take_id,
+      facts: {
+        duration: vo.duration_seconds == null ? null : Number(vo.duration_seconds),
+        minSeconds: Number(report.minSeconds ?? 0) || 0,
+        targetMinutes,
+        longSilences: Array.isArray(vo.long_silences) ? vo.long_silences : [],
+        clipPoints: Array.isArray(vo.clip_points) ? vo.clip_points : [],
+        report,
+        sentences: sentences.map((s) => ({ i: s.i, para: s.para, t0: Number(s.t0), t1: Number(s.t1) })),
+        chunks: chunks.map((c) => ({ idx: c.idx, paragraph: c.paragraph, status: c.status })),
+      },
+    };
+  },
+  async checkAgain(ctx) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const vo = await getCurrentVoiceover(ctx.projectId);
+    if (!vo) return { ok: false, error: "The video has no voiceover" };
+    const r = await checkAgain(me, vo.id);
+    if (!r.ok) return { ok: false, error: r.error };
+    return { ok: true, jobId: r.data?.jobId ?? null };
+  },
+  async accept(ctx, voiceoverId, summary) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const r = await acceptVoiceover(me, voiceoverId, true, false, { summary });
+    if (!r.ok) return { ok: false, error: r.error };
+    // Step 3: the clean transcript for subtitles was made by the timing, as for any video.
+    const view = await transcriptView(ctx.projectId);
+    if (!view) return { ok: false, error: "The clean transcript is missing" };
+    const left = view.issues.filter((i) => i.kind === "check").length;
+    await tickStep3(
+      ctx.projectId,
+      { id: me.id, name: me.display_name || me.email },
+      left ? `Clean transcript ready (${left} item${left === 1 ? "" : "s"} left for you to look at). ${AUTO_PASSED}` : `Clean transcript ready, no issues left. ${AUTO_PASSED}`,
+      false,
+    );
+    return { ok: true };
+  },
+};
