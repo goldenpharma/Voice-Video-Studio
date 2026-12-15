@@ -77,25 +77,116 @@ def _jpeg(im: Image.Image) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+# A4: Google's JSON error is read for these known words only (error.status and error.details[].reason). Nothing
+# else from the body is ever copied into a message, a log or the result.
+KNOWN_STATUSES = frozenset(
+    {"PERMISSION_DENIED", "INVALID_ARGUMENT", "UNAUTHENTICATED", "RESOURCE_EXHAUSTED", "NOT_FOUND", "FAILED_PRECONDITION", "UNAVAILABLE", "INTERNAL"}
+)
+KNOWN_REASONS = frozenset(
+    {
+        "API_KEY_SERVICE_BLOCKED",
+        "API_KEY_HTTP_REFERRER_BLOCKED",
+        "API_KEY_IP_ADDRESS_BLOCKED",
+        "API_KEY_ANDROID_APP_BLOCKED",
+        "API_KEY_IOS_APP_BLOCKED",
+        "SERVICE_DISABLED",
+        "API_KEY_INVALID",
+        "API_KEY_EXPIRED",
+        "CONSUMER_SUSPENDED",
+        "BILLING_DISABLED",
+        "RATE_LIMIT_EXCEEDED",
+        "RESOURCE_EXHAUSTED",
+    }
+)
+
+CREDENTIALS = "In Google Cloud → APIs & Services → Credentials → this key"
+OR_GEMINI_KEY = "or add a separate Gemini key (from Google AI Studio) in Settings → Keys"
+
+# code, plain words with the exact fix. The codes are the ones _GeminiCheck treats as "Gemini cannot run".
+REASON_TEXT: dict[str, tuple[str, str]] = {
+    "API_KEY_SERVICE_BLOCKED": (
+        "key_limited",
+        f"Your Google key is limited to some Google services. {CREDENTIALS} → API restrictions, add 'Generative Language API', {OR_GEMINI_KEY}",
+    ),
+    "API_KEY_HTTP_REFERRER_BLOCKED": (
+        "key_limited",
+        f"Your Google key only works from certain websites. {CREDENTIALS} → Application restrictions, choose None, {OR_GEMINI_KEY}",
+    ),
+    "API_KEY_IP_ADDRESS_BLOCKED": (
+        "key_limited",
+        f"Your Google key only works from certain IP addresses, and the studio's worker has no fixed address. {CREDENTIALS} → Application restrictions, choose None, {OR_GEMINI_KEY}",
+    ),
+    "API_KEY_ANDROID_APP_BLOCKED": (
+        "key_limited",
+        f"Your Google key only works from certain apps. {CREDENTIALS} → Application restrictions, choose None, {OR_GEMINI_KEY}",
+    ),
+    "API_KEY_IOS_APP_BLOCKED": (
+        "key_limited",
+        f"Your Google key only works from certain apps. {CREDENTIALS} → Application restrictions, choose None, {OR_GEMINI_KEY}",
+    ),
+    "SERVICE_DISABLED": (
+        "gemini_off",
+        f"Gemini is switched off for this key's project. In Google Cloud → APIs & Services → Library, turn on 'Generative Language API' for that project, {OR_GEMINI_KEY}",
+    ),
+    "API_KEY_INVALID": ("bad_key", "Google says this key is not valid. Copy it again and save it in Settings → Keys"),
+    "API_KEY_EXPIRED": ("bad_key", "Google says this key has expired. Make a new key and save it in Settings → Keys"),
+    "CONSUMER_SUSPENDED": ("bad_key", f"Google has suspended this key's project. Check the project in Google Cloud, {OR_GEMINI_KEY}"),
+    "BILLING_DISABLED": ("gemini_off", f"Billing is switched off for this key's project, so Gemini will not answer. Turn billing on in Google Cloud, {OR_GEMINI_KEY}"),
+}
+PERMISSION_TEXT = (
+    "bad_key",
+    f"Google refused this key for Gemini (permission denied). Check that 'Generative Language API' is turned on for the key's project and allowed for the key ({CREDENTIALS} → API restrictions), {OR_GEMINI_KEY}",
+)
+REFUSED_403_TEXT = (
+    "bad_key",
+    f"Google refused this key for Gemini (403). Check that 'Generative Language API' is allowed for the key ({CREDENTIALS} → API restrictions), {OR_GEMINI_KEY}",
+)
+
+
+def google_error(res: httpx.Response) -> tuple[str, str]:
+    """(status, reason) from Google's JSON error, each kept only when it is a known word, else ""."""
+    try:
+        data = res.json()
+    except Exception:  # noqa: BLE001
+        return "", ""
+    err = data.get("error") if isinstance(data, dict) else None
+    if not isinstance(err, dict):
+        return "", ""
+    status = err.get("status")
+    status = status if isinstance(status, str) and status in KNOWN_STATUSES else ""
+    reason = ""
+    for d in err.get("details") or []:
+        r = d.get("reason") if isinstance(d, dict) else None
+        if isinstance(r, str) and r in KNOWN_REASONS:
+            reason = r
+            break
+    if not reason:
+        # Older answers say only "API key not valid" in the message: read for that one phrase, never copy it.
+        msg = err.get("message")
+        if isinstance(msg, str) and "api key not valid" in msg.lower():
+            reason = "API_KEY_INVALID"
+    return status, reason
+
+
 def _raise_for(res: httpx.Response, model: str) -> None:
-    """Plain reasons for the owner. Response bodies are read only for a known word, never copied out."""
+    """Plain reasons for the owner, each with the exact fix. The body is read only for known words, never copied."""
     code = res.status_code
     if code < 400:
         return
-    try:
-        text = res.text.lower()[:4000]
-    except Exception:  # noqa: BLE001
-        text = ""
-    if "api key not valid" in text or "api_key_invalid" in text or code == 401:
-        raise JobError("bad_key", "Google refused the key")
-    if code == 403 and ("service_disabled" in text or "has not been used" in text or "is disabled" in text):
-        raise JobError("gemini_off", "Gemini is not switched on for this Google key (enable the Generative Language API)")
+    status, reason = google_error(res)
+    if reason in REASON_TEXT:
+        c, why = REASON_TEXT[reason]
+        raise JobError(c, why)
+    if reason in ("RATE_LIMIT_EXCEEDED", "RESOURCE_EXHAUSTED") or status == "RESOURCE_EXHAUSTED" or code == 429:
+        raise JobError("provider_quota", "Gemini's limit was reached")
+    if code == 401 or status == "UNAUTHENTICATED":
+        raise JobError(*REASON_TEXT["API_KEY_INVALID"])
+    if code == 403 and status == "PERMISSION_DENIED":
+        raise JobError(*PERMISSION_TEXT)
     if code == 403:
-        raise JobError("bad_key", "Google refused the key for Gemini (403)")
+        raise JobError(*REFUSED_403_TEXT)
     if code == 404:
         raise JobError("bad_model", f'Google does not know the model "{model}"')
-    if code == 429 or "quota" in text:
-        raise JobError("provider_quota", "Gemini's limit was reached")
     if code >= 500:
         raise JobError("provider_5xx", f"Gemini answered {code}")
     raise JobError("bad_input", f"Gemini did not accept the request ({code})")

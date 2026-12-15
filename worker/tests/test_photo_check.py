@@ -110,6 +110,41 @@ def test_errors_become_plain_codes_without_the_key(status, body, code):
     assert FAKE_KEY not in (e.value.detail or "")
 
 
+LIMITED = "In Google Cloud → APIs & Services → Credentials → this key"
+GEMINI_KEY = "or add a separate Gemini key (from Google AI Studio) in Settings → Keys"
+
+
+@pytest.mark.parametrize(
+    "status, body, code, words",
+    [
+        (403, {"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "API_KEY_SERVICE_BLOCKED"}]}}, "key_limited",
+         "Your Google key is limited to some Google services. " + LIMITED + " → API restrictions, add 'Generative Language API', " + GEMINI_KEY),
+        (403, {"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "API_KEY_HTTP_REFERRER_BLOCKED"}]}}, "key_limited", "Your Google key only works from certain websites."),
+        (403, {"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "API_KEY_IP_ADDRESS_BLOCKED"}]}}, "key_limited", "Your Google key only works from certain IP addresses"),
+        (403, {"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "SERVICE_DISABLED"}]}}, "gemini_off", "Gemini is switched off for this key's project."),
+        (403, {"error": {"status": "PERMISSION_DENIED", "details": [{"@type": "x", "reason": "SOMETHING_NEW"}]}}, "bad_key", "Google refused this key for Gemini (permission denied)."),
+        (400, {"error": {"status": "INVALID_ARGUMENT", "details": [{"reason": "API_KEY_INVALID"}]}}, "bad_key", "Google says this key is not valid."),
+        (403, {"error": {"message": "nope"}}, "bad_key", "Google refused this key for Gemini (403)."),
+        (403, "<html>not json</html>", "bad_key", "Google refused this key for Gemini (403)."),
+    ],
+)
+def test_google_403_reasons_say_the_exact_fix(status, body, code, words):
+    res = httpx.Response(status, json=body) if isinstance(body, dict) else httpx.Response(status, text=body)
+    with pytest.raises(JobError) as e:
+        photo_check.check(img(), "phone", FAKE_KEY, "gemini-2.5-flash", gemini([res]))
+    assert e.value.code == code
+    assert words in e.value.detail
+    assert GEMINI_KEY in e.value.detail or code == "bad_key"
+
+
+def test_only_known_words_are_read_from_the_error_body():
+    body = {"error": {"status": "SECRET_STATUS_" + FAKE_KEY, "message": "project 12345 " + FAKE_KEY, "details": [{"reason": "EVIL_" + FAKE_KEY}]}}
+    assert photo_check.google_error(httpx.Response(403, json=body)) == ("", "")
+    with pytest.raises(JobError) as e:
+        photo_check.check(img(), "phone", FAKE_KEY, "gemini-2.5-flash", gemini([httpx.Response(403, json=body)]))
+    assert FAKE_KEY not in e.value.detail and "12345" not in e.value.detail
+
+
 def run(tmp_path, data, keys=None):
     app = FakeApp(SECRET)
     req = {
@@ -163,7 +198,7 @@ def test_auto_pick_picks_nothing_when_gemini_cannot_be_asked(tmp_path, monkeypat
     assert body["status"] == "done", body
     picks = body["result"]["picks"]
     assert [p["found"] for p in picks] == [False, False]
-    assert any("Gemini photo check could not run (Gemini is not switched on for this Google key" in r for r in picks[0]["reasons"])
+    assert any("Gemini photo check could not run (Gemini is switched off for this key's project" in r for r in picks[0]["reasons"])
     assert body["files"] == []
     assert body["result"]["photo_check"]["looks"] == 0
 

@@ -224,7 +224,7 @@ class _GeminiCheck:
     If Gemini cannot be asked (key, switched off, unknown model, limit), nothing more is picked: a photo is never
     auto-picked unchecked while the check is on."""
 
-    STOPPING = ("bad_key", "gemini_off", "bad_model", "provider_quota", "missing_key")
+    STOPPING = ("bad_key", "key_limited", "gemini_off", "bad_model", "provider_quota", "missing_key")
 
     def __init__(self, ctx: Any, cfg: dict[str, Any], http: Any = None) -> None:
         from ..assets import photo_check
