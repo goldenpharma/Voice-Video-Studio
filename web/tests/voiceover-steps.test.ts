@@ -54,6 +54,16 @@ describe("step wiring", () => {
     expect(step(2)).toMatchObject({ state: "done", summary: "Voiceover is 9:21, no problems" });
   });
 
+  it("an automatic video's pass is recorded as \"Passed the automatic check\" for the owner who started it (A2)", async () => {
+    const owner = { id: "o1", display_name: "Sidfiy", email: "s@example.com", role: "owner" } as never;
+    const r = await acceptVoiceover(owner, VO, true, false, { summary: "Voice is 9:21 (target 9:00), no long silences, no distortion" });
+    expect(r).toMatchObject({ ok: true, message: "Voice is 9:21 (target 9:00), no long silences, no distortion. Passed the automatic check." });
+    const vo = db.rows("voiceovers")[0]!;
+    expect(vo.accepted_by).toBe("o1");
+    expect(vo.intake_report).toMatchObject({ autoCheck: "Passed the automatic check", listened: true });
+    expect(step(2)).toMatchObject({ state: "done", summary: "Voice is 9:21 (target 9:00), no long silences, no distortion. Passed the automatic check", updated_by: "o1" });
+  });
+
   it("a too-short voiceover cannot be accepted", async () => {
     db.rows("voiceovers")[0]!.duration_seconds = 400;
     expect((await acceptVoiceover(me, VO, true)).ok).toBe(false);
