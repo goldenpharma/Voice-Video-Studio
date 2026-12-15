@@ -23,6 +23,7 @@ import {
   type VoiceSettings,
 } from "@/lib/voice-core";
 import { getSettings } from "@/lib/settings";
+import { markTakeDownloaded } from "@/lib/retention";
 
 /** Voice takes: create + generate, redo one paragraph, accept, edit, choose, history, delete. */
 
@@ -83,6 +84,8 @@ export type TakeView = {
   costInr: number;
   hasFull: boolean;
   expiresAt: string | null;
+  /** When the full take was first downloaded; until then it is kept (keep rule 3). */
+  downloadedAt: string | null;
   createdAt: string;
   chunks: ChunkView[];
   job: Pick<JobView, "id" | "status" | "percent" | "message" | "errorWhat" | "errorTry"> | null;
@@ -97,6 +100,8 @@ export type TakeSummary = {
   status: TakeStatus;
   chosen: boolean;
   expiresAt: string | null;
+  /** The full take is kept until downloaded (keep rule 3): true while it has not been. */
+  keptUntilDownloaded: boolean;
 };
 
 type Fail = { ok: false; error: string; reason?: "not_connected" | "cap_reached" | "confirm"; estimateInr?: number };
@@ -424,8 +429,25 @@ export async function takeIdForJob(jobId: string): Promise<string | null> {
 
 // ------------------------------------------------------------------ reading
 
+/**
+ * A finished job saves the joined take a moment after the job itself is marked Done. If that saving step never
+ * happened (it failed quietly), the take would look "being made" forever: after this long, work its status out
+ * from its paragraphs instead.
+ */
+export const SAVE_GRACE_MS = 90_000;
+
+export function takeStuckAfterDone(take: Pick<TakeRow, "status">, job: { status: string; finished_at?: string | null } | null, now = Date.now()): boolean {
+  if (!job || job.status !== "done" || take.status !== "making" || !job.finished_at) return false;
+  const t = new Date(job.finished_at).getTime();
+  return Number.isFinite(t) && now - t > SAVE_GRACE_MS;
+}
+
 /** A job that failed or was stopped leaves its paragraphs unfinished: show them as Failed. */
-async function settleAfterJobEnded(take: TakeRow, chunks: ChunkRow[], job: { status: string } | null): Promise<ChunkRow[]> {
+async function settleAfterJobEnded(take: TakeRow, chunks: ChunkRow[], job: { status: string; finished_at?: string | null } | null): Promise<ChunkRow[]> {
+  if (takeStuckAfterDone(take, job)) {
+    await refreshTakeStatus(take.id);
+    return loadChunks(take.id);
+  }
   if (!job || (job.status !== "failed" && job.status !== "cancelled")) return chunks;
   const open = chunks.filter((c) => c.status === "waiting" || c.status === "making" || c.status === "checking");
   if (!open.length) return chunks;
@@ -444,9 +466,12 @@ export async function getTakeView(member: Member, takeId: string): Promise<TakeV
   if (chunks !== before) take = (await loadTake(takeId)) ?? take;
   const voice = take.voice_id ? await getVoiceRow(take.voice_id) : null;
   let expiresAt: string | null = null;
+  let downloadedAt: string | null = null;
   if (take.mp3_path) {
-    const { data } = await studioDb().from("media_files").select("expires_at").eq("path", take.mp3_path).maybeSingle();
-    expiresAt = (data as { expires_at: string | null } | null)?.expires_at ?? null;
+    const { data } = await studioDb().from("media_files").select("expires_at, downloaded_at").eq("path", take.mp3_path).maybeSingle();
+    const row = data as { expires_at: string | null; downloaded_at?: string | null } | null;
+    expiresAt = row?.expires_at ?? null;
+    downloadedAt = row?.downloaded_at ?? null;
   }
   const jv = jobRow ? toView(jobRow) : null;
   return {
@@ -463,6 +488,7 @@ export async function getTakeView(member: Member, takeId: string): Promise<TakeV
     costInr: Number(take.cost_inr) || 0,
     hasFull: Boolean(take.wav_path && take.mp3_path),
     expiresAt,
+    downloadedAt,
     createdAt: take.created_at,
     chunks: chunks.map(chunkView),
     job: jv ? { id: jv.id, status: jv.status, percent: jv.percent, message: jv.message, errorWhat: jv.errorWhat, errorTry: jv.errorTry } : null,
@@ -480,10 +506,12 @@ export async function listTakes(member: Member, projectId: string | null, limit 
   const db = studioDb();
   const [voices, files] = await Promise.all([
     voiceIds.length ? db.from("voices").select("id, name").in("id", voiceIds) : Promise.resolve({ data: [] }),
-    rowsByPath(paths, (batch) => db.from("media_files").select("path, expires_at").in("path", batch)).then((data) => ({ data })),
+    rowsByPath(paths, (batch) => db.from("media_files").select("path, expires_at, downloaded_at").is("deleted_at", null).in("path", batch)).then((data) => ({ data })),
   ]);
   const names = new Map(((voices.data ?? []) as { id: string; name: string }[]).map((v) => [v.id, v.name]));
-  const expiry = new Map(((files.data ?? []) as { path: string; expires_at: string | null }[]).map((f) => [f.path, f.expires_at]));
+  const fileRows = (files.data ?? []) as { path: string; expires_at: string | null; downloaded_at?: string | null }[];
+  const expiry = new Map(fileRows.map((f) => [f.path, f.expires_at]));
+  const notDownloaded = new Set(fileRows.filter((f) => !f.downloaded_at).map((f) => f.path));
   return takes.map((t) => {
     const words = t.script_text.split(/\s+/).filter(Boolean);
     return {
@@ -495,16 +523,35 @@ export async function listTakes(member: Member, projectId: string | null, limit 
       status: t.status,
       chosen: t.chosen,
       expiresAt: t.mp3_path ? (expiry.get(t.mp3_path) ?? null) : null,
+      keptUntilDownloaded: Boolean(t.mp3_path && notDownloaded.has(t.mp3_path)),
     };
   });
 }
 
-/** One-hour link to play or download the take or one paragraph. Null when the file is gone. */
-export async function takeAudioUrl(member: Member, takeId: string, which: "mp3" | "wav" | "chunk", idx?: number): Promise<string | null> {
+/** File name for a downloaded take: "voiceover-15-12-2026-ab12cd34.mp3". */
+export function takeFileName(take: Pick<TakeRow, "id" | "created_at">, ext: "mp3" | "wav"): string {
+  const d = new Date(take.created_at);
+  const day = Number.isNaN(d.getTime())
+    ? "take"
+    : d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric" }).replace(/\//g, "-");
+  return `voiceover-${day}-${take.id.slice(0, 8)}.${ext}`;
+}
+
+/**
+ * One-hour link to play or download the take or one paragraph. Null when the file is gone.
+ * `download` (Download MP3 / WAV): the link saves the file, and the take counts as downloaded, so the keep rule
+ * that holds a take until it is downloaded lets go of it (CLAUDE.md rule 6).
+ */
+export async function takeAudioUrl(member: Member, takeId: string, which: "mp3" | "wav" | "chunk", idx?: number, download = false): Promise<string | null> {
   const take = await loadTake(takeId);
   if (!take || !canSeeTake(take, member)) return null;
-  if (which === "mp3") return signedUrlForPath(take.mp3_path);
-  if (which === "wav") return signedUrlForPath(take.wav_path);
+  if (which === "mp3" || which === "wav") {
+    const path = which === "mp3" ? take.mp3_path : take.wav_path;
+    if (!download) return signedUrlForPath(path);
+    const url = await signedUrlForPath(path, takeFileName(take, which));
+    if (url) await markTakeDownloaded([take.mp3_path, take.wav_path], member.id).catch(() => null);
+    return url;
+  }
   const chunk = (await loadChunks(takeId)).find((c) => c.idx === idx);
   return signedUrlForPath(chunk?.audio_path ?? null);
 }

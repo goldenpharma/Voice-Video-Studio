@@ -305,3 +305,87 @@ describe("change a finished take", () => {
     expect(await takes.listTakes({ ...EDITOR, id: "someone-else" }, null)).toEqual([]);
   });
 });
+
+/**
+ * Bug 15/12/2026: all paragraphs showed Good but no full take or Download MP3 appeared, and a reload lost it.
+ * The job is marked Done a moment before the joined take is saved; the screen stopped checking in between.
+ * Owner asked that a finished take stays until it is downloaded.
+ */
+describe("finished take is shown and kept until downloaded", () => {
+  async function doneTake() {
+    const { take, job } = await madeTake();
+    await handlers.onVoiceComplete(job as never, {
+      take_id: take.id,
+      chunks: [
+        { idx: 0, status: "good", audio_path: `${F}/voice_chunk/a.wav`, md5: "a" },
+        { idx: 1, status: "good", audio_path: `${F}/voice_chunk/b.wav`, md5: "b" },
+      ],
+      wav_path: `${F}/voice_wav/t.wav`,
+      mp3_path: `${F}/voice_mp3/t.mp3`,
+      duration: 3,
+    });
+    db.rows("jobs")[0]!.status = "done";
+    const future = new Date(Date.now() + 10 * 86400_000).toISOString();
+    db.rows("media_files").push(
+      { id: "f-mp3", path: `${F}/voice_mp3/t.mp3`, kind: "voice_mp3", project_id: PROJECT, expires_at: future, deleted_at: null, downloaded_at: null },
+      { id: "f-wav", path: `${F}/voice_wav/t.wav`, kind: "voice_wav", project_id: PROJECT, expires_at: future, deleted_at: null, downloaded_at: null },
+    );
+    return take;
+  }
+
+  it("a finished take is ready with its full audio", async () => {
+    const take = await doneTake();
+    const view = await takes.getTakeView(EDITOR, take.id);
+    expect(view).toMatchObject({ status: "ready", hasFull: true, downloadedAt: null });
+  });
+
+  it("Play does not count as a download; Download MP3 gives a saving link and marks the take downloaded", async () => {
+    const take = await doneTake();
+    const play = await takes.takeAudioUrl(EDITOR, take.id, "mp3");
+    expect(play).toBe(`https://signed/${F}/voice_mp3/t.mp3`);
+    expect(db.rows("media_files").every((f) => !f.downloaded_at)).toBe(true);
+    expect((await takes.listTakes(EDITOR, PROJECT))[0]!.keptUntilDownloaded).toBe(true);
+
+    const url = await takes.takeAudioUrl(EDITOR, take.id, "mp3", undefined, true);
+    expect(url).toMatch(/\?download=voiceover-\d{2}-\d{2}-\d{4}-[0-9a-f]{8}\.mp3$/);
+    expect(db.rows("media_files").map((f) => [f.id, Boolean(f.downloaded_at), f.downloaded_by])).toEqual([
+      ["f-mp3", true, EDITOR.id],
+      ["f-wav", true, EDITOR.id],
+    ]);
+    expect((await takes.getTakeView(EDITOR, take.id))?.downloadedAt).toBeTruthy();
+    expect((await takes.listTakes(EDITOR, PROJECT))[0]!.keptUntilDownloaded).toBe(false);
+  });
+
+  it("a deleted file gives no link and is not marked downloaded", async () => {
+    const take = await doneTake();
+    for (const f of db.rows("media_files")) f.deleted_at = new Date().toISOString();
+    expect(await takes.takeAudioUrl(EDITOR, take.id, "mp3", undefined, true)).toBeNull();
+    expect(db.rows("media_files").every((f) => !f.downloaded_at)).toBe(true);
+  });
+
+  it("a take whose saving step never happened does not stay 'being made' forever", async () => {
+    const { take } = await madeTake();
+    for (const c of db.rows("voice_chunks")) Object.assign(c, { status: "good", audio_path: `${F}/voice_chunk/${c.idx}.wav` });
+    const job = db.rows("jobs")[0]!;
+    job.status = "done";
+    job.finished_at = new Date().toISOString();
+    // Just finished: still saving, nothing changes.
+    expect((await takes.getTakeView(EDITOR, take.id))?.status).toBe("making");
+    job.finished_at = new Date(Date.now() - takes.SAVE_GRACE_MS - 1000).toISOString();
+    expect((await takes.getTakeView(EDITOR, take.id))?.status).toBe("review");
+  });
+
+  it("takeStuckAfterDone only after the grace time, only for a Done job and a take still Making", () => {
+    const now = Date.parse("2026-12-15T12:00:00Z");
+    const old = new Date(now - takes.SAVE_GRACE_MS - 1).toISOString();
+    expect(takes.takeStuckAfterDone({ status: "making" }, { status: "done", finished_at: old }, now)).toBe(true);
+    expect(takes.takeStuckAfterDone({ status: "making" }, { status: "done", finished_at: new Date(now - 1000).toISOString() }, now)).toBe(false);
+    expect(takes.takeStuckAfterDone({ status: "ready" }, { status: "done", finished_at: old }, now)).toBe(false);
+    expect(takes.takeStuckAfterDone({ status: "making" }, { status: "running", finished_at: null }, now)).toBe(false);
+    expect(takes.takeStuckAfterDone({ status: "making" }, null, now)).toBe(false);
+  });
+
+  it("download file name uses the IST date", () => {
+    expect(takes.takeFileName({ id: "e8ff1532-4491-40f0-be13-9610c52e7e5f", created_at: "2026-12-15T20:00:00Z" }, "mp3")).toBe("voiceover-16-12-2026-e8ff1532.mp3");
+  });
+});
