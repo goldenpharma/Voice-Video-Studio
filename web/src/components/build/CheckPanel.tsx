@@ -191,7 +191,10 @@ export function CheckPanel({ projectId, data, isOwner, workerOn, readOnly }: Pro
                   }}
                   data-testid={`tick-${m.key}`}
                 />
-                {m.label}
+                <span className="min-w-0">
+                  {m.label}
+                  {ticks.get(m.key)?.override_reason ? <span className="block text-xs text-zinc-500 dark:text-zinc-400">{ticks.get(m.key)!.override_reason}</span> : null}
+                </span>
               </label>
             </li>
           ))}

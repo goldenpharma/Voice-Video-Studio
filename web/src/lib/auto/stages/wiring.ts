@@ -27,9 +27,13 @@ import { applyScenePlanJob, approveScenePlan, autoSceneFacts, projectCharacterSt
 import type { PhotoDeps } from "@/lib/auto/stages/photos";
 import { autoPhotoFacts, NOTHING_TO_FIND, startAutoPick, syncAssetJob } from "@/lib/assets";
 import { judgeScenePlan, sceneFailureText } from "@/lib/auto/scene-check-core";
+import type { BuildDeps } from "@/lib/auto/stages/build";
+import { emptyScenes, sceneName } from "@/lib/auto/photos-core";
+import { approveSample, autoRenderState, autoStartRender, markQcDone } from "@/lib/render";
 
 /**
- * Real wiring for the Phase A2 stages (script, voice, voice_check) and the Phase A3 stages (scenes, scene_check):
+ * Real wiring for the Phase A2 stages (script, voice, voice_check), the Phase A3 stages (scenes, scene_check), the
+ * Phase A4 stage (photos) and the Phase A5 stages (sample, sample_check, full, full_check):
  * every call goes through the app's own paths.
  */
 
@@ -347,5 +351,76 @@ export const photoDeps: PhotoDeps = {
   },
   async done(ctx, summary) {
     await addActivity(ctx.projectId, ctx.actor.id || null, `${ctx.actor.name}'s automatic video found the photos: ${summary.charAt(0).toLowerCase()}${summary.slice(1)}`);
+  },
+};
+
+// ---------------------------------------------------------------- build (Phase A5)
+
+async function runNote(ctx: StageContext, stage: string, message: string): Promise<void> {
+  await studioDb().from("auto_run_events").insert({ run_id: ctx.runId, stage, kind: "note", message: message.slice(0, 1000) });
+}
+
+export const buildDeps: BuildDeps = {
+  async fillMissingPhotos(ctx) {
+    const facts = await autoPhotoFacts(ctx.projectId);
+    let reopened = false;
+    for (const s of emptyScenes(facts.slots)) {
+      const r = await photoDeps.switchToDrawn(ctx, s.sceneId);
+      if (!r.ok) return { ok: false, error: `${sceneName(s)} has no photo and could not be switched to a drawn scene: ${r.error.replace(/\.$/, "")}` };
+      reopened = reopened || r.reopened;
+      await runNote(ctx, "sample", `${sceneName(s)} still had no photo, so it is now a drawn scene (the sample and the full video cannot use a “Photo missing” card).`);
+    }
+    if (reopened) {
+      const again = await photoDeps.approveAgain(ctx);
+      if (!again.ok) return { ok: false, error: `The scenes switched to drawn scenes did not pass the scene check: ${again.error.replace(/\.$/, "")}` };
+    }
+    return { ok: true };
+  },
+  async startBuild(ctx, kind) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const r = await autoStartRender(me, ctx.projectId, kind);
+    if (!r.ok) return { ok: false, error: r.error };
+    return { ok: true, renderId: r.data.renderId, jobId: r.data.jobId };
+  },
+  async buildState(ctx, kind, renderId) {
+    const b = await autoRenderState(ctx.projectId, kind, renderId);
+    if (b.state !== "ready") return b.state === "building" ? { state: "building" } : { state: "failed", message: b.message };
+    const r = b.render;
+    return {
+      state: "ready",
+      renderId: r.id,
+      facts: {
+        kind,
+        status: r.status,
+        hasFile: Boolean(r.video_path),
+        lufs: r.lufs,
+        truePeakDb: r.true_peak_db,
+        durationVideo: r.duration_video,
+        durationAudio: r.duration_audio,
+        tEnd: r.t_end,
+        autoChecks: r.auto_checks,
+        missingMedia: b.missingMedia,
+        minSeconds: kind === "full" ? b.minSeconds : 0,
+      },
+    };
+  },
+  async approveSample(ctx, renderId, summary) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    // Already approved (a try that stopped right after approving): nothing more to do.
+    const b = await autoRenderState(ctx.projectId, "sample", renderId);
+    const s5 = (await getSteps(ctx.projectId)).find((s) => s.step_no === 5);
+    if (b.state === "ready" && b.render.status === "approved" && s5?.state === "done") return { ok: true };
+    const r = await approveSample(me, ctx.projectId, { summary, renderId });
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
+  },
+  async passQualityCheck(ctx, renderId, summary) {
+    const me = await memberOf(ctx.actor);
+    if (!me) return { ok: false, error: NO_OWNER };
+    const s7 = (await getSteps(ctx.projectId)).find((s) => s.step_no === 7);
+    if (s7?.state === "done") return { ok: true };
+    const r = await markQcDone(me, ctx.projectId, { summary, renderId });
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
   },
 };
