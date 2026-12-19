@@ -7,6 +7,7 @@ import { cn } from "@/components/ui/cn";
 import { formatDuration, formatExpiresIn } from "@/lib/format";
 import type { TakeView } from "@/lib/voice-takes";
 import { chooseTakeAction, takeAudioAction } from "@/app/(app)/voice/actions";
+import { saveFromUrl } from "@/lib/save-file";
 import { Waveform } from "./Waveform";
 
 /** Full-take player with waveform, downloads and (in a project) "Use this voiceover". */
@@ -51,8 +52,8 @@ export function TakePlayer({ take, inProject, onChosen }: { take: TakeView; inPr
 
   const download = (which: "mp3" | "wav") =>
     start(async () => {
-      const r = await takeAudioAction({ takeId: take.id, which });
-      if (r.ok && r.data) window.open(r.data.url, "_blank", "noopener");
+      const r = await takeAudioAction({ takeId: take.id, which, download: true });
+      if (r.ok && r.data) saveFromUrl(r.data.url);
       else if (!r.ok) toast(r.error, "error");
     });
 

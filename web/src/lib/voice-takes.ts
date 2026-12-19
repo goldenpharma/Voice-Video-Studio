@@ -8,6 +8,7 @@ import { getProject } from "@/lib/projects";
 import { voiceMoney } from "@/lib/voice-money";
 import { getVoiceRow, listPronunciations, providerConnections, signedUrlForPath, deleteStoredFiles, type VoiceRow } from "@/lib/voices";
 import { chunkScript } from "@/lib/voice-chunking";
+import { downloadFileName, stemFromScript } from "@/lib/audio-download-core";
 import {
   MAX_SCRIPT_CHARS,
   PROVIDERS,
@@ -500,11 +501,13 @@ export async function listTakes(member: Member, projectId: string | null, limit 
 }
 
 /** One-hour link to play or download the take or one paragraph. Null when the file is gone. */
-export async function takeAudioUrl(member: Member, takeId: string, which: "mp3" | "wav" | "chunk", idx?: number): Promise<string | null> {
+export async function takeAudioUrl(member: Member, takeId: string, which: "mp3" | "wav" | "chunk", idx?: number, download = false): Promise<string | null> {
   const take = await loadTake(takeId);
   if (!take || !canSeeTake(take, member)) return null;
-  if (which === "mp3") return signedUrlForPath(take.mp3_path);
-  if (which === "wav") return signedUrlForPath(take.wav_path);
+  // download: the link saves the file with a readable name instead of playing it in the browser.
+  const name = (ext: string) => (download ? downloadFileName(stemFromScript(take.script_text), ext) : undefined);
+  if (which === "mp3") return signedUrlForPath(take.mp3_path, name("mp3"));
+  if (which === "wav") return signedUrlForPath(take.wav_path, name("wav"));
   const chunk = (await loadChunks(takeId)).find((c) => c.idx === idx);
   return signedUrlForPath(chunk?.audio_path ?? null);
 }

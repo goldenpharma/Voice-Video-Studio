@@ -123,13 +123,13 @@ export async function setFavourite(memberId: string, voiceId: string, on: boolea
 }
 
 /** A short-lived link for a stored file by its storage path, if it still exists (signed for 1 hour). */
-export async function signedUrlForPath(path: string | null): Promise<string | null> {
+export async function signedUrlForPath(path: string | null, downloadName?: string): Promise<string | null> {
   if (!path) return null;
   const db = studioDb();
   const { data } = await db.from("media_files").select("id, deleted_at, expires_at").eq("path", path).maybeSingle();
   const row = data as { deleted_at: string | null; expires_at: string | null } | null;
   if (!row || row.deleted_at || (row.expires_at && new Date(row.expires_at).getTime() <= Date.now())) return null;
-  const s = await db.bucket().createSignedUrl(path, 3600);
+  const s = downloadName ? await db.bucket().createSignedUrl(path, 3600, { download: downloadName }) : await db.bucket().createSignedUrl(path, 3600);
   if (s.error || !s.data) return null;
   await logTransfer({ who: "browser", path });
   return s.data.signedUrl;

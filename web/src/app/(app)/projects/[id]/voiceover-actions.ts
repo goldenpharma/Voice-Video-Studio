@@ -8,6 +8,7 @@ import { publicSupabaseEnv } from "@/lib/env";
 import { createUploadUrl } from "@/lib/storage";
 import { getProject } from "@/lib/projects";
 import { VOICEOVER_TYPES, checkVoiceoverFile } from "@/lib/projects-core";
+import { audioExt, downloadFileName } from "@/lib/audio-download-core";
 import {
   acceptVoiceover,
   addUploadedVoiceover,
@@ -160,6 +161,21 @@ export async function replaceLineAction(voiceoverId: string, sentenceIndex: numb
     return r.ok ? { ok: true, data: r.data, message: "Replacing the line. The voiceover is checked again when it is done." } : fail(r.error);
   } catch {
     return fail("Could not start the replacement. Try again.");
+  }
+}
+
+/** A 1-hour link that saves the voiceover as a file (to use in another platform): the original upload or the WAV copy. */
+export async function voiceoverDownloadAction(voiceoverId: string, which: "original" | "wav"): Promise<ActionResult<{ url: string }>> {
+  await requireMember();
+  try {
+    const vo = await forVoiceover(voiceoverId);
+    if (!vo) return fail("That voiceover is not here.");
+    const path = which === "wav" ? vo.wav_path : vo.original_path;
+    const name = downloadFileName(vo.name, which === "wav" ? "wav" : audioExt(vo.original_path));
+    const url = await signedUrlFor(path, name);
+    return url ? { ok: true, data: { url } } : fail("This voiceover was deleted after 24 hours. Upload it again to continue.");
+  } catch {
+    return fail("Could not prepare the download. Try again.");
   }
 }
 

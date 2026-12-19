@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useCallback, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Info, Loader2, Mic, Pause, Play, RefreshCw, UploadCloud, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Info, Loader2, Mic, Pause, Play, RefreshCw, UploadCloud, XCircle } from "lucide-react";
 import { Button, Card, CardHint, CardTitle, Dialog, NotConnected, useToast } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { JobProgress } from "@/components/jobs/JobProgress";
 import { Waveform } from "@/components/voice/Waveform";
 import { formatDuration, formatExpiresIn } from "@/lib/format";
 import { checkVoiceoverFile } from "@/lib/projects-core";
+import { audioExt } from "@/lib/audio-download-core";
+import { saveFromUrl } from "@/lib/save-file";
 import { isActive, type JobView } from "@/lib/jobs-core";
 import { VOICEOVER_EXPIRED, canAccept, checkRows, statusLine, type CheckRow, type RowLevel, type VoiceoverRow } from "@/lib/voiceover-core";
 import {
@@ -21,6 +23,7 @@ import {
   prepareVoiceoverAction,
   replaceLineAction,
   voiceoverAudioAction,
+  voiceoverDownloadAction,
 } from "@/app/(app)/projects/[id]/voiceover-actions";
 import { UploadDrop } from "./UploadDrop";
 
@@ -286,6 +289,14 @@ export function VoiceoverPanel({ projectId, isOwner, workerOn, canMakeLine, view
     );
   }
 
+  /** Saves the voiceover as a file, to use in any other platform. */
+  const download = (which: "original" | "wav") =>
+    start(async () => {
+      const r = await voiceoverDownloadAction(vo.id, which);
+      if (r.ok && r.data) saveFromUrl(r.data.url);
+      else if (!r.ok) toast(r.error, "error");
+    });
+
   const rows = checkRows(vo);
   const anyWarn = rows.some((r) => r.level === "warn");
   const failedRule = rows.some((r) => r.level === "bad");
@@ -350,6 +361,18 @@ export function VoiceoverPanel({ projectId, isOwner, workerOn, canMakeLine, view
           <Button variant="secondary" onClick={() => setShowUpload((s) => !s)}>
             <UploadCloud className="h-4 w-4" aria-hidden /> Replace voiceover
           </Button>
+          {!view!.expired ? (
+            <>
+              <Button variant="secondary" onClick={() => download("original")} disabled={pending} data-testid="voiceover-download">
+                <Download className="h-4 w-4" aria-hidden /> Download {audioExt(vo.original_path).toUpperCase()}
+              </Button>
+              {vo.wav_path && audioExt(vo.original_path) !== "wav" ? (
+                <Button variant="secondary" onClick={() => download("wav")} disabled={pending} data-testid="voiceover-download-wav">
+                  <Download className="h-4 w-4" aria-hidden /> Download WAV
+                </Button>
+              ) : null}
+            </>
+          ) : null}
           {workerOn ? (
             <Button variant="secondary" onClick={checkAgain} loading={pending} disabled={view!.expired || Boolean(activeJob && view?.job && isActive(view.job.status))}>
               <RefreshCw className="h-4 w-4" aria-hidden /> Check again

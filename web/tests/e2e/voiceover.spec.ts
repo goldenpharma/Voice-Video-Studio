@@ -100,6 +100,8 @@ test("voice tab shows the five-row check and accepting needs the listened tick",
   await expect(card.getByText("3.2 s of silence at 0:31")).toBeVisible();
   await expect(card.getByText("−17.4 LUFS (will be evened out in the final video)")).toBeVisible();
   await expectNoSideScroll(page);
+  // The voiceover can be saved as a file, to use in any other platform.
+  await expect(page.getByTestId("voiceover-download")).toBeVisible();
   const accept = page.getByRole("button", { name: "Accept voiceover" });
   await expect(accept).toBeDisabled();
   await page.getByRole("checkbox", { name: "I have listened to these" }).check();

@@ -104,10 +104,10 @@ export async function listTakesAction(projectId: string | null): Promise<ActionR
 }
 
 /** A one-hour link to play or download (never a storage path). */
-export async function takeAudioAction(raw: { takeId: string; which: "mp3" | "wav" | "chunk"; idx?: number }): Promise<ActionResult<{ url: string }>> {
+export async function takeAudioAction(raw: { takeId: string; which: "mp3" | "wav" | "chunk"; idx?: number; download?: boolean }): Promise<ActionResult<{ url: string }>> {
   const member = await requireMember();
   if (!UUID.test(raw.takeId) || !["mp3", "wav", "chunk"].includes(raw.which)) return fail("That file is not here.");
-  const url = await takeAudioUrl(member, raw.takeId, raw.which, raw.idx);
+  const url = await takeAudioUrl(member, raw.takeId, raw.which, raw.idx, raw.download === true);
   return url ? { ok: true, data: { url } } : fail("This file was deleted after 24 hours. Make the voiceover again.");
 }
 
