@@ -1,6 +1,6 @@
 # Sidfiy Studio
 
-Private voiceover + video studio (repo: voice-video-studio). See `CLAUDE.md` for the rules and `docs/plans/roadmap.md` for the phases.
+Voiceover + video studio for Sidfiy and his team (repo: voice-video-studio). See `CLAUDE.md` for the rules and `docs/plans/roadmap.md` for the phases.
 
 ```
 web/                   Next.js app (Vercel root directory = web)
