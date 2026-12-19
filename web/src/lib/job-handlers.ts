@@ -13,7 +13,7 @@ import { onMusicComplete, onPeaksComplete, onRenderComplete, onRenderProgress } 
 import { onAiComplete } from "@/lib/ai";
 import { onEditExportComplete, onEditIngestComplete, onEditRevoiceComplete } from "@/lib/text-edits";
 import { onShortsFindComplete, onShortsPickComplete, onShortsRenderComplete, onShortsZipComplete } from "@/lib/shorts";
-import { onBitsComplete, onThumbCheckComplete, onThumbCheckFailed, onTitlesJobComplete } from "@/lib/upload-pack";
+import { onBitsComplete, onThumbCheckComplete, onThumbCheckFailed, onThumbMakeComplete, onTitlesJobComplete } from "@/lib/upload-pack";
 import { onPackZipComplete, onYoutubeUploadComplete, onYoutubeUploadFailed } from "@/lib/uploads";
 
 /**
@@ -63,6 +63,7 @@ export const JOB_COMPLETE_HANDLERS: Record<string, (job: JobRow, result: Record<
   "shorts.render": onShortsRenderComplete,
   "shorts.zip": onShortsZipComplete,
   "thumb.check": onThumbCheckComplete,
+  "thumb.make": onThumbMakeComplete,
   "llm.description_bits": onBitsComplete,
   "upload.pack_zip": onPackZipComplete,
   "youtube.upload": onYoutubeUploadComplete,

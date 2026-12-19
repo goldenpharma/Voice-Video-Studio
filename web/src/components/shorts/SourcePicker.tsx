@@ -20,7 +20,7 @@ export function SourcePicker({ cards, workerOn, isOwner }: { cards: SourceCard[]
           Choose a video
         </h2>
         {cards.length === 0 ? (
-          <EmptyState className="mt-3" icon={<Film className="h-7 w-7" aria-hidden />} text="No finished videos right now. Build a video first — videos are kept for 24 hours." />
+          <EmptyState className="mt-3" icon={<Film className="h-7 w-7" aria-hidden />} text="No finished videos right now. Build a video first — videos are kept for 10 days." />
         ) : (
           <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {cards.map((c) => (

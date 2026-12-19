@@ -59,7 +59,7 @@ export function MediaLibrary({
       </div>
       {filter.saved ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-300">
-          Photos kept for future videos: {savedCount} of {savedLimit}. These are not deleted after 24 hours. To use one, open a video’s Photos tab and press “Pick from Saved images”, or press “Use in a project” here.
+          Photos kept for future videos: {savedCount} of {savedLimit}. These are not deleted by the 10-day cleanup. To use one, open a video’s Photos tab and press “Pick from Saved images”, or press “Use in a project” here.
         </p>
       ) : null}
       <Card className="space-y-3">
@@ -95,7 +95,7 @@ export function MediaLibrary({
             </select>
           </label>
         </div>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">Files are deleted 24 hours after they are made. The record (title, credit, licence, numbers) is kept.</p>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">Files are deleted 10 days after they are made. The record (title, credit, licence, numbers) is kept.</p>
       </Card>
 
       <Card>
@@ -237,7 +237,7 @@ function LibraryCard({ item, isOwner, workerOn, onUse, onChanged }: { item: Libr
       </div>
       {item.saved && confirmUnsave ? (
         <div className="space-y-2 rounded-lg bg-zinc-100 p-3 text-sm dark:bg-zinc-800/60">
-          <p>Remove it from Saved images? Its file is deleted in 24 hours, also from videos that still use it.</p>
+          <p>Remove it from Saved images? Its file is deleted in 10 days, also from videos that still use it.</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="danger" disabled={busy} onClick={() => void save(false)}>
               Yes, remove

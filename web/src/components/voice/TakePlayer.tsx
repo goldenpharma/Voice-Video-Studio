@@ -7,7 +7,6 @@ import { cn } from "@/components/ui/cn";
 import { formatDuration, formatExpiresIn } from "@/lib/format";
 import type { TakeView } from "@/lib/voice-takes";
 import { chooseTakeAction, takeAudioAction } from "@/app/(app)/voice/actions";
-import { saveFromUrl } from "@/lib/save-file";
 import { Waveform } from "./Waveform";
 
 /** Full-take player with waveform, downloads and (in a project) "Use this voiceover". */
@@ -50,11 +49,16 @@ export function TakePlayer({ take, inProject, onChosen }: { take: TakeView; inPr
       await a.play().catch(() => toast("Could not play the audio.", "error"));
     });
 
+  const [downloaded, setDownloaded] = useState(Boolean(take.downloadedAt));
+  useEffect(() => setDownloaded(Boolean(take.downloadedAt)), [take.id, take.downloadedAt]);
+
   const download = (which: "mp3" | "wav") =>
     start(async () => {
       const r = await takeAudioAction({ takeId: take.id, which, download: true });
-      if (r.ok && r.data) saveFromUrl(r.data.url);
-      else if (!r.ok) toast(r.error, "error");
+      if (r.ok && r.data) {
+        saveFile(r.data.url);
+        setDownloaded(true);
+      } else if (!r.ok) toast(r.error, "error");
     });
 
   const choose = () =>
@@ -66,7 +70,7 @@ export function TakePlayer({ take, inProject, onChosen }: { take: TakeView; inPr
       } else toast(r.error, "error");
     });
 
-  const exp = formatExpiresIn(take.expiresAt);
+  const exp = downloaded ? formatExpiresIn(take.expiresAt) : { text: "Kept until you download it", soon: false };
   return (
     <Card className="space-y-3" data-testid="take-player">
       <div className="flex items-center gap-3">
@@ -115,4 +119,15 @@ export function TakePlayer({ take, inProject, onChosen }: { take: TakeView; inPr
       </div>
     </Card>
   );
+}
+
+/** Saves the file through a link (a pop-up opened after a wait is often blocked, and an MP3 would just play). */
+function saveFile(url: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.rel = "noopener";
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }

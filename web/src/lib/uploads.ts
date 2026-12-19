@@ -49,7 +49,7 @@ import {
  *   database call per channel (studio.claim_publish_slot), so two approvals at once cannot both take close slots.
  * - Rule 15: Studio hand-off unless "Audit approved" is on; the direct upload job is refused by lib/jobs otherwise.
  * - Rules 13 and 14: the direct upload sends title A and thumbnail A only (B and C stay for the Studio A/B test) and no
- *   captions (Auto-sync in Studio). Rule 6: the pack must be used before the video is deleted after 24 hours.
+ *   captions (Auto-sync in Studio). Rule 6: the pack must be used before the video is deleted by the 10-day cleanup.
  */
 
 type Fail = { ok: false; error: string; reason?: "not_connected" | "clash" };
@@ -559,7 +559,7 @@ export async function approveSchedule(member: Member, projectId: string, atIso: 
   if (missing.length) return { ok: false, error: `The pack is not finished: ${missing[0]!.text}` };
   const video = await finalVideo(projectId);
   if (!video) return { ok: false, error: "There is no finished video yet. Build it on the Build tab first." };
-  if (video.gone) return { ok: false, error: "The video was deleted after 24 hours. Rebuild it (only takes a few minutes) and come back." };
+  if (video.gone) return { ok: false, error: "The video was deleted by the 10-day cleanup. Rebuild it (only takes a few minutes) and come back." };
   if (video.expiresAt && Date.parse(video.expiresAt) <= now.getTime() + 10 * 60_000) {
     return { ok: false, error: "The video file is deleted in less than 10 minutes. Rebuild it first so there is time to upload." };
   }
@@ -738,7 +738,7 @@ export async function retryDirectUpload(member: Member, projectId: string, fetch
   if (u.fail_count >= 2) return { ok: false, error: "YouTube did not accept the upload twice. Use the hand-off pack and upload in YouTube Studio." };
   const pack = await packView(projectId);
   const video = await finalVideo(projectId);
-  if (!pack || !video || video.gone) return { ok: false, error: "The video was deleted after 24 hours. Rebuild it (only takes a few minutes) and come back." };
+  if (!pack || !video || video.gone) return { ok: false, error: "The video was deleted by the 10-day cleanup. Rebuild it (only takes a few minutes) and come back." };
   const desc = await loadDescription(projectId);
   const claimed = await reclaimFailedSlot(member, u, ctx.channel, "api", fetchImpl, now);
   if (!claimed.ok) return claimed;
@@ -794,7 +794,7 @@ export async function startPackZip(member: Member, projectId: string): Promise<O
   if (!ctx || !u || !u.publish_at) return { ok: false, error: "Approve the upload first." };
   const pack = await packView(projectId);
   const video = await finalVideo(projectId);
-  if (!pack || !video || video.gone) return { ok: false, error: "The video was deleted after 24 hours. Rebuild it (only takes a few minutes) and come back." };
+  if (!pack || !video || video.gone) return { ok: false, error: "The video was deleted by the 10-day cleanup. Rebuild it (only takes a few minutes) and come back." };
   if (!(await workerConnected())) return { ok: false, error: NOT_CONNECTED_MESSAGE, reason: "not_connected" };
   const desc = await loadDescription(projectId);
   const h = handoffInput(pack, ctx.project.title, new Date(u.publish_at), desc);

@@ -23,7 +23,7 @@ export function FilesCard({ files, now }: { files: ProjectFile[]; now: string })
     <Card>
       <h2 className="font-heading text-xl">Files</h2>
       {files.length === 0 ? (
-        <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">No files yet. Voiceovers, pictures and videos appear here, each kept for 24 hours.</p>
+        <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">No files yet. Voiceovers, pictures and videos appear here, each kept for 10 days.</p>
       ) : (
         <ul className="mt-2 space-y-2">
           {files.map((f) => {

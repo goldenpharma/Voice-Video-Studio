@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import ai, align, assets, edit, llm, music, peaks, render, research, scenes, shorts, system, upload, voice
+from . import ai, align, assets, edit, llm, music, peaks, render, research, scenes, shorts, system, thumbs, upload, voice
 
 Handler = Callable[[Any, dict[str, Any]], dict[str, Any]]
 
@@ -24,6 +24,7 @@ REGISTRY: dict[str, Handler] = {
     "llm.angles": llm.angles,
     "llm.titles": llm.titles,
     "llm.script_part": llm.script_part,
+    "llm.auto_script": llm.auto_script,
     "llm.rewrite_line": llm.rewrite_line,
     "llm.fact_list": llm.fact_list,
     "llm.fact_check": llm.fact_check,
@@ -55,6 +56,7 @@ REGISTRY: dict[str, Handler] = {
     "shorts.zip": shorts.zip_all,
     "llm.shorts_pick": shorts.shorts_pick,
     "thumb.check": upload.thumb_check,
+    "thumb.make": thumbs.thumb_make,
     "llm.description_bits": upload.description_bits,
     "upload.pack_zip": upload.pack_zip,
     "youtube.upload": upload.youtube_upload,
@@ -78,6 +80,7 @@ COMPUTE: dict[str, str] = {
     "llm.angles": "cpu",
     "llm.titles": "cpu",
     "llm.script_part": "cpu",
+    "llm.auto_script": "cpu",
     "llm.rewrite_line": "cpu",
     "llm.fact_list": "cpu",
     "llm.fact_check": "cpu",
@@ -109,6 +112,7 @@ COMPUTE: dict[str, str] = {
     "shorts.zip": "cpu",
     "llm.shorts_pick": "cpu",
     "thumb.check": "cpu",
+    "thumb.make": "cpu",
     "llm.description_bits": "cpu",
     "upload.pack_zip": "cpu",
     "youtube.upload": "cpu",

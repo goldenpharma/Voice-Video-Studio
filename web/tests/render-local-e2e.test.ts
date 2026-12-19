@@ -184,7 +184,7 @@ describe.skipIf(!HAVE_PYTHON)("render: web ↔ local worker", () => {
     await new Promise<void>((r) => appServer?.close(() => r()));
   });
 
-  it("sample (owner approves STOP 2) then the full video: measured loudness and lengths, final file deleted after 24 hours", async () => {
+  it("sample (owner approves STOP 2) then the full video: measured loudness and lengths, final file deleted by the 10-day cleanup", async () => {
     const s = await render.startSample(OWNER as never, P);
     expect(s.ok).toBe(true);
     const sample = await waitFor(() => db.rows("renders").find((r) => r.kind === "sample" && r.status !== "building") ?? (db.rows("jobs").find((j) => j.status === "failed") ? { status: "job failed" } : null), 150_000);

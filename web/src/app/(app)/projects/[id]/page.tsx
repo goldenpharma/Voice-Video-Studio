@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Hourglass } from "lucide-react";
+import { Hourglass, ShieldCheck } from "lucide-react";
 import { requireMember } from "@/lib/auth";
 import { getChannelById } from "@/lib/channels";
 import { getProject, listActivity, listProjectFiles, type ActivityRow, type ProjectFile } from "@/lib/projects";
@@ -20,6 +20,8 @@ import { loadVoiceStudio } from "@/lib/voice-studio-data";
 import { VoiceoverPanel } from "@/components/voiceover/VoiceoverPanel";
 import { voiceoverView, type VoiceoverView } from "@/lib/voiceovers";
 import { workerConnected } from "@/lib/worker-config";
+import { keptStatus } from "@/lib/retention";
+import { keptMessages } from "@/lib/retention-core";
 import { TimingsPanel } from "@/components/voiceover/TimingsPanel";
 import { FactCheckPanel } from "@/components/facts/FactCheckPanel";
 import { factPanel, type FactPanel } from "@/lib/facts";
@@ -262,8 +264,11 @@ async function VoiceTab({
   }
   let view: VoiceoverView | null;
   let workerOn = false;
+  let kept: string[] = [];
   try {
     [view, workerOn] = await Promise.all([voiceoverView(project.id), workerConnected()]);
+    // The message is a help, not the page: if it cannot be read the tab still opens.
+    kept = keptMessages(await keptStatus(project.id).catch(() => ({ voiceoverKept: false, videoKept: false })));
   } catch {
     return <RetryError reason="Could not load the voiceover." fix="Reload the page." />;
   }
@@ -278,6 +283,16 @@ async function VoiceTab({
   const showStudio = Boolean(studio && (make || studio.history.length > 0));
   return (
     <div className="space-y-4">
+      {kept.length ? (
+        <div role="status" data-testid="files-kept" className="flex items-start gap-3 rounded-xl border border-green-600/30 bg-green-50 p-4 text-sm dark:border-green-500/30 dark:bg-green-950/40">
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-green-600 dark:text-green-400" aria-hidden />
+          <div className="space-y-1">
+            {kept.map((m) => (
+              <p key={m}>{m}</p>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <VoiceoverPanel
         projectId={project.id}
         isOwner={member.role === "owner"}

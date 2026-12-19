@@ -43,7 +43,7 @@ export const FAILURE_TEXT: Record<string, FailureText> = {
   model_missing: { what: "The worker could not load the voice model.", try: "Try again in a few minutes. If it happens again, the worker needs an update." },
   bad_input: { what: "The voice service did not accept this text or voice.", try: "Check the text and the chosen voice, then try again." },
   bad_audio: { what: "The worker could not read the audio.", try: "Try again. For a voice sample, upload a WAV, MP3 or M4A file." },
-  input_missing: { what: "A file this job needs is gone (files are deleted after 24 hours).", try: "Make the voiceover again." },
+  input_missing: { what: "A file this job needs is gone (files are deleted by the 10-day cleanup).", try: "Make the voiceover again." },
   // Phase 5
   audio_unreadable: AUDIO_UNREADABLE_TEXT,
   no_speech: { what: "No speech found in this file.", try: "Check you uploaded the voiceover and not the music or a silent file." },
@@ -53,6 +53,8 @@ export const FAILURE_TEXT: Record<string, FailureText> = {
   bad_model: { what: "Claude does not know the model name in Settings.", try: "Ask the owner to check the Claude model name in Settings → Budget." },
   refused: { what: "Claude declined to write this.", try: "Change the topic or the wording, or write this part in Claude chat and paste it." },
   cap_reached: { what: "Trying again would go over your monthly limit, so it was stopped.", try: "The owner can raise the limit in Settings, then press Try again." },
+  // Auto video G1 — the per-video spend cap.
+  video_cap_reached: { what: "This video would go over its spend limit, so it was stopped.", try: "Raise the limit in Settings or stop here." },
   search_first: { what: "Search YouTube first.", try: "Run step 1 (Search YouTube) for this topic, then try again." },
 };
 
@@ -66,7 +68,7 @@ const VOICE_SERVICE_DOWN: FailureText = {
 // Phase 5 — voiceover check, timings, captions, one-line replacement.
 const AUDIO_UNREADABLE: FailureText = { what: "Could not read this audio file.", try: "Export it again as MP3 or WAV and upload." };
 const NO_SPEECH: FailureText = { what: "No speech found in this file.", try: "Check you uploaded the voiceover and not the music or a silent file." };
-const VOICEOVER_GONE: FailureText = { what: "This voiceover was deleted after 24 hours.", try: "Upload it again to continue." };
+const VOICEOVER_GONE: FailureText = { what: "This voiceover was deleted by the 10-day cleanup.", try: "Upload it again to continue." };
 export const FAILURE_TEXT_BY_TYPE: Record<string, Record<string, FailureText>> = {
   "voice.generate": { provider_5xx: VOICE_SERVICE_DOWN, network: VOICE_SERVICE_DOWN },
   "voice.redo_chunk": { provider_5xx: VOICE_SERVICE_DOWN, network: VOICE_SERVICE_DOWN },
@@ -93,7 +95,7 @@ export const FAILURE_TEXT_BY_TYPE: Record<string, Record<string, FailureText>> =
     no_speech: { what: "No speech found. Is this the right file?", try: "Check you uploaded the recording with the voice in it, then upload it again." },
     not_media: { what: "This file is not a video or a recording the worker can read.", try: "Export it again as MP4 (or MP3 for sound only) and upload." },
     audio_unreadable: { what: "Could not read the sound in this file.", try: "Export it again as MP4 (or MP3 for sound only) and upload." },
-    input_missing: { what: "This recording was deleted after 24 hours.", try: "Upload it again — your cuts are saved and will be re-applied if the file is the same." },
+    input_missing: { what: "This recording was deleted by the 10-day cleanup.", try: "Upload it again — your cuts are saved and will be re-applied if the file is the same." },
     model_missing: { what: "The worker could not load the speech model.", try: "Try again in a few minutes. If it happens again, the worker needs an update." },
   },
   "edit.export": {
@@ -101,14 +103,14 @@ export const FAILURE_TEXT_BY_TYPE: Record<string, Record<string, FailureText>> =
     duration_mismatch: { what: "The video could not be exported.", try: "Try this instead: restore the last few cuts and export again, or upload the recording as MP4." },
     worker_timeout: { what: "The video could not be exported.", try: "Try this instead: restore the last few cuts and export again, or upload the recording as MP4." },
     bad_input: { what: "Everything is cut, so there is nothing to export.", try: "Restore some words, then export again." },
-    input_missing: { what: "The recording or a re-voiced line was deleted after 24 hours.", try: "Upload the recording again — your cuts are saved — or make the re-voiced line again." },
+    input_missing: { what: "The recording or a re-voiced line was deleted by the 10-day cleanup.", try: "Upload the recording again — your cuts are saved — or make the re-voiced line again." },
     audio_unreadable: { what: "Could not read the sound in this recording.", try: "Upload the recording as MP4 and try again." },
   },
   "edit.revoice": {
     provider_5xx: VOICE_SERVICE_DOWN,
     network: VOICE_SERVICE_DOWN,
     no_speech: { what: "The new line came out silent.", try: "Try again, or pick another voice." },
-    input_missing: { what: "This recording was deleted after 24 hours.", try: "Upload it again first." },
+    input_missing: { what: "This recording was deleted by the 10-day cleanup.", try: "Upload it again first." },
   },
   "captions.preview": {
     render_failed: { what: "Could not draw the caption preview.", try: "Try again, or pick another style." },
@@ -126,12 +128,14 @@ const CLAUDE_TEXT: Record<string, FailureText> = {
   bad_input: { what: "Claude did not accept this request.", try: "Try again. If it fails again, write this part in Claude chat and paste it." },
   missing_key: { what: "The Claude key is not saved.", try: "Ask the owner to add the Claude key in Settings." },
 };
-for (const t of ["llm.angles", "llm.titles", "llm.script_part", "llm.rewrite_line", "llm.fact_list", "llm.fact_check", "llm.key_test"]) {
+for (const t of ["llm.angles", "llm.titles", "llm.script_part", "llm.auto_script", "llm.rewrite_line", "llm.fact_list", "llm.fact_check", "llm.key_test"]) {
   FAILURE_TEXT_BY_TYPE[t] = CLAUDE_TEXT;
 }
 // Phase 7 — when the scene plan fails twice, offer the ways that need no Claude.
 const PLAN_FAILED: FailureText = { what: "Claude could not finish the plan.", try: "Try this instead: plan one chapter at a time with 'Plan this chapter', or add scenes by hand." };
 FAILURE_TEXT_BY_TYPE["llm.scene_plan"] = { ...CLAUDE_TEXT, bad_answer: PLAN_FAILED, worker_timeout: PLAN_FAILED, bad_input: { what: "There are no timed sentences to plan.", try: "Check the voiceover on the Voice tab first." } };
+// Phase A2 — the automatic script: the run tries again by itself, so the advice is about the idea or writing it by hand.
+FAILURE_TEXT_BY_TYPE["llm.auto_script"] = { ...CLAUDE_TEXT, bad_answer: { what: "Claude could not write a usable script.", try: "Make the idea a little more specific, or start a normal video and paste your own script." } };
 FAILURE_TEXT_BY_TYPE["llm.scene_redo"] = { ...CLAUDE_TEXT, bad_answer: { what: "Claude could not plan this scene again.", try: "Try again with a short hint, or edit the scene by hand." } };
 // Phase 14 — "Ask Claude to pick" Shorts moments: the free "Find moments" always works instead.
 const PICK_FAILED: FailureText = { what: "Claude could not pick the moments.", try: "Try this instead: press Find moments (free), or add your own with 'Add my own'." };
@@ -146,7 +150,7 @@ export function failureText(type: string, code: string | null | undefined): Fail
 }
 
 // Phase 8 — photos & media. The texts the Photos tab shows when fetching or checking a photo fails.
-const PHOTO_GONE: FailureText = { what: "This photo was deleted after 24 hours.", try: "Press 'Fetch again' to get it back, or upload it again." };
+const PHOTO_GONE: FailureText = { what: "This photo was deleted by the 10-day cleanup.", try: "Press 'Fetch again' to get it back, or upload it again." };
 const DOWNLOAD_FAILED: FailureText = { what: "Could not download this photo.", try: "Open the source page, save the original file and upload it." };
 const ASSET_TEXT: Record<string, FailureText> = {
   download_failed: DOWNLOAD_FAILED,
@@ -164,12 +168,12 @@ for (const t of ["asset.ingest", "asset.treat", "asset.auto_pick"]) FAILURE_TEXT
 
 // Phase 9 — the video builder and background music.
 const RENDER_TEXT: Record<string, FailureText> = {
-  asset_missing: { what: "A photo or file this video needs is missing or was deleted after 24 hours.", try: "Open the Photos tab, fetch or upload the missing photos, then build again." },
+  asset_missing: { what: "A photo or file this video needs is missing or was deleted by the 10-day cleanup.", try: "Open the Photos tab, fetch or upload the missing photos, then build again." },
   render_scene_failed: { what: "One scene could not be drawn.", try: "Open that scene and change its photo, or switch it to a text card, then build again." },
   render_failed: { what: "The video could not be drawn.", try: "Try again. If it fails again, change the scene named in the message." },
   duration_mismatch: { what: "Picture and sound lengths differ by more than 0.05 s.", try: "Try this instead: open the Timings panel and check the last chapter, then build again." },
   music_unreadable: { what: "The music track could not be read.", try: "Upload the track again as MP3 or WAV, or switch music off." },
-  input_missing: { what: "A file this build needs was deleted after 24 hours.", try: "Upload the voiceover or photos again, then build again." },
+  input_missing: { what: "A file this build needs was deleted by the 10-day cleanup.", try: "Upload the voiceover or photos again, then build again." },
   bad_input: { what: "The scene list could not be built.", try: "Open the Scenes tab, check the plan, then build again." },
 };
 for (const t of ["render.sample", "render.full", "render.join", "render.contact_sheet", "render.scene_stills", "render.remix", "audio.peaks"]) FAILURE_TEXT_BY_TYPE[t] = RENDER_TEXT;
@@ -184,7 +188,7 @@ const MUSIC_TEXT: Record<string, FailureText> = {
   provider_quota: { what: "The ElevenLabs account has run out of credit.", try: "Upload a track you have the rights to, or top up the account and try again." },
   provider_5xx: { what: "ElevenLabs Music did not answer.", try: "Try again in a few minutes, or upload a track instead." },
   missing_key: { what: "The ElevenLabs key is not saved.", try: "Ask the owner to add the ElevenLabs key in Settings." },
-  input_missing: { what: "The uploaded track was deleted after 24 hours.", try: "Upload it again." },
+  input_missing: { what: "The uploaded track was deleted by the 10-day cleanup.", try: "Upload it again." },
 };
 for (const t of ["music.generate", "music.ingest"]) FAILURE_TEXT_BY_TYPE[t] = MUSIC_TEXT;
 // Phase 11 — AI pictures and clips (RunPod).
@@ -215,20 +219,24 @@ const SHORTS_TEXT: Record<string, FailureText> = {
   loudness_off: SHORT_FAILED,
   not_on_pause: { what: "A Short's start or end is not on a pause.", try: "Try this instead: press Adjust and move the edge — it stops only at pauses." },
   bad_input: { what: "A Short must be 15 to 60 seconds long.", try: "Try this instead: press Adjust and make it 15–60 seconds." },
-  input_missing: { what: "This video was deleted after 24 hours.", try: "Rebuild it to cut Shorts." },
+  input_missing: { what: "This video was deleted by the 10-day cleanup.", try: "Rebuild it to cut Shorts." },
   no_speech: { what: "This video has no timed words to pick moments from.", try: "Try this instead: add your own moment with 'Add my own'." },
 };
 for (const t of ["shorts.find", "shorts.render", "shorts.zip"]) FAILURE_TEXT_BY_TYPE[t] = SHORTS_TEXT;
 // Phase 15 — upload pack.
 FAILURE_TEXT_BY_TYPE["thumb.check"] = {
-  input_missing: { what: "This thumbnail was deleted after 24 hours.", try: "Upload it again." },
+  input_missing: { what: "This thumbnail was deleted by the 10-day cleanup.", try: "Upload it again." },
   image_unreadable: { what: "The thumbnail could not be read.", try: "Try this instead: save it again as a JPG or PNG (1280 × 720) and upload it again." },
+};
+FAILURE_TEXT_BY_TYPE["thumb.make"] = {
+  bad_input: { what: "There were no words to put on the thumbnails.", try: "Try this instead: write the three titles first, or upload your own thumbnails." },
+  upload_failed: { what: "The thumbnails could not be saved.", try: "Try again in a minute, or upload your own thumbnails." },
 };
 const BITS_FAILED: FailureText = { what: "Claude could not write the description pieces.", try: "Try this instead: type the hook, tags and pinned comment by hand." };
 FAILURE_TEXT_BY_TYPE["llm.description_bits"] = { ...CLAUDE_TEXT, bad_answer: BITS_FAILED, worker_timeout: BITS_FAILED, bad_input: { what: "There is no script or title to write from.", try: "Try this instead: write a title first, or type the pieces by hand." } };
 // Phase 16 — schedule and upload (texts from the plan's error table).
 FAILURE_TEXT_BY_TYPE["upload.pack_zip"] = {
-  input_missing: { what: "The video was deleted after 24 hours.", try: "Rebuild it (only takes a few minutes) and come back." },
+  input_missing: { what: "The video was deleted by the 10-day cleanup.", try: "Rebuild it (only takes a few minutes) and come back." },
 };
 FAILURE_TEXT_BY_TYPE["youtube.upload"] = {
   audit_off: { what: "Direct upload is switched off until the YouTube audit is approved.", try: "Use the hand-off pack and upload in YouTube Studio." },
@@ -237,6 +245,6 @@ FAILURE_TEXT_BY_TYPE["youtube.upload"] = {
   not_connected: { what: "This channel is not connected to YouTube yet.", try: "Connect it in Channels, or use the hand-off pack." },
   yt_rejected: { what: "YouTube did not accept the upload.", try: "Try this instead: use the hand-off pack and upload in YouTube Studio." },
   provider_5xx: { what: "YouTube did not accept the upload.", try: "Try this instead: use the hand-off pack and upload in YouTube Studio." },
-  input_missing: { what: "The video was deleted after 24 hours.", try: "Rebuild it (only takes a few minutes) and come back." },
-  file_expired: { what: "The video was deleted after 24 hours.", try: "Rebuild it (only takes a few minutes) and come back." },
+  input_missing: { what: "The video was deleted by the 10-day cleanup.", try: "Rebuild it (only takes a few minutes) and come back." },
+  file_expired: { what: "The video was deleted by the 10-day cleanup.", try: "Rebuild it (only takes a few minutes) and come back." },
 };

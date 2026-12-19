@@ -172,7 +172,7 @@ test("owner checks the full video: frames with the spoken words, a red check acc
   test.skip(EDITOR, "owner test");
   const { id } = await seedBuild(request, `Check ${info.project.name}`, { sample: "approved", full: true });
   await open(page, `/projects/${id}?tab=build`);
-  await expect(page.getByTestId("full-countdown")).toContainText(/Deleted in 23 h (4|5)\d min — download it or schedule it before then\./);
+  await expect(page.getByTestId("full-kept")).toContainText("Kept until you download it.");
   await open(page, `/projects/${id}?tab=check`);
   await expect(page.getByTestId("sheet-frame")).toHaveCount(4);
   await expect(page.getByTestId("contact-sheet").getByText(/The Nextel phone used iDEN\./).first()).toBeVisible();

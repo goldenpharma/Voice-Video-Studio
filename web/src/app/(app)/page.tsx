@@ -15,6 +15,8 @@ import { unresolvedNoteCounts } from "@/lib/editor";
 import { displayStatus, stepLine } from "@/lib/steps-core";
 import type { Channel } from "@/lib/channels-core";
 import type { ProjectCard } from "@/lib/projects-core";
+import { listRuns } from "@/lib/auto/engine";
+import { RunList } from "@/components/auto/RunList";
 
 export const dynamic = "force-dynamic";
 
@@ -147,6 +149,25 @@ async function NeedsYou({ isOwner }: { isOwner: boolean }) {
   );
 }
 
+/** Auto video (A1): runs that are working, paused or waiting for the owner. Hidden when there are none. */
+async function ActiveRuns() {
+  const runs = await listRuns({ activeOnly: true, limit: 10 }).catch(() => null);
+  if (!runs || runs.length === 0) return null;
+  return (
+    <section aria-labelledby="active-runs" className="mb-8">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="active-runs" className="font-heading text-xl">
+          Videos from a prompt
+        </h2>
+        <Link href="/auto" className="inline-flex min-h-11 items-center text-sm text-indigo-600 hover:underline dark:text-indigo-400">
+          See all
+        </Link>
+      </div>
+      <RunList runs={runs} />
+    </section>
+  );
+}
+
 async function Projects({ params }: { params: Params }) {
   let channels: Channel[];
   let projects: ProjectCard[];
@@ -229,6 +250,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <Suspense fallback={null}>
           <NeedsYou isOwner={isOwner} />
         </Suspense>
+        <Suspense fallback={null}>
+          <ActiveRuns />
+        </Suspense>
       </div>
 
       <Card className="order-3 mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -246,6 +270,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           New video
         </Link>
       </Card>
+      {isOwner ? (
+        <Link href="/auto/new" className="group order-3 mb-8 -mt-4 block">
+          <Card className="flex flex-col gap-1 transition-colors group-hover:border-indigo-500 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-heading text-lg">New video from prompt</h2>
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">Type one idea; the studio makes the whole video and stops at Ready to schedule.</p>
+            </div>
+          </Card>
+        </Link>
+      ) : null}
 
       <div className="order-4">
         <h2 className="mb-3 font-heading text-xl">Start creating</h2>

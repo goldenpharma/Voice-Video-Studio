@@ -6,7 +6,7 @@ import { requireMember } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { LOOKS } from "@/lib/channels-core";
 import { getChannelById, listChannels } from "@/lib/channels";
-import { createProject, getProject, hasVoiceover, searchProjects, updateProject } from "@/lib/projects";
+import { createProject, getProject, searchProjects, updateProject } from "@/lib/projects";
 import { addActivity, getSteps, setStep } from "@/lib/steps";
 import { STATUS_LABELS, activityText, checkAction, stepInfo, type ProjectStatus, type Step, type StepAction } from "@/lib/steps-core";
 import { createDownloadUrl } from "@/lib/storage";
@@ -14,8 +14,8 @@ import { VOICEOVER_TYPES, checkVoiceoverFile } from "@/lib/projects-core";
 import { createUploadUrl, registerFile } from "@/lib/storage";
 import { publicSupabaseEnv } from "@/lib/env";
 import { studioDb } from "@/lib/supabase/service";
-import { addVoiceover, onScriptChanged } from "@/lib/voiceovers";
-import { onProjectScriptSaved } from "@/lib/research";
+import { addVoiceover } from "@/lib/voiceovers";
+import { saveProjectScript } from "@/lib/script-save";
 import { approveScenePlan, askSceneChanges, hasScenePlan, sendScenePlan } from "@/lib/scenes";
 import { askScheduleChanges } from "@/lib/uploads";
 
@@ -293,27 +293,7 @@ export async function saveScriptAction(
     if (!project) return fail("That video is not here.");
     if (project.archived_at) return fail("This video is archived. Restore it first.");
     if (project.script_text === text) return { ok: true, message: "No changes to save.", data: { version: project.script_version, reopened: false } };
-    const version = project.script_version + 1;
-    await updateProject(projectId, { script_text: text, script_version: version });
-    const actor = actorOf(me);
-    await addActivity(projectId, me.id, `${actor.name} saved the script (version ${version}).`);
-
-    let reopened = false;
-    if (await hasVoiceover(projectId)) {
-      const steps = await getSteps(projectId);
-      for (const no of [1, 2, 3]) {
-        const s = steps.find((x) => x.step_no === no);
-        if (s && s.state !== "todo" && s.state !== "running") {
-          await setStep(projectId, no, "todo", "Script changed — check again.", { actor, activity: null });
-          reopened = true;
-        }
-      }
-      if (reopened) await addActivity(projectId, null, "The script changed after the voiceover, so steps 1 to 3 are open again.");
-      // Phase 5: time the sentences again against the new script (needs the voiceover's words).
-      await onScriptChanged(projectId, actor).catch(() => null);
-    }
-    // Phase 6: a video made from Research compares its script with the competitors again (free).
-    if (project.start_mode === "research") await onProjectScriptSaved(projectId, text).catch(() => null);
+    const { version, reopened } = await saveProjectScript(project, text, actorOf(me));
     revalidatePath(`/projects/${projectId}`);
     return {
       ok: true,
@@ -357,7 +337,7 @@ export async function fileLinkAction(fileId: string): Promise<ActionResult<{ url
   if (!UUID.test(fileId)) return fail("That file is not here.");
   try {
     const link = await createDownloadUrl(fileId, me.id);
-    if (!link) return fail("This file was deleted after 24 hours. Upload it again to continue.");
+    if (!link) return fail("This file was deleted by the 10-day cleanup. Upload it again to continue.");
     return { ok: true, data: { url: link.url } };
   } catch {
     return fail("Could not open the file. Try again.");

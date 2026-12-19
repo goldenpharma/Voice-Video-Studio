@@ -7,7 +7,7 @@ export const settingsSchema = z.object({
   usd_inr_rate: z.number().min(1).max(1000),
   claude_cap_usd: z.number().min(0).max(100_000),
   ai_clips_per_video: z.number().int().min(0).max(5),
-  working_files_keep_hours: z.union([z.literal(24), z.literal(72), z.literal(168)]),
+  working_files_keep_hours: z.union([z.literal(24), z.literal(72), z.literal(168), z.literal(240)]),
   audit_approved: z.boolean(),
   // Phase 16 — who switched "Audit approved" and when (A16.7).
   audit_approved_by: z.string().uuid().nullable(),
@@ -36,6 +36,8 @@ export const settingsSchema = z.object({
   gemini_model: z.string().trim().min(3).max(80).regex(/^[a-z0-9][a-z0-9.\-]*$/),
   gemini_price_in_usd_per_mtok: z.number().min(0).max(1000),
   gemini_price_out_usd_per_mtok: z.number().min(0).max(1000),
+  // Auto video G1 (15/12/2026) — most one video may spend on paid services + Claude together (₹).
+  per_video_cap_inr: z.number().min(0).max(10_00_000),
 });
 
 export type StudioSettings = z.infer<typeof settingsSchema>;
@@ -47,7 +49,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   usd_inr_rate: 95,
   claude_cap_usd: 100,
   ai_clips_per_video: 1,
-  working_files_keep_hours: 24,
+  working_files_keep_hours: 240,
   audit_approved: false,
   audit_approved_by: null,
   audit_approved_at: null,
@@ -71,6 +73,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   gemini_model: "gemini-2.5-flash",
   gemini_price_in_usd_per_mtok: 0.3,
   gemini_price_out_usd_per_mtok: 2.5,
+  per_video_cap_inr: 500,
 };
 
 /** Merges stored rows over the defaults, ignoring unknown keys and bad values. */

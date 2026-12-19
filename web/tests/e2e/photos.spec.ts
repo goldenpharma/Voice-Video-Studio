@@ -168,7 +168,7 @@ test("Saved images: save a photo for future videos, find it under Saved images a
   await open(page, `/assets?project=${id}`);
   // Owner and editors can both save.
   await page.getByRole("button", { name: "Save for future videos" }).click();
-  await expect(page.getByText("Saved for future videos. It will not be deleted after 24 hours.")).toBeVisible();
+  await expect(page.getByText("Saved for future videos. It will not be deleted by the 10-day cleanup.")).toBeVisible();
 
   await open(page, "/assets?saved=1");
   const card = page.getByRole("listitem").filter({ hasText: assetTitle });

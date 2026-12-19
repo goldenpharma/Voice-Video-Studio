@@ -228,7 +228,7 @@ describe("changed scenes and the rebuild", () => {
     expect(editorStatus({ building: null, hasVideo: true, expired: false, changed: 3, soundChanged: false })).toBe("3 scenes changed — rebuild to see them");
     expect(editorStatus({ building: null, hasVideo: true, expired: false, changed: 0, soundChanged: false })).toBe("Your video is ready to download");
     expect(editorStatus({ building: { message: "Building — scene 12 of 61" }, hasVideo: true, expired: false, changed: 3, soundChanged: false })).toBe("Building — scene 12 of 61");
-    expect(editorStatus({ building: null, hasVideo: false, expired: true, changed: 0, soundChanged: false })).toBe("The video was deleted after 24 hours. Rebuild to watch again.");
+    expect(editorStatus({ building: null, hasVideo: false, expired: true, changed: 0, soundChanged: false })).toBe("The video was deleted by the 10-day cleanup. Rebuild to watch again.");
   });
 
   it("caption fixes apply only while the word is still the same", () => {

@@ -1,24 +1,85 @@
 # Phase 17: every push and pull request runs the safety scripts, lint, typecheck, unit tests, the build (with its key
 # scan), worker pytest and the four-look test videos (local worker, fake database, mock voices and providers).
 # No keys are needed and nothing is deployed or paid for.
+#
+# Saving GitHub Actions minutes (18/12/2026, the free monthly allowance ran out on 15/12/2026):
+# - A pull request is checked once, by the pull_request event. Before, every push to a PR branch ran the whole CI
+#   twice (once as "push", once as "pull_request"), about 35 billed minutes each time.
+# - Pushes run CI only on main (after a merge), which the "Deploy worker" workflow waits for.
+# - Changes to docs and top-level .md files only start no CI at all.
+# - Each job runs only when the files it tests changed (the "changes" job decides). A skipped job counts as passed.
+# - "Run workflow" (by hand) always runs every job.
 name: CI
 
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - ".claude/**"
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - ".claude/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read   # the "changes" job reads the PR's file list
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Which parts changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.filter.outputs.web }}
+      worker: ${{ steps.filter.outputs.worker }}
+      videos: ${{ steps.filter.outputs.videos }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            # The web checks also scan worker code (schema scope) and the migrations, so they run for those too.
+            web:
+              - "web/**"
+              - "shared/**"
+              - "scripts/**"
+              - "supabase/**"
+              - "worker/**"
+              - ".github/workflows/ci.yml"
+            worker:
+              - "worker/**"
+              - "shared/**"
+              - ".github/workflows/ci.yml"
+            # The four test videos run the web server code against the local worker; UI-only changes skip them.
+            videos:
+              - "worker/**"
+              - "shared/**"
+              - "web/src/lib/**"
+              - "web/src/app/api/**"
+              - "web/tests/flow/**"
+              - "web/tests/helpers/**"
+              - "web/tests/setup.ts"
+              - "web/vitest.flow.config.ts"
+              - "web/package.json"
+              - "web/pnpm-lock.yaml"
+              - ".github/workflows/ci.yml"
+
   web:
     name: Web — checks, lint, typecheck, unit, build
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -50,8 +111,10 @@ jobs:
 
   worker:
     name: Worker — pytest
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.worker == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: worker
@@ -68,8 +131,10 @@ jobs:
 
   test-videos:
     name: Four test videos (doodle, cards, maps, painted)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.videos == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

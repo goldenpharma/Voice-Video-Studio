@@ -1,5 +1,6 @@
 """Phase 6 Claude jobs: llm.angles, llm.titles, llm.script_part, llm.rewrite_line, llm.fact_list, llm.fact_check,
-and llm.key_test (Settings → Test). All run on the CPU pool with the owner's Claude key (sealed per job).
+llm.auto_script (Phase A2: the whole script for an automatic video) and llm.key_test (Settings → Test).
+All run on the CPU pool with the owner's Claude key (sealed per job).
 
 Every job reports usage (tokens, web searches, cost in $ and ₹) so the app settles the `claude` meter with the
 real amount. Generated text is run through the content rules; hits are reported, never removed.
@@ -176,6 +177,62 @@ def script_part(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     facts = [{"claim": f["claim"].strip(), "line": f["line"].strip()} for f in out["facts_to_check"]]
     ctx.progress(90, f"Part {part} written")
     return _finish(ctx, client, {"part": part, "script": script, "facts": facts, "words": _word_count(script), "content_hits": hits_by_line(script)})
+
+
+# Auto video (Phase A2): the whole script from the owner's idea in one call. The topic is the owner's own, so the
+# search-first rule for suggesting topics does not apply. Chapters are needed for the description (rule 12).
+AUTO_MIN_CHAPTERS = 3
+
+
+def _chapters(text: str) -> int:
+    return sum(1 for line in text.splitlines() if line.lstrip().startswith("#") and line.lstrip("# ").strip())
+
+
+def auto_script(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
+    channel = _channel(data)
+    topic = str(data.get("topic") or "").strip()
+    if not topic:
+        raise JobError("bad_input", "topic missing")
+    wpm = int(channel.get("words_per_minute") or 179)
+    minutes = max(1.0, min(float(data.get("target_minutes") or 10), 60.0))
+    target_words = int(round(minutes * wpm))
+    min_words = int(round(target_words * 0.85))
+    max_words = int(round(target_words * 1.15))
+    hint = str(data.get("hint") or "").strip()
+    hint_text = f"The last try was refused for this reason, so do better this time: {clip(hint, 600)}" if hint else ""
+
+    def check(ans: Any) -> str | None:
+        n = _chapters(ans["script"])
+        if n < AUTO_MIN_CHAPTERS:
+            return f"the script has {n} chapter headings; it needs at least {AUTO_MIN_CHAPTERS} lines starting with '# '"
+        return None
+
+    client = _client(ctx, data)
+    ctx.progress(15, "Writing the script")
+    prompt = fill(
+        "auto_script",
+        {
+            "topic": clip(topic, 2000),
+            "title": clip(str(data.get("title") or "(not chosen yet)"), 200),
+            "target_minutes": f"{minutes:g}",
+            "target_words": target_words,
+            "words_per_minute": wpm,
+            "min_words": min_words,
+            "max_words": max_words,
+            "min_chapters": AUTO_MIN_CHAPTERS,
+            "hint": hint_text,
+        },
+    )
+    default_tokens = min(24000, int(target_words * 1.6) + 2500)
+    out = client.ask_json(system_prompt(channel), prompt, schemas.SCRIPT_PART, max_tokens=_max_tokens(data, default_tokens), check=check)
+    script = out["script"].strip()
+    facts = [{"claim": f["claim"].strip(), "line": f["line"].strip()} for f in out["facts_to_check"]]
+    ctx.progress(95, "Script written")
+    return _finish(
+        ctx,
+        client,
+        {"script": script, "facts": facts, "words": _word_count(script), "chapters": _chapters(script), "target_words": target_words, "content_hits": hits_by_line(script)},
+    )
 
 
 def rewrite_line(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:

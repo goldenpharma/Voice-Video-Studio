@@ -9,11 +9,12 @@ let jobSeq = 0;
 let connected = true;
 const started: { type: string; input: Record<string, unknown>; files?: Record<string, string>; keys?: string[]; spend?: Record<string, unknown> | null }[] = [];
 let googleKey = false;
+let geminiKey = false;
 let settingsOver: Record<string, unknown> = {};
 
 vi.mock("@/lib/supabase/service", () => ({ studioDb: () => db }));
 vi.mock("@/lib/settings", () => ({ getSettings: vi.fn(async () => ({ ...DEFAULT_SETTINGS, ...settingsOver })) }));
-vi.mock("@/lib/secrets", async (orig) => ({ ...(await orig()), secretStatus: vi.fn(async () => (googleKey ? [{ name: "google_api_key", connected: true }] : [])) }));
+vi.mock("@/lib/secrets", async (orig) => ({ ...(await orig()), secretStatus: vi.fn(async () => [...(googleKey ? [{ name: "google_api_key", connected: true }] : []), ...(geminiKey ? [{ name: "gemini_api_key", connected: true }] : [])]) }));
 vi.mock("@/lib/jobs", () => ({
   NOT_CONNECTED_MESSAGE: "Not connected yet — add your key in Settings",
   startJob: vi.fn(async (req: { type: string; input: Record<string, unknown>; files?: Record<string, string>; keys?: string[]; spend?: Record<string, unknown> | null; projectId: string | null }) => {
@@ -88,6 +89,7 @@ beforeEach(() => {
   started.length = 0;
   connected = true;
   googleKey = false;
+  geminiKey = false;
   settingsOver = {};
   seed();
 });
@@ -181,7 +183,7 @@ describe("the gate on the server", () => {
     expect(db.rows("scenes").find((s) => s.id === S2)).toMatchObject({ needs: ["photo"], asset_ids: [] });
   });
 
-  it("refuses a photo whose file was deleted after 24 hours", async () => {
+  it("refuses a photo whose file was deleted by the 10-day cleanup", async () => {
     const id = readyAsset();
     db.rows("media_files")[0]!.deleted_at = new Date().toISOString();
     const r = await A.attachAsset(EDITOR, { projectId: P, sceneId: S2, slot: "main" }, id, { treatment: "full", creditLine: "c", privacyChecked: false });
@@ -302,6 +304,57 @@ describe("Find photos for all", () => {
     expect(db.rows("scene_assets").find((x) => x.scene_id === S3 && x.slot === "a")!.asset_id).toBe(mine);
     expect(db.rows("scene_assets").some((x) => x.scene_id === S3 && x.slot === "b")).toBe(false);
     expect(db.rows("scenes").find((s) => s.id === S2)!.needs).toEqual([]);
+  });
+});
+
+describe("Find photos for all without Gemini (A4)", () => {
+  it("applies the free-check picks, marks them 'please check' with the Gemini reason, and says Gemini was skipped", async () => {
+    const r = await A.startAutoPick(EDITOR, P);
+    const job = db.rows("jobs").find((j) => j.id === (r.ok ? r.data.jobId : ""))!;
+    const path = `projects/${P}/asset_original/${crypto.randomUUID()}.jpg`;
+    const unchecked = "Picked with the free checks only (size, sharpness, licence) because Gemini did not look at it — please check it. The Gemini photo check could not run. Your Google key is limited to some Google services.";
+    const result = {
+      picks: [
+        {
+          scene_id: S2, slot: "main", found: true, width: 2600, height: 1700, sharpness: 214.5, original_path: path, preview_path: null, unchecked,
+          result: { source: "wikimedia", title: "Phone tower in Texas", file_url: RESULT.fileUrl, page_url: RESULT.pageUrl, author: "A", licence: "CC BY-SA 4.0", licence_url: null, credit_line: "x" },
+        },
+      ],
+      photo_check: { looks: 0, cost_inr: 0, stopped: "The Gemini photo check could not run. Your Google key is limited to some Google services.", unchecked: 1, note: "Gemini was skipped: The Gemini photo check could not run. Your Google key is limited to some Google services. 1 photo was picked with the free checks only (size, sharpness, licence, credit) — please check them." },
+    };
+    job.status = "done";
+    job.result = result;
+    await A.onAssetJobComplete(job as never, result);
+    expect(db.rows("scene_assets").find((x) => x.scene_id === S2)).toMatchObject({ state: "auto_picked" });
+    const view = (await A.photosView(P))!;
+    expect(view.geminiSkipped).toMatch(/^Gemini was skipped: The Gemini photo check could not run\. Your Google key is limited/);
+    const slot = view.scenes.find((x) => x.id === S2)!.slots[0]!;
+    expect(slot.state).toBe("auto_picked");
+    expect(slot.why).toBe(unchecked);
+  });
+});
+
+describe("automatic video photo facts and shorter words (A4)", () => {
+  it("lists every photo slot with the photo on it and its licence", async () => {
+    const a = readyAsset({ for_scene_id: S3, for_slot: "a", licence: "CC BY 2.0", credit_line: "Nokia — CC BY 2.0" });
+    db.rows("scene_assets").push({ scene_id: S3, slot: "a", project_id: P, asset_id: a, state: "attached", created_by: "m1" });
+    const f = await A.autoPhotoFacts(P);
+    expect(f.slots.map((s) => [s.idx, s.slot, s.asset?.licence ?? null])).toEqual([
+      [2, "main", null],
+      [3, "a", "CC BY 2.0"],
+      [3, "b", null],
+    ]);
+    expect(f.slots[1]!.asset).toMatchObject({ source: "wikimedia", creditLine: "Nokia — CC BY 2.0" });
+    expect(f.geminiSkipped).toBeNull();
+  });
+
+  it("searches with shorter words when asked, and says plainly when there is nothing to find", async () => {
+    db.rows("scenes").find((s) => s.id === S2)!.spec = { photo_query: "Nextel phone lying on desk i1000plus", move: "push_in" };
+    await A.startAutoPick(EDITOR, P, { shorter: true });
+    expect((started.at(-1)!.input.scenes as { words: string }[])[0]!.words).toBe("Nextel phone lying i1000plus");
+    db.rows("jobs").length = 0;
+    for (const [id, slot] of [[S2, "main"], [S3, "a"], [S3, "b"]] as const) db.rows("scene_assets").push({ scene_id: id, slot, project_id: P, asset_id: null, state: "owner_needed", created_by: "m1" });
+    expect(await A.startAutoPick(EDITOR, P)).toEqual({ ok: false, error: A.NOTHING_TO_FIND });
   });
 });
 
@@ -495,8 +548,22 @@ describe("Find photos for all — Gemini photo check (G3)", () => {
     const job = started.at(-1)!;
     expect(job.keys).toEqual(["google_api_key"]);
     expect(job.spend).toMatchObject({ meter: "paid", provider: "gemini", action: "gemini.photo_check", amountInr: view!.photoCheck!.maxInr });
-    expect(job.input.photo_check).toEqual({ model: "gemini-2.5-flash", price_in_usd_per_mtok: 0.3, price_out_usd_per_mtok: 2.5, usd_inr_rate: 95, budget_inr: view!.photoCheck!.maxInr });
+    expect(job.input.photo_check).toEqual({ model: "gemini-2.5-flash", price_in_usd_per_mtok: 0.3, price_out_usd_per_mtok: 2.5, usd_inr_rate: 95, budget_inr: view!.photoCheck!.maxInr, key: "google" });
     expect(JSON.stringify(job.input)).not.toMatch(/google_api_key/);
+  });
+
+  it("A4: uses the separate Gemini key when it is saved (before the Google key), and accepts it alone", async () => {
+    googleKey = true;
+    geminiKey = true;
+    await A.startAutoPick(EDITOR, P);
+    expect(started.at(-1)!.keys).toEqual(["gemini_api_key"]);
+    expect(started.at(-1)!.input.photo_check).toMatchObject({ key: "gemini" });
+    db.rows("jobs").length = 0;
+    googleKey = false;
+    expect((await A.photosView(P))!.photoCheck).toMatchObject({ keyName: "gemini_api_key" });
+    await A.startAutoPick(EDITOR, P);
+    expect(started.at(-1)!.keys).toEqual(["gemini_api_key"]);
+    geminiKey = false;
   });
 
   it("stays free (no key, no money) when the check is off or the Google key is not saved", async () => {

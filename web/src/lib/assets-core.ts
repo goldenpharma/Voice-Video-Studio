@@ -193,6 +193,21 @@ export function autoPickWhy(reasons: unknown): string | null {
   return `Not found automatically: ${shown.join(" ")}${lines.length > 4 ? ` (and ${lines.length - 4} more)` : ""}`;
 }
 
+/** A4: the line on a pick that Gemini did not look at (it passed the free checks only), from the worker's words. */
+export function autoPickUnchecked(unchecked: unknown): string | null {
+  return typeof unchecked === "string" && unchecked.trim() ? unchecked.trim().slice(0, 600) : null;
+}
+
+/** A4: what the last "Find photos for all" says about Gemini: the plain "Gemini was skipped: …" line, or null. */
+export function geminiSkippedNote(result: unknown): string | null {
+  const pc = result && typeof result === "object" ? (result as { photo_check?: unknown }).photo_check : null;
+  if (!pc || typeof pc !== "object") return null;
+  const { stopped, note } = pc as { stopped?: unknown; note?: unknown };
+  if (typeof note === "string" && note.trim()) return note.trim().slice(0, 800);
+  if (typeof stopped === "string" && stopped.trim()) return `Gemini was skipped: ${stopped.trim().slice(0, 600)}`;
+  return null;
+}
+
 const PHONE_BRANDS = new Set(
   ("lg samsung apple iphone nokia motorola moto htc sony ericsson blackberry google pixel huawei xiaomi oneplus oppo vivo " +
     "nextel palm kyocera sanyo siemens alcatel asus zte lenovo nexus galaxy optimus razr treo").split(" "),
@@ -350,7 +365,7 @@ export function uploadCredit(isOwner: boolean, name: string): string {
 
 // ---------------------------------------------------------------- saved images (owner approved 15/12/2026)
 
-/** Most photos kept in "Saved images". Saved files are never deleted after 24 hours. */
+/** Most photos kept in "Saved images". Saved files are never deleted by the 10-day cleanup. */
 export const SAVED_IMAGES_LIMIT = 500;
 
 /** Why this photo cannot go into Saved images (null = it can). */

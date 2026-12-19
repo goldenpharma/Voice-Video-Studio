@@ -46,7 +46,7 @@ type Ok<T = undefined> = { ok: true; message?: string; data?: T };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NOT_HERE: Fail = { ok: false, error: "Those Shorts are not here any more." };
-const EXPIRED = "This video was deleted after 24 hours. Rebuild it to cut Shorts.";
+const EXPIRED = "This video was deleted by the 10-day cleanup. Rebuild it to cut Shorts.";
 const LOOKS = ["doodle", "cards", "maps", "painted", "recording"] as const;
 type SourceLook = (typeof LOOKS)[number];
 
@@ -282,7 +282,7 @@ export async function openFromExport(member: Member, exportId: string): Promise<
   if (!x || x.status !== "ready") return { ok: false, error: "That export is not here." };
   const found = await existingSource("text_edit_export_id", x.id);
   if (found) return { ok: true, data: { sourceId: found } };
-  if (!x.video_path || fileGone(await fileState(x.video_path))) return { ok: false, error: "This export was deleted after 24 hours. Export it again to cut Shorts." };
+  if (!x.video_path || fileGone(await fileState(x.video_path))) return { ok: false, error: "This export was deleted by the 10-day cleanup. Export it again to cut Shorts." };
   const words = (x.words ?? []).filter((w) => w && typeof w.w === "string" && Number(w.e) > Number(w.s));
   if (!words.length) return { ok: false, error: "This export has no timed words. Export it again to cut Shorts." };
   const e = await db.from("text_edits").select("name, project_id, source_kind").eq("id", x.edit_id).maybeSingle();
@@ -827,7 +827,7 @@ export async function onShortsRenderComplete(job: JobRow, result: Record<string,
   }
 }
 
-/** "Download all": one zip of the made Shorts (worker; a final file, deleted after 24 hours). */
+/** "Download all": one zip of the made Shorts (worker; a final file, deleted by the 10-day cleanup). */
 export async function startZip(member: Member, sourceId: string): Promise<Ok<{ jobId: string }> | Fail> {
   const source = await getSource(sourceId);
   if (!source) return NOT_HERE;

@@ -67,7 +67,7 @@ export function SavedPicker({ target, workerOn, isOwner, onChanged }: { target: 
       {busy && !view ? <p className="text-sm text-zinc-500 dark:text-zinc-400">Loading Saved images…</p> : null}
       {view ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          {view.count} of {view.limit} saved. Saved photos are not deleted after 24 hours.{" "}
+          {view.count} of {view.limit} saved. Saved photos are not deleted by the 10-day cleanup.{" "}
           <Link href="/assets?saved=1" className="font-medium text-indigo-600 underline underline-offset-2 dark:text-indigo-400">
             See all
           </Link>

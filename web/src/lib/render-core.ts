@@ -256,6 +256,7 @@ export function deleteCountdown(expiresAt: string | null | undefined, now = Date
   const mins = Math.floor(ms / 60000);
   const h = Math.floor(mins / 60);
   const m = mins % 60;
+  if (h >= 48) return `Deleted in ${Math.floor(h / 24)} days ${h % 24} h`;
   return h > 0 ? `Deleted in ${h} h ${m} min` : `Deleted in ${m} min`;
 }
 

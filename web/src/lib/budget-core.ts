@@ -1,5 +1,7 @@
 /** Money helpers without any wiring, so they can be tested against a real Postgres. */
 
+import { formatINR } from "@/lib/format";
+
 export type Meter = "paid" | "claude" | "modal";
 
 export type ReserveInput = {
@@ -12,7 +14,10 @@ export type ReserveInput = {
   userId?: string | null;
 };
 
-export type ReserveResult = { ok: true; id: string } | { ok: false; reason: "cap_reached" | "failed"; message: string };
+/** `videoCap` is set when the refusal is the per-video cap (owner rule G1), not the monthly one. */
+export type ReserveResult =
+  | { ok: true; id: string }
+  | { ok: false; reason: "cap_reached" | "failed"; message: string; videoCap?: { spentInr: number; capInr: number } };
 
 export type SettleInput = {
   amountInr: number;
@@ -39,6 +44,19 @@ export type BudgetBackend = {
 
 export const CAP_REACHED_MESSAGE = "This would go over your monthly limit, so it was stopped. The owner can raise the limit in Settings.";
 
+/** The plain message for a per-video cap refusal (owner rule G1). */
+export function videoCapMessage(spentInr: number, capInr: number): string {
+  return `This video would go over its ${formatINR(capInr)} limit (spent ${formatINR(spentInr)}). Raise the limit in Settings or stop here.`;
+}
+
+/** Reads the database refusal "video_cap_reached spent=12.5 cap=500"; null when it is not one. */
+export function parseVideoCap(message: string): { spentInr: number; capInr: number } | null {
+  if (!message.includes("video_cap_reached")) return null;
+  const spent = Number(/spent=(-?[0-9.]+)/.exec(message)?.[1]);
+  const cap = Number(/cap=(-?[0-9.]+)/.exec(message)?.[1]);
+  return { spentInr: Number.isFinite(spent) ? spent : 0, capInr: Number.isFinite(cap) ? cap : 0 };
+}
+
 export function createBudget(backend: BudgetBackend) {
   return {
     async reserveSpend(input: ReserveInput): Promise<ReserveResult> {
@@ -56,6 +74,8 @@ export function createBudget(backend: BudgetBackend) {
         p_user: input.userId ?? null,
       });
       if ("error" in res) {
+        const video = parseVideoCap(res.error.message);
+        if (video) return { ok: false, reason: "cap_reached", message: videoCapMessage(video.spentInr, video.capInr), videoCap: video };
         if (res.error.message.includes("cap_reached")) return { ok: false, reason: "cap_reached", message: CAP_REACHED_MESSAGE };
         return { ok: false, reason: "failed", message: "Could not check the budget. Nothing was spent." };
       }

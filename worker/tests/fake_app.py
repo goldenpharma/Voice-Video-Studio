@@ -26,7 +26,10 @@ class FakeApp:
             self.storage[path.removeprefix("/storage/")] = request.content
             return httpx.Response(200, json={"Key": path})
         if request.method == "GET" and path.startswith("/files/"):
-            return httpx.Response(200, content=self.files[path.removeprefix("/files/")])
+            name = path.removeprefix("/files/")
+            if name not in self.files:
+                return httpx.Response(404, content=b"gone")
+            return httpx.Response(200, content=self.files[name])
         raw = request.content.decode("utf-8")
         why = verify(self.k_sign, request.headers.get("x-studio-timestamp"), request.headers.get("x-studio-signature"), raw, time.time())
         if why:

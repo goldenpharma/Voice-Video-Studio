@@ -71,7 +71,7 @@ export type StartJobInput = {
 
 export type StartJobResult =
   | { ok: true; jobId: string; sent: boolean }
-  | { ok: false; reason: "not_connected" | "cap_reached" | "unknown_type" | "failed"; message: string };
+  | { ok: false; reason: "not_connected" | "cap_reached" | "unknown_type" | "failed"; message: string; videoCap?: boolean };
 
 export async function loadJob(id: string): Promise<JobRow | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
@@ -248,7 +248,7 @@ export async function handleFailure(
         const r = await reserveSpend({ ...spec, projectId: job.project_id ?? null, userId: job.created_by ?? null });
         if (!r.ok) {
           await patchJob(job.id, { ledger_id: null });
-          return handleFailure({ ...job, ledger_id: null, attempt: 2 }, r.reason === "cap_reached" ? "cap_reached" : code, { seq: extra.seq });
+          return handleFailure({ ...job, ledger_id: null, attempt: 2 }, r.reason === "cap_reached" ? (r.videoCap ? "video_cap_reached" : "cap_reached") : code, { seq: extra.seq });
         }
         ledgerId = r.id;
       }
@@ -287,7 +287,22 @@ export async function handleFailure(
   job = { ...job, status: "failed" };
   await stepAfter(job, "failed", { what: text.what, tryText: text.try });
   await runFailedHandler(job, code);
+  await afterJobEnded(job);
   return "failed";
+}
+
+/**
+ * Auto video (A1): a job that ended (done, or failed for good) moves its video's working run on. Loaded lazily (the
+ * engine imports this module); never throws and never changes the job record, even if the run tables are missing.
+ */
+export async function afterJobEnded(job: { id: string; project_id: string | null }): Promise<void> {
+  if (!job.project_id) return;
+  try {
+    const { onJobEnded } = await import("@/lib/auto/engine");
+    await onJobEnded(job);
+  } catch {
+    // Never breaks the job callback.
+  }
 }
 
 /** The job type's "on failed" handler (loaded lazily: the handlers import modules that import this one). Never throws. */
@@ -327,7 +342,7 @@ export async function startJob(reqIn: StartJobInput): Promise<StartJobResult> {
   let ledgerId: string | null = null;
   if (req.spend) {
     const r = await reserveSpend({ ...req.spend, projectId: req.projectId ?? null, userId: req.actor?.id ?? null });
-    if (!r.ok) return { ok: false, reason: r.reason === "cap_reached" ? "cap_reached" : "failed", message: r.message };
+    if (!r.ok) return { ok: false, reason: r.reason === "cap_reached" ? "cap_reached" : "failed", message: r.message, ...(r.videoCap ? { videoCap: true } : {}) };
     ledgerId = r.id;
   }
 

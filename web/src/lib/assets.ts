@@ -16,6 +16,8 @@ import { creditLine, licenceOf, SOURCE_NAMES as SEARCH_SOURCE_NAMES, MIN_RESULT_
 import {
   attachProblem,
   autoPickWhy,
+  autoPickUnchecked,
+  geminiSkippedNote,
   checkMediaFile,
   defaultTreatment,
   gateFor,
@@ -46,6 +48,11 @@ import {
 import type { Member } from "@/lib/members";
 import { getSettings } from "@/lib/settings";
 import { secretStatus } from "@/lib/secrets";
+import { geminiKeyFrom, type GeminiKeyName } from "@/lib/gemini-key-core";
+import { shorterPhotoWords, type PhotoFacts, type PhotoSlotFact } from "@/lib/auto/photos-core";
+
+/** "Find photos for all" had no empty photo slot with words to search. */
+export const NOTHING_TO_FIND = "Every photo scene already has a photo (or is waiting for the owner).";
 
 /**
  * Photos & media (Phase 8). Every write goes through here, with the gate enforced on the server:
@@ -193,7 +200,7 @@ export type AssetView = {
   cardUrl: string | null;
   cutoutUrl: string | null;
   fileGone: boolean;
-  /** In "Saved images": its files are kept (not deleted after 24 hours) for future videos. */
+  /** In "Saved images": its files are kept (not deleted by the 10-day cleanup) for future videos. */
   saved: boolean;
   expiresAt: string | null;
   canFetchAgain: boolean;
@@ -297,30 +304,44 @@ export type PhotosView = {
   autoJob: JobView | null;
   /** G3: "Find photos for all" asks Gemini about each photo first (paid): what the next run would cost. */
   photoCheck?: PhotoCheckPlan | null;
+  /** A4: the last "Find photos for all" ran without Gemini: why, and that its picks need a person's check. */
+  geminiSkipped?: string | null;
 };
 
-export type PhotoCheckPlan = { slots: number; typicalInr: number; maxInr: number; maxUsd: number; model: string; pricesInUsd: [number, number]; usdInr: number };
+export type PhotoCheckPlan = {
+  slots: number;
+  typicalInr: number;
+  maxInr: number;
+  maxUsd: number;
+  model: string;
+  pricesInUsd: [number, number];
+  usdInr: number;
+  /** A4: the key the check uses — the separate Gemini key when saved, else the Google Cloud key. */
+  keyName: GeminiKeyName;
+};
 
-/** G3: the Gemini photo check is on in Settings and the Google key is saved: its cost for this many slots. */
+/** G3: the Gemini photo check is on in Settings and a Gemini or Google key is saved (A4): its cost for this many slots. */
 async function photoCheckPlan(slots: number): Promise<PhotoCheckPlan | null> {
   const settings = await getSettings();
   if (!settings.gemini_photo_check) return null;
-  const connected = (await secretStatus().catch(() => [])).some((s) => s.name === "google_api_key" && s.connected);
-  if (!connected) return null;
+  const keyName = geminiKeyFrom(await secretStatus().catch(() => []));
+  if (!keyName) return null;
   const prices = { inUsdPerMtok: settings.gemini_price_in_usd_per_mtok, outUsdPerMtok: settings.gemini_price_out_usd_per_mtok, usdInr: settings.usd_inr_rate };
-  return { slots, ...photoCheckCost(slots, prices), model: settings.gemini_model, pricesInUsd: [prices.inUsdPerMtok, prices.outUsdPerMtok], usdInr: prices.usdInr };
+  return { slots, ...photoCheckCost(slots, prices), model: settings.gemini_model, pricesInUsd: [prices.inUsdPerMtok, prices.outUsdPerMtok], usdInr: prices.usdInr, keyName };
 }
 
 type AutoTodo = { scene_id: string; slot: Slot; words: string; small_ok: boolean };
 
-/** The photo slots "Find photos for all" would search: empty, with photo words (at most 200). */
-function autoPickTodo(scenes: SceneRow[], slots: SceneAssetRow[]): AutoTodo[] {
+/** The photo slots "Find photos for all" would search: empty, with photo words (at most 200). `shorter` (A4, an
+ *  automatic video's second search) cuts the words down to the first few (a model number kept). */
+function autoPickTodo(scenes: SceneRow[], slots: SceneAssetRow[], shorter = false): AutoTodo[] {
   const todo: AutoTodo[] = [];
   for (const s of scenes) {
     if (mediaNeedFor(s.kind, s.spec) !== "photo") continue;
     for (const slot of slotsFor(s.kind)) {
       if (slots.some((x) => x.scene_id === s.id && x.slot === slot)) continue;
-      const words = searchWordsFor(s, slot).trim();
+      const full = searchWordsFor(s, slot).trim();
+      const words = shorter ? shorterPhotoWords(full) : full;
       if (words) todo.push({ scene_id: s.id, slot, words: words.slice(0, 120), small_ok: smallPhotoOk(s.kind) });
     }
   }
@@ -350,7 +371,7 @@ export async function photosView(projectId: string): Promise<PhotosView | null> 
     tried = tried.concat(((data ?? []) as AssetRow[]).map(normalise));
   }
   const views = new Map((await assetViews(tried)).map((v) => [v.id, v]));
-  const whyNot = await autoPickReasons(projectId);
+  const { whyNot, unchecked, geminiSkipped } = await autoPickReasons(projectId);
   const out: PhotoSceneView[] = needing.map((s) => {
     const need = mediaNeedFor(s.kind, s.spec)!;
     const forScene = tried.filter((a) => a.for_scene_id === s.id);
@@ -372,7 +393,12 @@ export async function photosView(projectId: string): Promise<PhotosView | null> 
           words: searchWordsFor(s, slot),
           state,
           asset: row?.asset_id ? (views.get(row.asset_id) ?? null) : null,
-          why: state === "to_find" ? (whyNot.get(`${s.id}:${slot}`) ?? null) : null,
+          why:
+            state === "to_find"
+              ? (whyNot.get(`${s.id}:${slot}`) ?? null)
+              : state === "auto_picked" && row?.asset_id && unchecked.get(`${s.id}:${slot}`)?.assetPath === (tried.find((a) => a.id === row.asset_id)?.path ?? null)
+                ? (unchecked.get(`${s.id}:${slot}`)?.text ?? null)
+                : null,
         };
       }),
       tried: forScene.slice(0, 8).map((a) => views.get(a.id)!).filter(Boolean),
@@ -382,21 +408,32 @@ export async function photosView(projectId: string): Promise<PhotosView | null> 
   const autoJob = await latestAutoJob(projectId);
   const left = autoPickTodo(scenes, slots).length;
   const photoCheck = left ? await photoCheckPlan(left) : null;
-  return { ready: true, reason: null, scenes: out, total: out.length, done, credits: await projectCredits(projectId, scenes, slots), autoJob, photoCheck };
+  return { ready: true, reason: null, scenes: out, total: out.length, done, credits: await projectCredits(projectId, scenes, slots), autoJob, photoCheck, geminiSkipped };
 }
 
-/** Why the last finished "Find photos for all" left each slot empty, keyed "sceneId:slot". */
-async function autoPickReasons(projectId: string): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+/**
+ * The last finished "Find photos for all": why it left each slot empty, and (A4) which picks Gemini did not look at
+ * (keyed "sceneId:slot", with the picked file so an older note never sticks to a newer photo), and the plain
+ * "Gemini was skipped: …" line when Gemini could not run.
+ */
+async function autoPickReasons(projectId: string): Promise<{ whyNot: Map<string, string>; unchecked: Map<string, { text: string; assetPath: string | null }>; geminiSkipped: string | null }> {
+  const whyNot = new Map<string, string>();
+  const unchecked = new Map<string, { text: string; assetPath: string | null }>();
   const { data } = await studioDb().from("jobs").select("result").eq("project_id", projectId).eq("type", "asset.auto_pick").eq("status", "done").order("created_at", { ascending: false }).limit(1);
   const result = (((data ?? []) as { result: unknown }[])[0]?.result ?? null) as { picks?: unknown } | null;
   const picks = Array.isArray(result?.picks) ? (result!.picks as Record<string, unknown>[]) : [];
   for (const p of picks) {
-    if (!p || p.found === true || typeof p.scene_id !== "string") continue;
+    if (!p || typeof p.scene_id !== "string") continue;
+    const key = `${p.scene_id}:${String(p.slot ?? "main")}`;
+    if (p.found === true) {
+      const text = autoPickUnchecked(p.unchecked);
+      if (text) unchecked.set(key, { text, assetPath: typeof p.original_path === "string" ? p.original_path : null });
+      continue;
+    }
     const why = autoPickWhy(p.reasons);
-    if (why) out.set(`${p.scene_id}:${String(p.slot ?? "main")}`, why);
+    if (why) whyNot.set(key, why);
   }
-  return out;
+  return { whyNot, unchecked, geminiSkipped: geminiSkippedNote(result) };
 }
 
 async function latestAutoJob(projectId: string): Promise<JobView | null> {
@@ -602,7 +639,7 @@ export async function addUpload(me: Member, t: Target | { projectId: null; scene
   return startIngest(me, asset, { original: input.path }, check.ext);
 }
 
-/** "Fetch again" for a sourced photo whose file was deleted after 24 hours (uploads must be uploaded again). */
+/** "Fetch again" for a sourced photo whose file was deleted by the 10-day cleanup (uploads must be uploaded again). */
 export async function fetchAgain(me: Member, assetId: string): Promise<R<{ assetId: string; jobId: string }>> {
   const a = await getAsset(assetId);
   if (!a) return no("That photo is not here.");
@@ -857,7 +894,7 @@ export async function onAssetJobComplete(job: JobRow, result: Record<string, unk
 /** "Find photos for all": one free job that searches for every photo slot still empty and pre-picks the first
  *  result passing licence, width and sharpness >= 90 (up to 5 checked each). Full-screen scenes need 2,400 px;
  *  scenes that show the photo smaller take 1,000 px and up (rule 18). */
-export async function startAutoPick(me: Member, projectId: string): Promise<R<{ jobId: string; count: number }>> {
+export async function startAutoPick(me: Member, projectId: string, opts: { shorter?: boolean } = {}): Promise<R<{ jobId: string; count: number }>> {
   const bad = await openProject(projectId);
   if (bad) return bad;
   const plan = await getPlan(projectId);
@@ -865,8 +902,8 @@ export async function startAutoPick(me: Member, projectId: string): Promise<R<{ 
   const running = await latestAutoJob(projectId);
   if (running && isActive(running.status)) return no("Already finding photos. Wait for it to finish.");
   const [scenes, slots] = await Promise.all([listScenes(plan.id), slotRows(projectId)]);
-  const todo = autoPickTodo(scenes, slots);
-  if (!todo.length) return no("Every photo scene already has a photo (or is waiting for the owner).");
+  const todo = autoPickTodo(scenes, slots, opts.shorter === true);
+  if (!todo.length) return no(NOTHING_TO_FIND);
   // G3: with the Gemini photo check on, the most it can cost is set aside first (rule 4) and settled afterwards.
   const check = await photoCheckPlan(todo.length);
   const r = await startJob({
@@ -876,10 +913,19 @@ export async function startAutoPick(me: Member, projectId: string): Promise<R<{ 
     input: {
       scenes: todo,
       ...(check
-        ? { photo_check: { model: check.model, price_in_usd_per_mtok: check.pricesInUsd[0], price_out_usd_per_mtok: check.pricesInUsd[1], usd_inr_rate: check.usdInr, budget_inr: check.maxInr } }
+        ? {
+            photo_check: {
+              model: check.model,
+              price_in_usd_per_mtok: check.pricesInUsd[0],
+              price_out_usd_per_mtok: check.pricesInUsd[1],
+              usd_inr_rate: check.usdInr,
+              budget_inr: check.maxInr,
+              key: check.keyName === "gemini_api_key" ? "gemini" : "google",
+            },
+          }
         : {}),
     },
-    ...(check ? { keys: ["google_api_key" as const], spend: { meter: "paid" as const, provider: "gemini", action: "gemini.photo_check", amountInr: check.maxInr, amountUsd: check.maxUsd } } : {}),
+    ...(check ? { keys: [check.keyName], spend: { meter: "paid" as const, provider: "gemini", action: "gemini.photo_check", amountInr: check.maxInr, amountUsd: check.maxUsd } } : {}),
     actor: actorOf(me),
   });
   if (!r.ok) {
@@ -888,6 +934,40 @@ export async function startAutoPick(me: Member, projectId: string): Promise<R<{ 
   }
   const checked = check ? " Gemini checks each photo first." : "";
   return { ok: true, data: { jobId: r.jobId, count: todo.length }, message: `Finding photos for ${todo.length} scene slots.${checked}` };
+}
+
+/**
+ * Auto video A4: every photo slot of the current plan (scenes that need a photo), with the photo on it (its source,
+ * licence and credit line), and whether the last "Find photos for all" had to skip Gemini.
+ */
+export async function autoPhotoFacts(projectId: string): Promise<PhotoFacts> {
+  const plan = await getPlan(projectId);
+  if (!plan) return { slots: [], geminiSkipped: null };
+  const [scenes, slots] = await Promise.all([listScenes(plan.id), slotRows(projectId)]);
+  const out: PhotoSlotFact[] = [];
+  const ids = [...new Set(slots.map((x) => x.asset_id).filter((x): x is string => Boolean(x)))];
+  const assets = new Map<string, AssetRow>();
+  if (ids.length) {
+    const { data, error } = await studioDb().from("assets").select(ASSET_COLUMNS).in("id", ids);
+    if (error) throw new Error("Could not read the photos");
+    for (const a of (data ?? []) as AssetRow[]) assets.set(a.id, a);
+  }
+  for (const s of scenes) {
+    if (mediaNeedFor(s.kind, s.spec) !== "photo") continue;
+    for (const slot of slotsFor(s.kind)) {
+      const row = slots.find((x) => x.scene_id === s.id && x.slot === slot);
+      const a = row?.asset_id ? assets.get(row.asset_id) : undefined;
+      out.push({
+        sceneId: s.id,
+        idx: s.idx,
+        t0: Number(s.t0),
+        slot,
+        asset: a ? { source: a.source, title: a.title, licence: a.licence ?? "", creditLine: a.credit_line ?? "" } : null,
+      });
+    }
+  }
+  const { geminiSkipped } = await autoPickReasons(projectId);
+  return { slots: out, geminiSkipped };
 }
 
 /** The tab calls this when a job it shows finishes (the worker callback normally did it already). */
@@ -947,7 +1027,7 @@ export async function treatAsset(me: Member, assetId: string, input: TreatInput)
   await studioDb().from("assets").update(patch).eq("id", a.id);
   const needsJob = (t === "photo_card" && (cropChanged || !(await fileAlive(a.card_path)))) || (t === "cutout" && (cropChanged || tolerance !== a.cutout_tolerance || !(await fileAlive(a.cutout_path))));
   if (!needsJob) return { ok: true, data: { jobId: null } };
-  if (!(await fileAlive(a.path))) return no(a.source === "upload" ? "This photo was deleted after 24 hours. Upload it again." : "This photo was deleted after 24 hours. Press 'Fetch again' to get it back.");
+  if (!(await fileAlive(a.path))) return no(a.source === "upload" ? "This photo was deleted by the 10-day cleanup. Upload it again." : "This photo was deleted by the 10-day cleanup. Press 'Fetch again' to get it back.");
   const r = await startJob({
     type: "asset.treat",
     projectId: a.project_id,
@@ -987,7 +1067,7 @@ export async function attachAsset(me: Member, t: Target & { sceneId: string }, a
   const treatment = need === "photo" ? input.treatment : null;
   const problem = attachProblem(a, need, treatment);
   if (problem) return no(problem);
-  if (!(await fileAlive(a.path))) return no(a.source === "upload" ? "This file was deleted after 24 hours. Upload it again." : "This photo was deleted after 24 hours. Press 'Fetch again' to get it back.");
+  if (!(await fileAlive(a.path))) return no(a.source === "upload" ? "This file was deleted by the 10-day cleanup. Upload it again." : "This photo was deleted by the 10-day cleanup. Press 'Fetch again' to get it back.");
   const credit = String(input.creditLine ?? "").trim();
   if (!credit) return no("Add a credit line.");
   if (a.source === "upload" && !input.privacyChecked && !a.private_data_checked_at) return no("Tick that you checked this for private details (phone numbers, prices, addresses).");
@@ -1047,7 +1127,7 @@ export async function saveCredit(me: Member, assetId: string, credit: string): P
 
 // ---------------------------------------------------------------- saved images (owner approved 15/12/2026)
 
-/** Keeps these stored files for good: no 24-hour deletion (saved images only). */
+/** Keeps these stored files for good: no 10-day deletion (saved images only). */
 async function keepFiles(paths: (string | null | undefined)[]): Promise<void> {
   const list = [...new Set(paths.filter((p): p is string => Boolean(p)))];
   const db = studioDb();
@@ -1074,10 +1154,14 @@ export async function saveImage(me: Member, assetId: string): Promise<R> {
   const now = new Date().toISOString();
   const { error } = await studioDb().from("assets").update({ saved_at: now, saved_by: me.id, updated_at: now }).eq("id", a.id);
   if (error) throw new Error("Could not save the photo");
-  return { ok: true, data: undefined, message: "Saved for future videos. It will not be deleted after 24 hours." };
+  return { ok: true, data: undefined, message: "Saved for future videos. It will not be deleted by the 10-day cleanup." };
 }
 
-/** "Remove from Saved images": its files go back to the normal 24-hour clean-up, counted from now. */
+function keepText(hours: number): string {
+  return hours % 24 === 0 && hours >= 48 ? `${hours / 24} days` : `${hours} hours`;
+}
+
+/** "Remove from Saved images": its files go back to the normal 10-day clean-up, counted from now. */
 export async function unsaveImage(me: Member, assetId: string): Promise<R> {
   const a = await getAsset(assetId);
   if (!a) return no("That photo is not here.");
@@ -1091,7 +1175,7 @@ export async function unsaveImage(me: Member, assetId: string): Promise<R> {
   }
   await studioDb().from("assets").update({ saved_at: null, saved_by: null, updated_at: new Date().toISOString() }).eq("id", a.id);
   void me;
-  return { ok: true, data: undefined, message: `Removed from Saved images. Its file is deleted in ${settings.working_files_keep_hours} hours.` };
+  return { ok: true, data: undefined, message: `Removed from Saved images. Its file is deleted in ${keepText(settings.working_files_keep_hours)}.` };
 }
 
 export type SavedImagesView = { items: AssetView[]; count: number; limit: number };

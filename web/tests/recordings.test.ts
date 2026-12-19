@@ -119,7 +119,7 @@ describe("sides and recordings", () => {
     expect(await R.attachRecording(OWNER, P, "A", recording().id, true)).toMatchObject({ ok: false, error: expect.stringMatching(/archived/) });
   });
 
-  it("shows an expired recording as deleted after 24 hours", async () => {
+  it("shows an expired recording as deleted by the 10-day cleanup", async () => {
     const rec = recording({}, P, FUTURE);
     await R.attachRecording(EDITOR, P, "B", rec.id, true);
     db.rows("media_files").find((f) => f.path === rec.path)!.expires_at = PAST;

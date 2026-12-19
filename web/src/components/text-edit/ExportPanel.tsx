@@ -107,7 +107,7 @@ export function ExportResult({ data, onDone }: { data: EditorData; onDone: () =>
           {countdown ? <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">{countdown} — download it before then.</p> : null}
         </>
       ) : (
-        <p className="mt-2 text-sm">This export was deleted after 24 hours. Export again to get a new copy.</p>
+        <p className="mt-2 text-sm">This export was deleted by the 10-day cleanup. Export again to get a new copy.</p>
       )}
       <ul className="mt-3 space-y-1 text-sm">
         {x.auto_checks.map((c) => (
@@ -121,12 +121,12 @@ export function ExportResult({ data, onDone }: { data: EditorData; onDone: () =>
   );
 }
 
-/** The recording was deleted after 24 hours: upload the same file to carry on with the saved cuts. */
+/** The recording was deleted by the 10-day cleanup: upload the same file to carry on with the saved cuts. */
 export function Reattach({ data, onDone }: { data: EditorData; onDone: () => void }) {
   const toast = useToast();
   const [job, setJob] = useState<string | null>(null);
   if (data.edit.source_kind === "render") {
-    return <p className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">This video was deleted after 24 hours. Build it again on the Build tab, then open it here again.</p>;
+    return <p className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">This video was deleted by the 10-day cleanup. Build it again on the Build tab, then open it here again.</p>;
   }
   return (
     <Card className="mb-4" data-testid="reattach">

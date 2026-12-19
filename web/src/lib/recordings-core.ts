@@ -22,7 +22,7 @@ export const DEFAULT_SIDES: Record<SideSlot, { name: string; colour: SideColour 
 export const PRIVATE_TICK = "I checked this recording for private details (emails, keys, addresses)";
 export const PRIVATE_NEEDED = "Tick that you checked this recording for private details (emails, keys, addresses).";
 export const NO_RECORDINGS = "Upload the screen recording of each test run. Scenes that show footage need them.";
-export const RECORDING_EXPIRED = "Deleted after 24 hours — upload again.";
+export const RECORDING_EXPIRED = "Deleted by the 10-day cleanup — upload again.";
 
 export const MIN_SECTION = 0.2;
 export const MAX_SECTIONS = 40;
@@ -164,7 +164,7 @@ export function footageProblems(scenes: { idx: number; kind: string; spec: Recor
       const side = sides.find((x) => x.slot === r.side);
       const name = side?.name ?? `side ${r.side}`;
       if (!side || !side.hasRecording) out.push(`Scene ${sc.idx} shows ${name}, which has no recording yet. Upload it on the Photos tab → Recordings.`);
-      else if (side.gone) out.push(`Scene ${sc.idx} shows ${name}, whose recording was deleted after 24 hours. Upload it again on the Photos tab → Recordings.`);
+      else if (side.gone) out.push(`Scene ${sc.idx} shows ${name}, whose recording was deleted by the 10-day cleanup. Upload it again on the Photos tab → Recordings.`);
       else if (!r.section) out.push(`Scene ${sc.idx}: pick a section of ${name}.`);
       else if (!side.sections.includes(r.section)) out.push(`Scene ${sc.idx}: section “${r.section}” is not marked on ${name}.`);
       else continue;

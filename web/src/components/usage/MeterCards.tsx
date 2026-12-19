@@ -91,7 +91,7 @@ export function MeterCards({ view }: { view: UsageView }) {
       <Card data-testid="meter-files">
         <CardTitle>Stored files</CardTitle>
         <p className="mt-2 text-sm">
-          Stored now: <span className="font-semibold tabular-nums">{formatBytes(files.storedBytes)}</span> (deleted within 24 hours)
+          Stored now: <span className="font-semibold tabular-nums">{formatBytes(files.storedBytes)}</span> (deleted after 10 days, or once downloaded)
         </p>
         <p className="mt-3 text-sm">
           Data sent out this month: about <span className={cn("font-semibold tabular-nums", egress.level === "high" && "text-accent", egress.level === "warn" && "text-amber-600 dark:text-amber-400")}>{egressGb < 1 ? formatBytes(egress.bytes) : `${group.format(egressGb)} GB`}</span> of {group.format(egress.quotaGb)} GB (estimate)

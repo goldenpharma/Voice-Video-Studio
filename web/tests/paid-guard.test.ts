@@ -43,6 +43,7 @@ const REVIEW: { type: string; paid: "always" | "by_provider"; meter: "paid" | "c
   { type: "llm.angles", paid: "always", meter: "claude", input: {}, screens: ["components/research/ResearchView.tsx"] },
   { type: "llm.titles", paid: "always", meter: "claude", input: {}, screens: ["components/research/ResearchView.tsx", "components/upload/TitlesSection.tsx"] },
   { type: "llm.script_part", paid: "always", meter: "claude", input: {}, screens: ["components/research/ResearchView.tsx"] },
+  { type: "llm.auto_script", paid: "always", meter: "claude", input: {}, screens: ["components/auto/AutoNewForm.tsx"] },
   { type: "llm.rewrite_line", paid: "always", meter: "claude", input: {}, screens: ["components/research/ResearchView.tsx"] },
   { type: "llm.fact_list", paid: "always", meter: "claude", input: {}, screens: ["components/facts/FactCheckPanel.tsx"] },
   { type: "llm.fact_check", paid: "always", meter: "claude", input: {}, screens: ["components/facts/FactCheckPanel.tsx"] },

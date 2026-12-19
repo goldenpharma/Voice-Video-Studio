@@ -27,7 +27,7 @@ export function MadeTab({ data, locked, onChanged }: { data: ShortsPageData; loc
           <p className="font-medium">
             {made.length} Short{made.length === 1 ? "" : "s"} made
           </p>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">Shorts are deleted 24 hours after they are made. Download them before then.</p>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">Shorts are deleted 10 days after they are made. Download them before then.</p>
         </div>
         {data.zip.fresh && data.zip.url ? (
           <div className="flex flex-col items-end gap-1">
@@ -62,7 +62,7 @@ export function MadeTab({ data, locked, onChanged }: { data: ShortsPageData; loc
                 <video src={s.videoUrl} controls preload="metadata" playsInline className="mx-auto aspect-[9/16] w-full max-w-[280px] rounded-lg bg-black" aria-label={`Short ${s.rank}`} />
               ) : (
                 <div className="mx-auto flex aspect-[9/16] w-full max-w-[280px] items-center justify-center rounded-lg bg-zinc-100 p-4 text-center text-sm text-zinc-500 dark:bg-zinc-800">
-                  Deleted after 24 hours. Make it again.
+                  Deleted by the 10-day cleanup. Make it again.
                 </div>
               )}
               <p className="break-words font-medium">{s.title || `Short ${s.rank}`}</p>

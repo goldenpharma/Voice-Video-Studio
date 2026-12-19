@@ -37,10 +37,13 @@ import { MADE_WITH, THUMB_MAX_BYTES, readImageSize, thumbExt, thumbProblem, type
 import { SLOTS, mustWords, type Slot } from "@/lib/upload/titles";
 import { alteredFor, packSections, stepPasses, type Altered, type SectionId, type SectionResult } from "@/lib/upload/pack-core";
 import type { TextEditState, TextPause, TextWord } from "@/lib/text-edit-ranges";
+import { bestPhotos, type PhotoChoice } from "@/lib/auto/package-core";
 
 /**
  * Project → Upload tab → Upload pack (Phase 15; workflow steps 8, 9 and 10). Callers check login and that the video
- * is open. Rule 13: the app never makes thumbnails — they are uploaded and checked. Rule 14: no SRT is pushed (the
+ * is open. Rule 13 (changed by the owner 15/12/2026): in an automatic run the studio draws 3 thumbnails from the
+ * video's real photos plus big text (thumb.make — free, never an AI picture); uploads made in ChatGPT/Gemini still
+ * replace them. Every thumbnail is checked. Rule 14: no SRT is pushed (the
  * transcript goes through YouTube's Auto-sync). Rule 3: the video is declared as AI on upload; frames are not labelled.
  */
 
@@ -50,7 +53,7 @@ type Ok<T = undefined> = { ok: true; data: T; message?: string };
 const PACK_PREFIX = "Upload pack:";
 const PACK_COLUMNS =
   "project_id, title_must_include, hook, cta, subscribe_line, source_urls, credits_line, hashtags, tags, pinned_comment, description_final, altered_content, altered_reason, narration_is_ai, spelling_ticked_by, readable_ticked_by, sections_done, suggest_job_id, titles_job_id, updated_by, updated_at";
-const THUMB_COLUMNS = "id, project_id, slot, path, preview_path, width, height, bytes, format, phash, words_on_image, made_with, ok, problem, job_id, checked_at, created_at, updated_at";
+const THUMB_COLUMNS = "id, project_id, slot, path, preview_path, width, height, bytes, format, phash, words_on_image, made_with, ok, problem, job_id, checked_at, created_by, created_at, updated_at";
 
 export type PackRow = {
   project_id: string;
@@ -93,7 +96,13 @@ type ThumbRow = {
   problem: string | null;
   job_id: string | null;
   checked_at: string | null;
+  created_by: string | null;
 };
+
+/** Drawn by the studio (thumb.make): made_with "other" and no person as its maker. A person's upload always has one. */
+export function isStudioThumb(r: { made_with: string; created_by: string | null; path: string | null }): boolean {
+  return r.made_with === "other" && r.created_by === null && Boolean(r.path);
+}
 
 type TitleRow = { slot: Slot; title: string; preferred: boolean; why: string };
 
@@ -260,6 +269,8 @@ export type ThumbView = {
   countdown: string | null;
   checked: boolean;
   job: JobView | null;
+  /** Drawn by the studio from the video's real photos (automatic video). */
+  byStudio: boolean;
 };
 
 export type PackView = {
@@ -343,7 +354,7 @@ export async function packView(projectId: string): Promise<PackView | null> {
   for (const slot of SLOTS) {
     const r = thumbRows.find((t) => t.slot === slot);
     if (!r) {
-      thumbs.push({ slot, id: null, url: null, previewUrl: null, width: null, height: null, bytes: null, format: null, phash: null, words: "", madeWith: "chatgpt", ok: false, problem: null, gone: false, countdown: null, checked: false, job: null });
+      thumbs.push({ slot, id: null, url: null, previewUrl: null, width: null, height: null, bytes: null, format: null, phash: null, words: "", madeWith: "chatgpt", ok: false, problem: null, gone: false, countdown: null, checked: false, job: null, byStudio: false });
       continue;
     }
     const f = r.path ? await fileState(r.path) : null;
@@ -366,6 +377,7 @@ export async function packView(projectId: string): Promise<PackView | null> {
       countdown: gone ? null : deleteCountdown(f?.expires_at),
       checked: Boolean(r.checked_at),
       job: await jobView(r.job_id),
+      byStudio: isStudioThumb(r),
     });
   }
 
@@ -875,9 +887,13 @@ export async function suggestTitles(member: Member, projectId: string, replaceAl
 const WANTS = ["hook", "tags", "pinned"] as const;
 export type Want = (typeof WANTS)[number];
 
-/** "Suggest with Claude" for the hook, the tags or the pinned comment (one call writes all three; only `want` is used). */
-export async function suggestBits(member: Member, projectId: string, want: Want): Promise<Ok<{ jobId: string }> | Fail> {
-  if (!WANTS.includes(want)) return { ok: false, error: "Pick what to suggest." };
+/**
+ * "Suggest with Claude" for the hook, the tags or the pinned comment (one call writes all three; only `want` is used).
+ * The automatic video (Phase A6) asks for every piece it still needs in that one call.
+ */
+export async function suggestBits(member: Member, projectId: string, wantIn: Want | Want[]): Promise<Ok<{ jobId: string }> | Fail> {
+  const want = [...new Set(Array.isArray(wantIn) ? wantIn : [wantIn])];
+  if (!want.length || !want.every((w) => WANTS.includes(w))) return { ok: false, error: "Pick what to suggest." };
   const project = await getProject(projectId);
   const channel = project ? await getChannelById(project.channel_id) : null;
   if (!project || !channel) return { ok: false, error: "That video is not here." };
@@ -888,7 +904,7 @@ export async function suggestBits(member: Member, projectId: string, want: Want)
   const chapters = await packChapters(projectId).catch(() => null);
   const r = await startClaude(member, projectId, "llm.description_bits", `Description pieces — ${project.title}`.slice(0, 200), {
     project_id: projectId,
-    want: [want],
+    want,
     channel: await channelInput(channel),
     title: (titles.find((t) => t.preferred) ?? titles[0])?.title || project.title,
     script,
@@ -943,4 +959,125 @@ export async function onBitsComplete(job: JobRow, result: Record<string, unknown
   if (want.includes("tags")) patch.tags = cleanTags([...(pack?.tags ?? []), ...arr(result.tags)]).slice(0, 12);
   await upsertPack(projectId, patch, job.created_by ?? null);
   await syncPack(projectId, null);
+}
+
+// ---------------------------------------------------------------- studio thumbnails (Phase A6, automatic video)
+
+export type ThumbVariant = { slot: Slot; words: string };
+
+/** Up to 3 of the video's own real photos for the thumbnails, best first, with their files still kept. */
+async function thumbPhotos(projectId: string): Promise<string[]> {
+  const credits = await projectCredits(projectId).catch(() => []);
+  const first = new Map(credits.map((c) => [c.assetId, c.firstScene]));
+  if (!first.size) return [];
+  const { data } = await studioDb().from("assets").select("id, kind, source, path, width, sharpness, gate").in("id", [...first.keys()]);
+  const rows = (data ?? []) as { id: string; kind: string; source: string; path: string | null; width: number | null; sharpness: number | null; gate: string }[];
+  const alive: PhotoChoice[] = [];
+  for (const r of rows) {
+    if (!r.path || fileGone(await fileState(r.path))) continue;
+    alive.push({ assetId: r.id, path: r.path, firstScene: first.get(r.id) ?? 0, width: r.width == null ? null : Number(r.width), sharpness: r.sharpness == null ? null : Number(r.sharpness), gate: r.gate, kind: r.kind, source: r.source });
+  }
+  return bestPhotos(alive).map((p) => p.path);
+}
+
+/**
+ * The automatic video draws thumbnails A/B/C (thumb.make, free). A slot that holds a person's own upload is left
+ * alone — uploads always win. Returns the job, or null when every slot already has a person's thumbnail.
+ */
+export async function startThumbMake(member: Member, projectId: string, variants: ThumbVariant[]): Promise<Ok<{ jobId: string | null; slots: Slot[] }> | Fail> {
+  const project = await getProject(projectId);
+  if (!project) return { ok: false, error: "That video is not here." };
+  const rows = await readThumbs(projectId);
+  const slots: Slot[] = [];
+  for (const slot of SLOTS) {
+    const r = rows.find((t) => t.slot === slot);
+    const ownUpload = r && r.path && !isStudioThumb(r) && !fileGone(await fileState(r.path));
+    if (!ownUpload) slots.push(slot);
+  }
+  const wanted = variants.filter((v) => slots.includes(v.slot) && v.words.trim());
+  if (!wanted.length) return { ok: true, data: { jobId: null, slots: [] } };
+  const photos = await thumbPhotos(projectId);
+  const files = Object.fromEntries(photos.map((p, i) => [`photo_${i + 1}`, p]));
+  const r = await startJob({
+    type: "thumb.make",
+    projectId,
+    title: `Drawing thumbnails — ${project.title}`.slice(0, 200),
+    input: { look: project.look ?? "doodle", variants: wanted.map((v) => ({ slot: v.slot, words: v.words.slice(0, 80) })) },
+    files,
+    actor: actorOf(member),
+  });
+  if (!r.ok) return { ok: false, error: r.reason === "not_connected" ? NOT_CONNECTED_MESSAGE : r.message };
+  return { ok: true, data: { jobId: r.jobId, slots: wanted.map((v) => v.slot) }, message: `Drawing ${wanted.length} thumbnail${wanted.length === 1 ? "" : "s"} from ${photos.length} of the video's photos.` };
+}
+
+/**
+ * thumb.make finished: each drawn picture becomes that slot's thumbnail ("Made by the studio": made_with "other", no
+ * person as maker), unless a person uploaded one there meanwhile. Then the usual thumb.check runs on it. Safe to call
+ * again (a lost callback is caught up by the automatic run).
+ */
+export async function onThumbMakeComplete(job: JobRow, result: Record<string, unknown>): Promise<void> {
+  const projectId = job.project_id;
+  if (!projectId) return;
+  const got = Array.isArray(result.thumbnails) ? (result.thumbnails as Record<string, unknown>[]) : [];
+  const db = studioDb();
+  const n = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : null);
+  let saved = 0;
+  for (const t of got) {
+    const slot = String(t.slot) as Slot;
+    const path = typeof t.path === "string" ? t.path : "";
+    if (!SLOTS.includes(slot) || !thumbPathOk(projectId, path)) continue;
+    const { data: old } = await db.from("thumbnails").select("id, path, preview_path, made_with, created_by").eq("project_id", projectId).eq("slot", slot).maybeSingle();
+    const prev = old as { id: string; path: string | null; preview_path: string | null; made_with: string; created_by: string | null } | null;
+    if (prev?.path === path) continue; // already saved
+    if (prev && prev.path && !isStudioThumb(prev) && !fileGone(await fileState(prev.path))) continue; // a person's upload wins
+    const fmt = String(t.format) === "png" ? "png" : "jpeg";
+    const facts = { width: n(t.width), height: n(t.height), bytes: n(t.bytes), format: fmt as ImageFormat };
+    const problem = thumbProblem(facts);
+    const { data: row, error } = await db
+      .from("thumbnails")
+      .upsert(
+        {
+          project_id: projectId,
+          slot,
+          path,
+          preview_path: null,
+          ...facts,
+          phash: null,
+          words_on_image: cleanText(t.words, 200).replace(/\s+/g, " "),
+          made_with: "other",
+          ok: problem === null,
+          problem,
+          job_id: null,
+          checked_at: null,
+          created_by: null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "project_id,slot" },
+      )
+      .select("id")
+      .single();
+    if (error || !row) continue;
+    saved++;
+    if (prev && prev.path !== path) await deleteStoredFiles([prev.path, prev.preview_path]);
+    const id = (row as { id: string }).id;
+    if (problem === null) {
+      const c = await startJob({ type: "thumb.check", projectId, title: `Checking thumbnail ${slot}`, input: { thumbnail_id: id, ext: fmt === "png" ? "png" : "jpg" }, files: { thumb: path }, actor: job.created_by ? { id: job.created_by, name: "The studio" } : null });
+      if (c.ok) await db.from("thumbnails").update({ job_id: c.jobId }).eq("id", id);
+    }
+  }
+  if (saved) await addActivity(projectId, null, `The studio drew ${saved} thumbnail${saved === 1 ? "" : "s"} from the video's real photos (made by the studio, no AI picture). Upload your own to replace ${saved === 1 ? "it" : "them"}.`);
+  await syncPack(projectId, null);
+}
+
+/**
+ * The automatic video ticks "I checked the spelling" and "Readable at small size" for the owner who started it:
+ * the words on a studio thumbnail are cut from titles that passed the title checks (US spelling, content rules) and
+ * are drawn at least 64 px tall at 1280 wide. Recorded as "Passed the automatic check".
+ */
+export async function autoTickThumbs(member: Member, projectId: string): Promise<void> {
+  const pack = await readPack(projectId);
+  if (pack?.spelling_ticked_by && pack.readable_ticked_by) return;
+  await upsertPack(projectId, { spelling_ticked_by: pack?.spelling_ticked_by ?? member.id, readable_ticked_by: pack?.readable_ticked_by ?? member.id }, member.id);
+  await addActivity(projectId, member.id, `${actorOf(member).name}'s automatic video ticked the thumbnail spelling and small-size checks. Passed the automatic check.`);
+  await syncPack(projectId, actorOf(member));
 }

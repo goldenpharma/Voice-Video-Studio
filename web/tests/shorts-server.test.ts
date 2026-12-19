@@ -105,7 +105,7 @@ describe("sources", () => {
   it("a deleted video cannot be opened", async () => {
     db.rows("media_files")[0]!.expires_at = earlier();
     const r = await sh.openFromRender(OWNER as never, R);
-    expect(r).toMatchObject({ ok: false, error: "This video was deleted after 24 hours. Rebuild it to cut Shorts." });
+    expect(r).toMatchObject({ ok: false, error: "This video was deleted by the 10-day cleanup. Rebuild it to cut Shorts." });
   });
 
   it("an Edit-by-text export uses its own words and pauses", async () => {
@@ -240,7 +240,7 @@ describe("making the Shorts", () => {
     expect(await sh.makeShorts(OWNER as never, id)).toMatchObject({ ok: false, reason: "not_connected" });
     workerOn = true;
     db.rows("media_files")[0]!.expires_at = earlier();
-    expect(await sh.makeShorts(OWNER as never, id)).toMatchObject({ ok: false, error: "This video was deleted after 24 hours. Rebuild it to cut Shorts." });
+    expect(await sh.makeShorts(OWNER as never, id)).toMatchObject({ ok: false, error: "This video was deleted by the 10-day cleanup. Rebuild it to cut Shorts." });
   });
 
   it("a failed make job leaves its Shorts red on the page", async () => {

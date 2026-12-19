@@ -272,3 +272,75 @@ describe("altered content (rule 10)", () => {
     expect(db.rows("upload_packs")[0]).toMatchObject({ narration_is_ai: false });
   });
 });
+
+describe("studio thumbnails (Phase A6, automatic video)", () => {
+  const studioPath = (slot: string) => `projects/${P}/thumbnail/${slot === "A" ? "aaaaaaaa" : slot === "B" ? "bbbbbbbb" : "cccccccc"}-0000-4000-8000-000000000000.jpg`;
+  const VARIANTS = [
+    { slot: "A" as const, words: "WHY LG QUIT" },
+    { slot: "B" as const, words: "LAST LG PHONE" },
+    { slot: "C" as const, words: "LG WING" },
+  ];
+  const result = (slots = ["A", "B", "C"]) => ({ thumbnails: slots.map((s) => ({ slot: s, path: studioPath(s), width: 1280, height: 720, bytes: 210_000, format: "jpeg", words: VARIANTS.find((v) => v.slot === s)!.words })) });
+  const makeJob = { id: "00000000-0000-4000-8000-0000000000aa", type: "thumb.make", project_id: P, created_by: "m1", input: {}, status: "done" };
+
+  beforeEach(() => {
+    db.rows("assets").push({ id: "a1", kind: "photo", source: "wikimedia", path: `projects/${P}/photo/a1.jpg`, width: 3000, sharpness: 210, gate: "pass" });
+  });
+
+  it("draws from the video's real photos, for free (no money reserved, no key), with the words for each slot", async () => {
+    const r = await up.startThumbMake(OWNER as never, P, VARIANTS);
+    expect(r.ok && r.data.slots).toEqual(["A", "B", "C"]);
+    expect(started).toEqual([{ type: "thumb.make", input: { look: "doodle", variants: VARIANTS }, files: { photo_1: `projects/${P}/photo/a1.jpg` } }]);
+  });
+
+  it("leaves a slot alone when it has the owner's own upload", async () => {
+    await addA();
+    started.length = 0;
+    const r = await up.startThumbMake(OWNER as never, P, VARIANTS);
+    expect(r.ok && r.data.slots).toEqual(["B", "C"]);
+    expect((started[0]!.input.variants as { slot: string }[]).map((v) => v.slot)).toEqual(["B", "C"]);
+  });
+
+  it("saves them as 'Made by the studio' (other, no person as maker), then checks each with thumb.check; safe to repeat", async () => {
+    await up.onThumbMakeComplete(makeJob as never, result());
+    await up.onThumbMakeComplete(makeJob as never, result());
+    const rows = db.rows("thumbnails");
+    expect(rows).toHaveLength(3);
+    for (const r of rows) expect(r).toMatchObject({ made_with: "other", created_by: null, ok: true, problem: null, width: 1280, height: 720, format: "jpeg" });
+    expect(rows.find((r) => r.slot === "A")!.words_on_image).toBe("WHY LG QUIT");
+    expect(started.map((s) => s.type)).toEqual(["thumb.check", "thumb.check", "thumb.check"]);
+    const v = await up.packView(P);
+    expect(v!.thumbs.map((t) => t.byStudio)).toEqual([true, true, true]);
+  });
+
+  it("never replaces the owner's own upload; the owner's upload replaces a studio one", async () => {
+    await addA();
+    await up.onThumbMakeComplete(makeJob as never, result());
+    expect(db.rows("thumbnails").find((r) => r.slot === "A")).toMatchObject({ made_with: "chatgpt", created_by: "m1", path: thumbPath(1) });
+    await addA(2);
+    const b = await up.packView(P);
+    expect(b!.thumbs.find((t) => t.slot === "A")!.byStudio).toBe(false);
+    expect(b!.thumbs.find((t) => t.slot === "B")!.byStudio).toBe(true);
+  });
+
+  it("a picture outside the video's thumbnail folder is ignored", async () => {
+    await up.onThumbMakeComplete(makeJob as never, { thumbnails: [{ slot: "A", path: "projects/other/thumbnail/x.jpg", width: 1280, height: 720 }] });
+    expect(db.rows("thumbnails")).toHaveLength(0);
+  });
+
+  it("the automatic ticks complete step 8 once A is checked", async () => {
+    await up.onThumbMakeComplete(makeJob as never, result());
+    expect(db.rows("project_steps").find((s) => s.step_no === 8)!.state).toBe("todo");
+    await up.autoTickThumbs(OWNER as never, P);
+    const pack = db.rows("upload_packs")[0]!;
+    expect(pack).toMatchObject({ spelling_ticked_by: "m1", readable_ticked_by: "m1" });
+    expect(db.rows("project_steps").find((s) => s.step_no === 8)!.state).toBe("done");
+  });
+
+  it("one Claude call can write every description piece the automatic video still needs", async () => {
+    const r = await up.suggestBits(OWNER as never, P, ["hook", "tags", "pinned"]);
+    expect(r.ok).toBe(true);
+    expect(started.at(-1)!.input.want).toEqual(["hook", "tags", "pinned"]);
+    expect((await up.suggestBits(OWNER as never, P, [])).ok).toBe(false);
+  });
+});

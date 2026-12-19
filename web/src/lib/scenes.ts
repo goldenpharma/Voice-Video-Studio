@@ -41,6 +41,9 @@ import type { Channel } from "@/lib/channels-core";
 import type { Project } from "@/lib/projects-core";
 import type { StudioSettings } from "@/lib/settings-schema";
 import { loadSpeller } from "@/lib/spell";
+import { AUTO_PASSED } from "@/lib/auto/voice-check-core";
+import type { SceneCheckFacts } from "@/lib/auto/scene-check-core";
+import { drawnInstead } from "@/lib/auto/photos-core";
 
 /**
  * Project → Scenes tab (Phase 7, step 4 = STOP 1). Claude plans the scenes through the Phase 6 money path
@@ -359,7 +362,11 @@ async function cardsExtras(look: Look, projectId: string, ctx: Ctx | null): Prom
 
 // ---------------------------------------------------------------- planning with Claude
 
-export type PlanOptions = { look: string; characterStyle: string; musicOn: boolean; notes: string; chapterNo?: number | null; paintedStyle?: string | null };
+/**
+ * `hint` (Phase A3): an automatic video's re-plan after its scene check failed — the problems to fix, sent to Claude
+ * with the team's notes (never saved as the plan's notes, never shown as the team's words).
+ */
+export type PlanOptions = { look: string; characterStyle: string; musicOn: boolean; notes: string; chapterNo?: number | null; paintedStyle?: string | null; hint?: string | null };
 
 async function planBusy(plan: PlanRow | null): Promise<boolean> {
   if (!plan?.job_id) return false;
@@ -402,12 +409,13 @@ export async function startScenePlan(me: Member, projectId: string, opts: PlanOp
   if (chapterNo && plan && plan.look !== opts.look) return { ok: false, error: "Plan the whole video again to change the look." };
 
   const others = chapterNo && plan ? (await listScenes(plan.id)).filter((s) => s.chapter_no !== chapterNo) : [];
+  const hint = (opts.hint ?? "").trim().slice(0, 1400);
   const input = {
     channel: profile(ctx.channel),
     look: opts.look,
     character_style: style,
     music_on: Boolean(opts.musicOn),
-    notes,
+    notes: hint ? [notes, hint].filter(Boolean).join("\n\n") : notes,
     ai_clip_cap: ctx.settings.ai_clips_per_video,
     ai_clips_used: others.filter((s) => s.kind === "ai_clip").length,
     style: await plannerStyle(projectId, opts),
@@ -735,6 +743,29 @@ export async function switchToPhoto(me: Member, projectId: string, sceneId: stri
   return finishEdit(e, { ok: true, scenes: e.scenes.map((x) => (x.id === sceneId ? next : x)), message: `Scene ${s.idx} is now a real photo.` }, me);
 }
 
+/**
+ * Auto video A4: a photo scene no photo could be found for becomes a drawn scene that fits the look (the drawing
+ * without its photo, else the look's text or title card with the photo words or the spoken line). Never an AI
+ * picture (rule 2). The words come from the script and the plan, which already passed the content check.
+ */
+export async function switchToDrawn(me: Member, projectId: string, sceneId: string): Promise<Ok<{ reopened: boolean; kind: string }> | Fail> {
+  const e = await editable(projectId);
+  if (!("ctx" in e)) return e;
+  const s = e.scenes.find((x) => x.id === sceneId);
+  if (!s) return { ok: false, error: "That scene is not here." };
+  const look = e.plan.look as Look;
+  const photoWords = String(s.spec.photo_query ?? s.spec.a_query ?? "").trim();
+  const words = photoWords || wordsFor(e.ctx.sentences, s.sentence_from, s.sentence_to) || s.description;
+  const drawn = drawnInstead(look, s, words);
+  if (!drawn) return { ok: false, error: "This look has no drawn scene that fits. Pick another kind in Edit." };
+  const next: EditScene = { ...s, kind: drawn.kind, spec: drawn.spec, prompt: null, description: s.description || "Drawn scene", asset_ids: [], needs: needsAfterEdit(drawn.kind, drawn.spec, 0) };
+  const r = await finishEdit(e, { ok: true, scenes: e.scenes.map((x) => (x.id === sceneId ? next : x)), message: `Scene ${s.idx} is now a drawn scene.` }, me);
+  if (!r.ok) return r;
+  // The photos the scene was waiting for no longer belong to it.
+  await studioDb().from("scene_assets").delete().eq("scene_id", sceneId);
+  return { ok: true, data: { reopened: r.data.reopened, kind: drawn.kind }, message: r.message };
+}
+
 export async function splitSceneAt(me: Member, projectId: string, sceneId: string): Promise<Ok<{ reopened: boolean }> | Fail> {
   const e = await editable(projectId);
   if (!("ctx" in e)) return e;
@@ -869,13 +900,51 @@ async function planForDecision(projectId: string): Promise<{ ctx: Ctx; plan: Pla
   return { ctx, plan, lines, counts, blocking };
 }
 
+/**
+ * Phase A3: the latest plan and everything the automatic scene check (auto/scene-check-core.ts) needs — the same
+ * timing, pauses, products and limits the Phase 7 checks use. "waiting" while Claude is still planning.
+ */
+export async function autoSceneFacts(projectId: string): Promise<{ state: "waiting" } | { state: "failed"; message: string } | { state: "ready"; planId: string; facts: SceneCheckFacts }> {
+  const ctx = await loadCtx(projectId);
+  if (!("project" in ctx)) return { state: "failed", message: ctx.error.replace(/\.$/, "") };
+  const plan = await getPlan(projectId);
+  if (!plan) return { state: "failed", message: "There is no scene plan" };
+  if (plan.status === "planning" || (await planBusy(plan))) return { state: "waiting" };
+  const scenes = await listScenes(plan.id);
+  return {
+    state: "ready",
+    planId: plan.id,
+    facts: {
+      look: plan.look,
+      duration: ctx.duration,
+      pauses: ctx.pauses,
+      aiClipCap: ctx.settings.ai_clips_per_video,
+      products: ctx.products,
+      script: ctx.project.script_text ?? "",
+      brandTerms: ctx.channel.brand_terms ?? [],
+      scenes: scenes.map((x) => ({ idx: x.idx, chapter_no: x.chapter_no, t0: x.t0, t1: x.t1, sentence_from: x.sentence_from, sentence_to: x.sentence_to, kind: x.kind, description: x.description ?? "", spec: x.spec, prompt: x.prompt })),
+      sentences: ctx.sentences.map((x) => ({ i: x.i, t0: x.t0, t1: x.t1 })),
+      chapters: ctx.chapters.map((c) => ({ no: c.no, title: c.title, t0: c.t0, t1: c.t1 })),
+    },
+  };
+}
+
+/** The character style saved on the video (stick figures unless someone picked another). */
+export async function projectCharacterStyle(projectId: string): Promise<CharacterStyle> {
+  return characterStyleOf(projectId);
+}
+
 /** True when the project has a scene plan (step 4 decisions then go through the plan's checks). */
 export async function hasScenePlan(projectId: string): Promise<boolean> {
   return Boolean(await getPlan(projectId));
 }
 
-/** Owner only — checked here whatever the screen shows. Red checks block it. Writes STOP 1 with the summary lines. */
-export async function approveScenePlan(me: Member, projectId: string): Promise<Ok | Fail> {
+/**
+ * Owner only — checked here whatever the screen shows. Red checks block it. Writes STOP 1 with the summary lines.
+ * `automatic` (Phase A3, owner rule G5): an automatic video's scene check passed the plan for the owner who started
+ * the run. Same path and the same owner-only rule; the approval and step 4 are recorded as "Passed the automatic check".
+ */
+export async function approveScenePlan(me: Member, projectId: string, automatic?: { summary: string }): Promise<Ok | Fail> {
   if (me.role !== "owner") return { ok: false, error: "Only the owner can approve this. Waiting for the owner." };
   const d = await planForDecision(projectId);
   if (!("ctx" in d)) return d;
@@ -885,7 +954,9 @@ export async function approveScenePlan(me: Member, projectId: string): Promise<O
   if (!check.ok) return check;
   const db = studioDb();
   const now = new Date().toISOString();
-  const ins = await db.from("approvals").insert({ project_id: projectId, stop_no: 1, decision: "approved", summary_lines: d.lines, comment: null, decided_by: me.id });
+  const ins = await db
+    .from("approvals")
+    .insert({ project_id: projectId, stop_no: 1, decision: "approved", summary_lines: d.lines, comment: automatic ? `${automatic.summary.replace(/\.$/, "")}. ${AUTO_PASSED}` : null, decided_by: me.id });
   if (ins.error) throw new Error("approval not saved");
   await db
     .from("scene_plans")
@@ -904,6 +975,13 @@ export async function approveScenePlan(me: Member, projectId: string): Promise<O
     })
     .eq("id", d.plan.id);
   const actor = actorOf(me);
+  if (automatic) {
+    await setStep(projectId, 4, "done", `${AUTO_PASSED} (automatic video started by ${actor.name}).\n${d.lines.join("\n")}`, {
+      actor,
+      activity: `${actor.name}'s automatic video: the scene plan ${AUTO_PASSED.charAt(0).toLowerCase()}${AUTO_PASSED.slice(1)} (${automatic.summary.replace(/\.$/, "")}).`,
+    });
+    return { ok: true, data: undefined, message: `Scene plan approved. ${AUTO_PASSED}.` };
+  }
   await setStep(projectId, 4, "done", `Approved by ${actor.name}.\n${d.lines.join("\n")}`, { actor, activity: activityText(actor.name, 4, "approve") });
   return { ok: true, data: undefined, message: "Scene plan approved." };
 }

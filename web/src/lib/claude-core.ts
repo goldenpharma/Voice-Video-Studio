@@ -86,6 +86,11 @@ export function scriptPartMaxTokens(targetWords: number): number {
   return Math.min(16000, Math.round((targetWords / 2) * 1.6) + 2500);
 }
 
+/** Output room for a whole automatic script (Phase A2): the words × 1.6 tokens + room for the facts list. */
+export function autoScriptMaxTokens(targetWords: number): number {
+  return Math.min(24000, Math.round(Math.max(0, targetWords) * 1.6) + 2500);
+}
+
 /** Fact check: batches of 4 facts, one answer of up to 3,000 tokens each, up to 3 searches per fact. */
 export function factCheckPlan(facts: number): { batches: number; maxTokens: number; searches: number } {
   const batches = Math.ceil(Math.max(0, facts) / 4);

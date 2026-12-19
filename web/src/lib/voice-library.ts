@@ -53,7 +53,7 @@ export async function previewVoice(
     actor: { id: member.id, name: member.display_name || member.email },
   });
   if (!started.ok) {
-    if (started.reason === "cap_reached") return { ok: false, reason: "cap_reached", error: capReachedText((await getSettings()).budget_cap_inr) };
+    if (started.reason === "cap_reached") return { ok: false, reason: "cap_reached", error: started.videoCap ? started.message : capReachedText((await getSettings()).budget_cap_inr) };
     return { ok: false, reason: started.reason === "not_connected" ? "not_connected" : undefined, error: started.message };
   }
   return { ok: true, jobId: started.jobId };
@@ -137,7 +137,7 @@ export async function startKeyTest(owner: Member, provider: KeyTestProvider): Pr
     actor: { id: owner.id, name: owner.display_name || owner.email },
   });
   if (!started.ok) {
-    if (started.reason === "cap_reached") return { ok: false, reason: "cap_reached", error: capReachedText((await getSettings()).budget_cap_inr) };
+    if (started.reason === "cap_reached") return { ok: false, reason: "cap_reached", error: started.videoCap ? started.message : capReachedText((await getSettings()).budget_cap_inr) };
     return { ok: false, reason: started.reason === "not_connected" ? "not_connected" : undefined, error: started.message };
   }
   return { ok: true, jobId: started.jobId };

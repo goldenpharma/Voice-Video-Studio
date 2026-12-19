@@ -9,6 +9,8 @@ export const SECRET_NAMES = [
   "sarvam_api_key",
   "runpod_api_key",
   "anthropic_api_key",
+  "notify_webhook_url",
+  "gemini_api_key",
 ] as const;
 
 export type SecretName = (typeof SECRET_NAMES)[number];
@@ -52,7 +54,13 @@ export const KEY_CARDS: { id: string; title: string; line: string; fields: { nam
     ],
   },
   { id: "elevenlabs", title: "ElevenLabs", line: "Paid voices and music.", fields: [{ name: "elevenlabs_api_key", label: "API key" }] },
-  { id: "google", title: "Google Cloud", line: "Chirp 3 HD voices in English and Tamil (1M characters a month free), and the Gemini photo check.", fields: [{ name: "google_api_key", label: "API key" }] },
+  { id: "google", title: "Google Cloud", line: "Chirp 3 HD voices in English and Tamil (1M characters a month free), YouTube search, and the Gemini photo check when no separate Gemini key is saved.", fields: [{ name: "google_api_key", label: "API key" }] },
+  {
+    id: "gemini",
+    title: "Gemini key (optional)",
+    line: "A key from Google AI Studio just for the Gemini photo check. When it is saved, the photo check uses it instead of the Google Cloud key above.",
+    fields: [{ name: "gemini_api_key", label: "Gemini key" }],
+  },
   {
     id: "google_oauth",
     title: "Google sign-in (YouTube)",
@@ -65,6 +73,12 @@ export const KEY_CARDS: { id: string; title: string; line: string; fields: { nam
   { id: "sarvam", title: "Sarvam", line: "Tamil voices, paid per use.", fields: [{ name: "sarvam_api_key", label: "API key" }] },
   { id: "runpod", title: "RunPod", line: "Short AI video clips, paid per use.", fields: [{ name: "runpod_api_key", label: "API key" }] },
   { id: "anthropic", title: "Claude API", line: "Research, scripts and scene plans, on its own credit meter.", fields: [{ name: "anthropic_api_key", label: "API key" }] },
+  {
+    id: "alerts",
+    title: "Alerts link (optional)",
+    line: "A Telegram, Discord or Slack style link. When a video from a prompt stops or is ready, a short message is sent here too.",
+    fields: [{ name: "notify_webhook_url", label: "Alert link" }],
+  },
 ];
 
 export type SecretStatus = { name: SecretName; connected: boolean; last4: string | null; savedAt: string | null };

@@ -25,6 +25,7 @@ import {
   type UnmatchedRun,
   type VoiceoverRow,
 } from "@/lib/voiceover-core";
+import { AUTO_PASSED } from "@/lib/auto/voice-check-core";
 import { effectiveSentences, sentencesWithWords, type Sentence, type ChapterRow, type ChapterSeed, carryManualChapters } from "@/lib/timings-core";
 
 /** Voiceover check, sentence timing and line replacement (Phase 5). Every function checks its inputs; callers check login. */
@@ -208,7 +209,7 @@ export async function checkAgain(member: Member, voiceoverId: string): Promise<O
   if (!vo) return NOT_HERE;
   const ctx = await ctxFor(vo.project_id);
   if (!ctx) return NOT_HERE;
-  if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted after 24 hours. Upload it again to continue." };
+  if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted by the 10-day cleanup. Upload it again to continue." };
   await patchVoiceover(vo.id, {
     intake_status: "checking",
     intake_report: { minSeconds: ctx.project.is_test ? 0 : ctx.channel.min_length_seconds, channelName: ctx.channel.name, rerecord: vo.intake_report?.rerecord ?? [] },
@@ -467,10 +468,14 @@ export async function onAlignComplete(job: JobRow, result: Record<string, unknow
 
 // ---------------------------------------------------------------- accept, changed lines
 
-export async function acceptVoiceover(member: Member, voiceoverId: string, listened: boolean, override = false): Promise<Ok | Fail> {
+/**
+ * Accept voiceover (step 2). `automatic` (Phase A2): an automatic video's checker passed it for the owner who started
+ * the run; the step summary and the check card say "Passed the automatic check" instead of "listened".
+ */
+export async function acceptVoiceover(member: Member, voiceoverId: string, listened: boolean, override = false, automatic?: { summary: string }): Promise<Ok | Fail> {
   const vo = await getVoiceover(voiceoverId);
   if (!vo || !vo.is_current) return NOT_HERE;
-  if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted after 24 hours. Upload it again to continue." };
+  if (fileGone(await fileState(vo.original_path))) return { ok: false, error: "This voiceover was deleted by the 10-day cleanup. Upload it again to continue." };
   const rows = checkRows(vo);
   const steps = await getSteps(vo.project_id);
   // Only the owner can use a voiceover that failed a rule: by ticking "Use it anyway" or by marking step 2 done.
@@ -478,9 +483,17 @@ export async function acceptVoiceover(member: Member, voiceoverId: string, liste
   const can = canAccept(rows, listened, { ownerOverride });
   if (!can.ok) return { ok: false, error: can.reason };
   const actor = actorOf(member);
-  await patchVoiceover(vo.id, { accepted_by: member.id, accepted_at: new Date().toISOString(), intake_report: { ...vo.intake_report, listened } });
+  await patchVoiceover(vo.id, {
+    accepted_by: member.id,
+    accepted_at: new Date().toISOString(),
+    intake_report: { ...vo.intake_report, listened, ...(automatic ? { autoCheck: AUTO_PASSED } : {}) },
+  });
   const overridden = rows.some((r) => r.level === "bad");
-  const summary = overridden ? `${acceptSummary(Number(vo.duration_seconds ?? 0), rows)}; used by the owner although it failed the length check` : acceptSummary(Number(vo.duration_seconds ?? 0), rows);
+  const summary = automatic
+    ? `${automatic.summary}. ${AUTO_PASSED}`
+    : overridden
+      ? `${acceptSummary(Number(vo.duration_seconds ?? 0), rows)}; used by the owner although it failed the length check`
+      : acceptSummary(Number(vo.duration_seconds ?? 0), rows);
   if (steps.find((s) => s.step_no === 2)?.state !== "done") await setStep(vo.project_id, 2, "done", summary, { actor });
   await autoTickStep3(vo.project_id, actor);
   return { ok: true, message: summary + "." };
@@ -553,7 +566,7 @@ export async function startSplice(
   if (!vo || !vo.is_current) return NOT_HERE;
   const ctx = await ctxFor(vo.project_id);
   if (!ctx) return NOT_HERE;
-  if (!vo.wav_path || fileGone(await fileState(vo.wav_path))) return { ok: false, error: "This voiceover was deleted after 24 hours. Upload it again to continue." };
+  if (!vo.wav_path || fileGone(await fileState(vo.wav_path))) return { ok: false, error: "This voiceover was deleted by the 10-day cleanup. Upload it again to continue." };
   const align = await getAlignment(vo.project_id);
   if (!align || align.voiceover_id !== vo.id) return { ok: false, error: "Wait for the sentence timings first." };
   const eff = effectiveSentences(align.sentences, align.overrides);

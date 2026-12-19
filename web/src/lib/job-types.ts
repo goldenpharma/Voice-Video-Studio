@@ -174,6 +174,17 @@ export const JOB_TYPES = {
     stepOnDone: "done",
     defaultTitle: "Writing the script with Claude",
   },
+  // Phase A2 — auto video: the whole script from the owner's idea, in one Claude call (no research session).
+  "llm.auto_script": {
+    paid: "always",
+    compute: "cpu",
+    keys: ["anthropic_api_key"],
+    uploads: {},
+    tool: "research",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Writing the script with Claude",
+  },
   "llm.rewrite_line": {
     paid: "always",
     compute: "cpu",
@@ -475,6 +486,17 @@ export const JOB_TYPES = {
     browserStartable: false,
     stepOnDone: "done",
     defaultTitle: "Checking a thumbnail",
+  },
+  // Phase A6 — the automatic video draws thumbnails A/B/C from its own real photos plus big words (free, Pillow only,
+  // never an AI picture — owner rule change 15/12/2026, CLAUDE.md rule 13). Saved as the pack's thumbnails.
+  "thumb.make": {
+    compute: "cpu",
+    keys: [],
+    uploads: { thumbnail: "working" },
+    tool: "upload",
+    browserStartable: false,
+    stepOnDone: "done",
+    defaultTitle: "Drawing the thumbnails",
   },
   "llm.description_bits": {
     paid: "always",

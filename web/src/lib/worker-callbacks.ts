@@ -10,7 +10,7 @@ import { deriveKeys, verify } from "@/lib/worker-protocol";
 import { getWorkerConfig } from "@/lib/worker-config";
 import { jobTypeDef } from "@/lib/job-types";
 import { isActive, jobFolder, pathInFolder, type JobRow } from "@/lib/jobs-core";
-import { WORKER_LINK_SECONDS, handleFailure, loadJob, recordModalUsage } from "@/lib/jobs";
+import { WORKER_LINK_SECONDS, afterJobEnded, handleFailure, loadJob, recordModalUsage } from "@/lib/jobs";
 import { JOB_COMPLETE_HANDLERS, JOB_PROGRESS_HANDLERS } from "@/lib/job-handlers";
 
 /**
@@ -235,5 +235,6 @@ export async function handleComplete(raw: string, headers: Headers): Promise<Rep
   }
   const handler = JOB_COMPLETE_HANDLERS[job.type];
   if (handler) await handler({ ...job, status: "done", result }, result).catch(() => null);
+  await afterJobEnded(job);
   return reply(200, { ok: true });
 }

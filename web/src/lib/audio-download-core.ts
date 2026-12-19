@@ -22,8 +22,3 @@ export function downloadFileName(stem: string | null | undefined, ext: string): 
     .replace(/ /g, "-");
   return `${clean || "voiceover"}.${ext}`;
 }
-
-/** The first few words of a script, for a take's download name. */
-export function stemFromScript(script: string | null | undefined, words = 6): string {
-  return String(script ?? "").split(/\s+/).filter(Boolean).slice(0, words).join(" ");
-}

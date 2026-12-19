@@ -186,7 +186,7 @@ export async function voiceoverAudioAction(voiceoverId: string): Promise<ActionR
     const vo = await forVoiceover(voiceoverId);
     if (!vo) return fail("That voiceover is not here.");
     const url = (await signedUrlFor(vo.wav_path)) ?? (await signedUrlFor(vo.original_path));
-    return url ? { ok: true, data: { url } } : fail("This voiceover was deleted after 24 hours. Upload it again to continue.");
+    return url ? { ok: true, data: { url } } : fail("This voiceover was deleted by the 10-day cleanup. Upload it again to continue.");
   } catch {
     return fail("Could not open the voiceover. Try again.");
   }

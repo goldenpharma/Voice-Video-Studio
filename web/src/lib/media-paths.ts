@@ -37,11 +37,12 @@ export function isStudioPath(path: string): boolean {
   return /^(projects|tools|voices)\/[a-z0-9][a-z0-9/_.-]*$/.test(path) && !path.includes("..") && !path.includes("//");
 }
 
-export const FINAL_HOURS = 24;
+/** Normal keep time: 10 days (owner, 15/12/2026; was 24 hours). Keep rules in retention-core.ts can hold a file longer. */
+export const FINAL_HOURS = 240;
 
-/** final: always 24 h. working: the owner's setting (24 h / 3 days / 7 days). keep: never auto-deleted. */
+/** final: always 10 days. working: the owner's setting (24 h / 3 / 7 / 10 days). keep: never auto-deleted. */
 export function expiresAtFor(retention: Retention, workingKeepHours: number, now: Date = new Date()): Date | null {
   if (retention === "keep") return null;
-  const hours = retention === "final" ? FINAL_HOURS : [24, 72, 168].includes(workingKeepHours) ? workingKeepHours : 24;
+  const hours = retention === "final" ? FINAL_HOURS : [24, 72, 168, 240].includes(workingKeepHours) ? workingKeepHours : FINAL_HOURS;
   return new Date(now.getTime() + hours * 3600_000);
 }
