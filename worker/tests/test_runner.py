@@ -168,3 +168,44 @@ def test_gpu_check_reports_no_gpu_here_and_fails_when_gpu_required(tmp_path, mon
 def test_app_base_url_on_the_worker_wins():
     assert callback_base({"callback_base": "https://evil.test/api/worker"}, "https://studio.test/") == "https://studio.test/api/worker"
     assert callback_base({"callback_base": "https://app.test/api/worker/"}, None) == "https://app.test/api/worker"
+
+
+def test_a_job_with_no_progress_is_stopped_as_stuck_and_names_its_step(tmp_path):
+    """22/12/2026: a hung step (the LG voiceover check sat at 5% for 29 minutes, twice) is stopped early and named."""
+    release = threading.Event()
+
+    def hangs(ctx, data):
+        ctx.progress(5, "Listening to the voiceover — 5%")
+        release.wait(5)  # a hung download or decoder: no progress, never returns on its own
+        return {}
+
+    REGISTRY["test.hangs"] = hangs
+    try:
+        app = FakeApp(SECRET)
+        assert run_job(request("test.hangs"), SECRET, http=app.client(), stall_seconds=0.3, scratch=tmp_path) is None
+        done = [b for r, b in app.calls if r == "complete"]
+        assert len(done) == 1
+        assert done[0]["status"] == "failed" and done[0]["error_code"] == "worker_stuck"
+        assert done[0]["error_detail"].endswith("at: Listening to the voiceover — 5%")
+    finally:
+        release.set()
+        del REGISTRY["test.hangs"]
+
+
+def test_a_job_that_keeps_reporting_is_never_called_stuck(tmp_path):
+    def busy(ctx, data):
+        import time
+
+        for k in range(12):
+            time.sleep(0.05)
+            ctx.progress(k, f"Working — {k}", force=True)
+        return {"ok": 1}
+
+    REGISTRY["test.busy"] = busy
+    try:
+        app = FakeApp(SECRET)
+        body = run_job(request("test.busy"), SECRET, http=app.client(), min_interval=0, stall_seconds=0.3, scratch=tmp_path)
+        assert body is not None and body["status"] == "done"
+        assert [b["error_code"] for r, b in app.calls if r == "complete"] == [None]
+    finally:
+        del REGISTRY["test.busy"]

@@ -2,7 +2,7 @@
  * "If a step fails twice, say what failed and what to try instead — never loop." (conventions C7)
  * A job is retried automatically at most once, and only for these error codes.
  */
-export const RETRYABLE_CODES = ["worker_timeout", "network", "provider_5xx"] as const;
+export const RETRYABLE_CODES = ["worker_timeout", "worker_stuck", "network", "provider_5xx"] as const;
 
 export function isRetryable(code: string | null | undefined): boolean {
   return Boolean(code) && (RETRYABLE_CODES as readonly string[]).includes(code!);
@@ -19,6 +19,8 @@ export const FAILURE_TEXT: Record<string, FailureText> = {
     try: "Try again in a minute. If it keeps failing, open Settings and press Test on the Worker card.",
   },
   worker_timeout: { what: "The job took too long and was stopped.", try: "Try a shorter piece, or try again." },
+  // The worker stopped a job that made no progress for 12 minutes; the step it was stuck on is added to "what".
+  worker_stuck: { what: "The job got stuck and was stopped.", try: "Try again. If it sticks at the same step again, export the file again as WAV or MP3 and upload it." },
   bad_signature: {
     what: "The worker and the app do not share the same secret.",
     try: "Ask the owner to paste the worker secret again in Settings.",

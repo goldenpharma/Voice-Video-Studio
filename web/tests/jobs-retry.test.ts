@@ -161,8 +161,8 @@ describe("failure text table", () => {
       try: "Ask the owner to paste the worker secret again in Settings.",
     });
   });
-  it("retries only worker_timeout, network and provider_5xx", () => {
-    expect([...RETRYABLE_CODES]).toEqual(["worker_timeout", "network", "provider_5xx"]);
+  it("retries only worker_timeout, worker_stuck, network and provider_5xx", () => {
+    expect([...RETRYABLE_CODES]).toEqual(["worker_timeout", "worker_stuck", "network", "provider_5xx"]);
     expect(isRetryable("bad_signature")).toBe(false);
     expect(isRetryable(null)).toBe(false);
   });

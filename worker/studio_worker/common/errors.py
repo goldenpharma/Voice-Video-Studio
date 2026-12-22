@@ -15,4 +15,4 @@ class JobCancelled(Exception):
 
 
 # Error codes the app retries once automatically.
-RETRYABLE = ("worker_timeout", "network", "provider_5xx")
+RETRYABLE = ("worker_timeout", "worker_stuck", "network", "provider_5xx")

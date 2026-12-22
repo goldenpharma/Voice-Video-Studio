@@ -96,6 +96,27 @@ class Query implements PromiseLike<Result> {
     this.filters.push((r) => (r[col] as string | number) <= v);
     return this;
   }
+  /** PostgREST `or` with the simple forms the app uses: `col.is.null`, `col.eq.X`, `col.lt."X"`, `col.gt."X"`. */
+  or(expr: string) {
+    const parts = expr.split(/,(?=[a-z_]+\.)/).map((p) => {
+      const m = /^([a-z_]+)\.(is|eq|lt|gt|lte|gte)\.(.*)$/.exec(p.trim());
+      if (!m) throw new Error(`fake or(): ${p}`);
+      const [, col, op, rawV] = m as unknown as [string, string, string, string];
+      const v = rawV.replace(/^"|"$/g, "");
+      return (r: Row) => {
+        const x = r[col] ?? null;
+        if (op === "is") return v === "null" ? x === null : String(x) === v;
+        if (x === null) return false;
+        if (op === "eq") return String(x) === v;
+        if (op === "lt") return String(x) < v;
+        if (op === "gt") return String(x) > v;
+        if (op === "lte") return String(x) <= v;
+        return String(x) >= v;
+      };
+    });
+    this.filters.push((r) => parts.some((f) => f(r)));
+    return this;
+  }
   in(col: string, vs: unknown[]) {
     this.filters.push((r) => vs.includes(r[col]));
     return this;

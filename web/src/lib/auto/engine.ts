@@ -145,6 +145,9 @@ export async function startRun(owner: Member, raw: StartInput): Promise<StartRes
     if (v.voiceId) {
       const voice = await getVoiceRow(v.voiceId).catch(() => null);
       if (!voice || !voice.enabled) return { ok: false, error: "Pick a voice from the list.", field: "voiceId" };
+      // The voice stage only uses a voice in the channel's language; refuse here rather than fail 3 tries later.
+      const lang = channel.language === "ta" ? "ta" : "en-US";
+      if (voice.language !== lang) return { ok: false, error: `Pick a voice that speaks ${lang === "ta" ? "Tamil" : "English"} for ${channel.name}.`, field: "voiceId" };
     }
     // The tables must exist before a video is made for the run.
     const probe = await studioDb().from("auto_runs").select("id").limit(1);

@@ -107,13 +107,18 @@ class AppClient:
         if res.status_code >= 400:
             raise JobError("provider_5xx" if res.status_code >= 500 else "upload_failed", f"storage answered {res.status_code}")
 
-    def get_file(self, url: str, dest: Path) -> Path:
-        with self.http.stream("GET", url, timeout=600.0) as res:
+    def get_file(self, url: str, dest: Path, max_seconds: float = 600.0) -> Path:
+        """Downloads an input file. Stops with a clear reason when the whole download takes longer than `max_seconds`
+        (a stalled connection used to wait on every read in turn and could hold a job until the 30-minute limit)."""
+        started = self.clock()
+        with self.http.stream("GET", url, timeout=httpx.Timeout(60.0, connect=15.0)) as res:
             if res.status_code >= 400:
                 raise JobError("input_missing", f"download answered {res.status_code}")
             with dest.open("wb") as fh:
                 for chunk in res.iter_bytes():
                     fh.write(chunk)
+                    if self.clock() - started > max_seconds:
+                        raise JobError("network", f"downloading the input took more than {int(max_seconds // 60)} minutes")
         return dest
 
     def complete(

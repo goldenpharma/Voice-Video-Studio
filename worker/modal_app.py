@@ -111,7 +111,7 @@ def _run(request: dict[str, Any]) -> None:
     from studio_worker.common.runner import run_job
 
     try:
-        run_job(request, os.environ.get("WORKER_SHARED_SECRET", ""), app_base_url=os.environ.get("APP_BASE_URL") or None)
+        run_job(request, os.environ.get("WORKER_SHARED_SECRET", ""), app_base_url=os.environ.get("APP_BASE_URL") or None, exit_when_stuck=True)
     finally:
         try:
             cache.commit()

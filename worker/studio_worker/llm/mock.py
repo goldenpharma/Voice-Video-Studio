@@ -76,12 +76,15 @@ def _answer(prompt: str, req: dict[str, Any]) -> tuple[str, int]:
         per = max(1, words // len(chapters))
         parts = []
         for k, title in enumerate(chapters):
-            first = f"This is the story of {topic}." if k == 0 else f"Chapter {k + 1} picks up the story."
+            first = f"This is the story of {topic}." if k == 0 else f"Then part {k + 1} of the story begins."
             body = [first]
             count = len(first.split())
+            n = 0
             while count < per:
-                body.append(filler)
-                count += len(filler.split())
+                n += 1
+                line = f"{filler} That was mistake number {n} in part {k + 1}."  # every paragraph different, as in a real script
+                body.append(line)
+                count += len(line.split())
             paras = [" ".join(body[i : i + 3]) for i in range(0, len(body), 3)]
             parts.append(f"# {title}\n\n" + "\n\n".join(paras))
         script = "\n\n".join(parts)

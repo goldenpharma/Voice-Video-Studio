@@ -181,3 +181,14 @@ Branch per phase: `claude/project-thread-shvjwu` (restarted from main after each
 ## Needs from the owner
 - A yes on a card before each phase's database change is applied to the live database.
 - For live use: Claude key (already in Settings), Google key with Generative Language API allowed or a separate Gemini key, Modal worker redeployed (automatic after CI on main when the Modal tokens are in GitHub secrets).
+
+---
+
+## Fixes after the first live tries (22/12/2026)
+No automatic run had ever finished. A new end-to-end test (`web/tests/flow/auto-run.test.ts`, `pnpm test:auto`, its own CI job) drives the real engine and the real worker with mock providers from one prompt to "Ready to schedule". It found, and this round fixes:
+- **Ready to schedule never reached.** Once the package was done, step 11 (the owner's schedule, STOP 3) waits for the owner, so the video's status is "Needs approval" — and the last stage read that as "a step is waiting for the owner" and failed 3 times. Now: steps 1–10 finished and only step 11 waiting = ready.
+- **Scene plans refused for cuts off a pause.** The planner offered Claude every sentence start, but the plan check (rule 17) only accepts cuts on a pause. Sentence starts the aligner could not place in a pause are no longer offered.
+- **Stuck jobs.** The LG voiceover check (uploaded MP3) sat at 5% for 29 minutes, was retried and sat again. The worker now reads audio files directly (not through pipes), limits a whole download to 10 minutes, and stops any job with no progress for 12 minutes as `worker_stuck`, naming the step it was on (retried once, like a timeout). Automatic runs now also apply the "no news for 10 minutes" rule while they wait on a job, instead of waiting up to 3 hours.
+- **Tamil channels.** The prompt form offered an English voice to Tamil channels, and the script was written in English. The form now only lists voices in the channel's language (Sarvam first for Tamil, shown as paid), Start refuses a voice in the wrong language, and Claude is asked to write Tamil channels' scripts in Tamil.
+- **Start errors.** A server error after pressing Start now shows a message instead of breaking the page.
+- Worker version 0.6.0.

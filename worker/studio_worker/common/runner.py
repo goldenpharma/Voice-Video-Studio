@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import faulthandler
 import os
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -24,6 +26,10 @@ log = get_logger("dhamaka.runner")
 
 # Modal stops a function at 30 minutes; report a timeout a little before that so the app hears it.
 DEFAULT_DEADLINE_SECONDS = 29 * 60
+# A job that has not reported any progress for this long is stuck (a hung download, decoder or model): it is stopped
+# and the app is told which step it was on, instead of waiting out the 29 minutes in silence (LG video, 15/12/2026:
+# the voiceover check sat at "5%" for 29 minutes, was tried again and sat there again — an hour with no answer).
+DEFAULT_STALL_SECONDS = 12 * 60
 
 
 def callback_base(request: dict[str, Any], app_base_url: str | None) -> str:
@@ -47,6 +53,8 @@ def run_job(
     http: httpx.Client | None = None,
     min_interval: float = 2.0,
     deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
+    stall_seconds: float = DEFAULT_STALL_SECONDS,
+    exit_when_stuck: bool = False,
     scratch: Path | None = None,
 ) -> dict[str, Any] | None:
     """Returns the completion body sent to the app (None when the job was stopped)."""
@@ -78,6 +86,8 @@ def run_job(
     timed_out = threading.Event()
 
     def on_deadline() -> None:
+        if timed_out.is_set():
+            return
         timed_out.set()
         cancel.set()
         client.complete("failed", usage=usage(), error_code="worker_timeout", error_detail="ran out of time")
@@ -85,6 +95,29 @@ def run_job(
     timer = threading.Timer(deadline_seconds, on_deadline)
     timer.daemon = True
     timer.start()
+
+    finished = threading.Event()
+
+    def watch_stall() -> None:
+        while not finished.wait(min(30.0, max(0.05, stall_seconds / 4))):
+            quiet = time.monotonic() - ctx.last_news
+            if quiet < stall_seconds or timed_out.is_set():
+                continue
+            timed_out.set()
+            cancel.set()
+            # Where it hung goes to the worker log (thread stacks hold no keys or request data).
+            log.info("job %s stuck for %.0f s at %r; thread stacks follow", job_id, quiet, ctx.last_message)
+            faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
+            minutes = max(1, round(stall_seconds / 60))
+            client.complete("failed", usage=usage(ctx.usage), error_code="worker_stuck", error_detail=f"No progress for {minutes} minutes at: {ctx.last_message}")
+            if exit_when_stuck:
+                # On Modal the hung call would keep the (paid) container busy until the 30-minute limit: end it now.
+                sys.stderr.flush()
+                os._exit(3)
+            return
+
+    watcher = threading.Thread(target=watch_stall, name=f"stall-{job_id[:8]}", daemon=True)
+    watcher.start()
     try:
         data = dict(request.get("input") or {})
         with pretend.job(data):
@@ -117,4 +150,5 @@ def run_job(
         log.info("job %s failed: %s", job_id, type(exc).__name__)
         return client.complete("failed", usage=usage(ctx.usage), error_code="job_error", error_detail=type(exc).__name__)
     finally:
+        finished.set()
         shutil.rmtree(work, ignore_errors=True)
