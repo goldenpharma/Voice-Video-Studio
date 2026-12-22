@@ -14,11 +14,27 @@ import { startAutoRunAction } from "@/app/(app)/auto/actions";
 export type ChannelChoice = { id: string; name: string; slug: string; language: string; look: Look; voiceId: string | null; minutes: number; wordsPerMinute: number };
 export type VoiceChoice = { id: string; name: string; provider: string; language: string; isPaid: boolean };
 
-/** Channel default voice if it can be used, else the first free Kokoro voice, else the first free voice. */
-export function defaultVoiceFor(channel: ChannelChoice | null, voices: VoiceChoice[]): string | null {
+/** The voices that speak the channel's language (a Tamil video read by an English voice can never pass the check). */
+export function voicesFor(channel: ChannelChoice | null, voices: VoiceChoice[]): VoiceChoice[] {
   const lang = channel?.language === "ta" ? "ta" : "en-US";
-  if (channel?.voiceId && voices.some((v) => v.id === channel.voiceId)) return channel.voiceId;
-  return voices.find((v) => v.provider === "kokoro" && v.language === lang)?.id ?? voices.find((v) => !v.isPaid && v.language === lang)?.id ?? voices.find((v) => !v.isPaid)?.id ?? null;
+  return voices.filter((v) => v.language === lang);
+}
+
+/**
+ * Channel default voice if it can be used, else the first free Kokoro voice, else the first free voice — always in
+ * the channel's language. Tamil has no free voice, so a Tamil channel gets its first Tamil voice (Sarvam first, the
+ * owner's usual Tamil voice), shown as paid.
+ */
+export function defaultVoiceFor(channel: ChannelChoice | null, voices: VoiceChoice[]): string | null {
+  const own = voicesFor(channel, voices);
+  if (channel?.voiceId && own.some((v) => v.id === channel.voiceId)) return channel.voiceId;
+  return (
+    own.find((v) => v.provider === "kokoro")?.id ??
+    own.find((v) => !v.isPaid)?.id ??
+    own.find((v) => v.provider === "sarvam")?.id ??
+    own[0]?.id ??
+    null
+  );
 }
 
 export function AutoNewForm({ channels, voices, capInr, claudePrices }: { channels: ChannelChoice[]; voices: VoiceChoice[]; capInr: number; claudePrices: ClaudePrices | null }) {
@@ -49,9 +65,15 @@ export function AutoNewForm({ channels, voices, capInr, claudePrices }: { channe
     start(async () => {
       setError(null);
       if (chars < PROMPT_MIN) return setError({ field: "prompt", text: `Describe the video in at least ${PROMPT_MIN} characters.` });
-      const r = await startAutoRunAction({ prompt, channelId, targetMinutes: Number(minutes), voiceId, look });
-      // On success the action opens the run page; only a refusal comes back here.
-      if (r && !r.ok) setError({ field: r.field, text: r.error });
+      try {
+        const r = await startAutoRunAction({ prompt, channelId, targetMinutes: Number(minutes), voiceId, look });
+        // On success the action opens the run page; only a refusal comes back here.
+        if (r && !r.ok) setError({ field: r.field, text: r.error });
+      } catch (e) {
+        // The run page opens by a redirect, which arrives here as a thrown signal: let it through.
+        if (e && typeof e === "object" && "digest" in e && String((e as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT")) throw e;
+        setError({ text: "Could not start. Check your internet and try again; if a run did start, it is listed under Videos from a prompt." });
+      }
     });
 
   return (
@@ -130,8 +152,8 @@ export function AutoNewForm({ channels, voices, capInr, claudePrices }: { channe
               Voice
             </label>
             <select id={ids.voice} className={inputClass} value={voiceId ?? ""} onChange={(e) => setVoiceId(e.target.value || null)}>
-              {voices.length === 0 ? <option value="">No voices yet</option> : null}
-              {voices.map((v) => (
+              {voicesFor(channel, voices).length === 0 ? <option value="">No voices in this channel&apos;s language yet</option> : null}
+              {voicesFor(channel, voices).map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.name}
                   {v.isPaid ? " (paid)" : " (free)"}

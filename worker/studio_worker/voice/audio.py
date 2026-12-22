@@ -20,9 +20,20 @@ RATE = 48_000
 
 def _ffmpeg(args: list[str], data: bytes | None = None) -> bytes:
     try:
-        out = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", *args], input=data, capture_output=True, timeout=600, check=False)
+        # With no data to send, ffmpeg gets no stdin at all (-nostdin), so it can never sit waiting on it.
+        head = ["ffmpeg", "-hide_banner", "-loglevel", "error"] + (["-nostdin"] if data is None else [])
+        out = subprocess.run(
+            [*head, *args],
+            input=data,
+            stdin=subprocess.DEVNULL if data is None else None,
+            capture_output=True,
+            timeout=600,
+            check=False,
+        )
     except FileNotFoundError as exc:  # pragma: no cover - ffmpeg is in every worker image
         raise JobError("job_error", "ffmpeg missing") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise JobError("bad_audio", "reading the audio took more than 10 minutes") from exc
     if out.returncode != 0:
         raise JobError("bad_audio", "could not read the audio")
     return out.stdout
@@ -40,7 +51,20 @@ def decode(audio: bytes, fmt: str = "wav") -> np.ndarray:
 
 
 def decode_file(path: str | Path) -> np.ndarray:
-    return decode(Path(path).read_bytes(), Path(path).suffix.lstrip(".") or "wav")
+    """A file on disk → float32 mono samples at 48 kHz.
+
+    ffmpeg reads the file itself (it can seek, which some MP3s need) and writes the samples to a file next to it,
+    instead of pushing the whole recording through stdin/stdout pipes: a 10-minute upload is about 115 MB of samples.
+    """
+    src = Path(path)
+    if src.suffix.lstrip(".").startswith("pcm_s16le_"):
+        return decode(src.read_bytes(), src.suffix.lstrip("."))
+    out = src.with_name(src.name + ".f32")
+    try:
+        _ffmpeg(["-y", "-i", str(src), "-vn", "-ac", "1", "-ar", str(RATE), "-f", "f32le", str(out)])
+        return np.fromfile(out, dtype="<f4").astype(np.float32)
+    finally:
+        out.unlink(missing_ok=True)
 
 
 def to_int16(samples: np.ndarray) -> np.ndarray:

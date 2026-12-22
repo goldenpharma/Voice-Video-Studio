@@ -22,6 +22,17 @@ export type ReadyDeps = {
   notify(ctx: StageContext, n: { title: string; body: string }): Promise<void>;
 };
 
+/**
+ * True when steps 1–10 are finished and the only step waiting for the owner is step 11 (STOP 3, the schedule).
+ * That is exactly where an automatic run stops (G2): the video's status reads "Needs approval" because the owner's
+ * schedule button is waiting, but for the run it is Ready to schedule.
+ */
+export function waitingOnlyForSchedule(steps: { step_no: number; state: string }[]): boolean {
+  const done = (n: number) => steps.some((s) => s.step_no === n && (s.state === "done" || s.state === "skipped"));
+  for (let n = 1; n <= 10; n++) if (!done(n)) return false;
+  return steps.filter((s) => s.state === "needs_owner").every((s) => s.step_no === 11);
+}
+
 /** Statuses a finished automatic video may have. Scheduled/live only if the owner already scheduled it himself. */
 const OK_STATUS = new Set(["ready", "scheduled", "live", "done"]);
 

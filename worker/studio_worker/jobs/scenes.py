@@ -105,9 +105,14 @@ def needs_for(kind: str, spec: dict[str, Any], attention: bool = False) -> list[
 
 
 def cut_points(chapter: dict[str, Any], pauses: list[list[float]]) -> list[float]:
-    """Allowed scene starts inside a chapter: its sentence starts and the cut point of every pause in it."""
+    """Allowed scene starts inside a chapter: its sentence starts that sit in a pause, and the cut point of every pause in it.
+
+    A sentence start the aligner could not place in a pause (`in_pause` false) is left out: every cut must land on a
+    pause in the voice (rule 17), and the plan check refuses a scene that starts anywhere else, so offering it to Claude
+    only made plans that failed the check.
+    """
     t0, t1 = float(chapter["t0"]), float(chapter["t1"])
-    cuts = {round(float(s["t0"]), 3) for s in chapter.get("sentences") or []}
+    cuts = {round(float(s["t0"]), 3) for s in chapter.get("sentences") or [] if s.get("in_pause", True) is not False}
     for a, b in pauses:
         c = round(max(float(a), float(b) - CUT_LEAD), 3)
         if t0 < c < t1:

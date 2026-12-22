@@ -200,6 +200,15 @@ def auto_script(ctx: Any, data: dict[str, Any]) -> dict[str, Any]:
     max_words = int(round(target_words * 1.15))
     hint = str(data.get("hint") or "").strip()
     hint_text = f"The last try was refused for this reason, so do better this time: {clip(hint, 600)}" if hint else ""
+    if data.get("language") == "ta":
+        # Tamil channels: the voice is Tamil, so the words must be Tamil (an English script read by a Tamil voice
+        # never matched and failed the voice check every time).
+        tamil = (
+            "Language: write the whole script in Tamil, in Tamil script, as it will be spoken by a Tamil voice. "
+            "Keep brand, company and product names in English letters. Chapter headings may be in Tamil too. "
+            "Count Tamil words for the length."
+        )
+        hint_text = f"{tamil}\n\n{hint_text}".strip()
 
     def check(ans: Any) -> str | None:
         n = _chapters(ans["script"])

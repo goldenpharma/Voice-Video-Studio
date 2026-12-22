@@ -1,6 +1,6 @@
 import "server-only";
 import { studioDb } from "@/lib/supabase/service";
-import { loadJob, startJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
+import { loadJob, startJob, timeOutSilentJob, NOT_CONNECTED_MESSAGE } from "@/lib/jobs";
 import { getProject } from "@/lib/projects";
 import { getChannelById } from "@/lib/channels";
 import { getSettings } from "@/lib/settings";
@@ -31,7 +31,7 @@ import type { BuildDeps } from "@/lib/auto/stages/build";
 import { emptyScenes, sceneName } from "@/lib/auto/photos-core";
 import { approveSample, autoRenderState, autoStartRender, markQcDone } from "@/lib/render";
 import type { PackageDeps } from "@/lib/auto/stages/package";
-import type { ReadyDeps } from "@/lib/auto/stages/ready";
+import { waitingOnlyForSchedule, type ReadyDeps } from "@/lib/auto/stages/ready";
 import { autoTickThumbs, onBitsComplete, onThumbMakeComplete, onTitlesJobComplete, packView, startThumbMake, suggestBits, suggestTitles } from "@/lib/upload-pack";
 import { checkHook, checkPackChapters } from "@/lib/upload/description";
 import { spendBreakdown, thumbWords, type LedgerRow, type SpendBreakdown } from "@/lib/auto/package-core";
@@ -57,8 +57,14 @@ async function memberOf(actor: StageActor): Promise<Member | null> {
 const NO_OWNER = "The owner who started this run is no longer a member";
 
 export async function jobState(jobId: string): Promise<JobState> {
-  const job = await loadJob(jobId);
+  let job = await loadJob(jobId);
   if (!job) return { state: "failed", message: "The job is gone" };
+  // A job the worker never started (6 min) or went quiet on (10 min) is failed (or tried again once) here too, as it
+  // is when someone opens it — otherwise a lost job held the run until the stage's 3-hour limit.
+  if (job.status === "queued" || job.status === "running") {
+    await timeOutSilentJob(job.id).catch(() => null);
+    job = (await loadJob(jobId)) ?? job;
+  }
   if (job.status === "queued" || job.status === "running") return { state: "running" };
   if (job.status === "done") return { state: "done", result: (job.result ?? {}) as Record<string, unknown> };
   if (job.status === "cancelled") return { state: "failed", message: "The job was stopped" };
@@ -80,7 +86,7 @@ export const scriptDeps: ScriptDeps = {
     const p = await getProject(ctx.projectId);
     const ch = p ? await getChannelById(p.channel_id) : null;
     if (!p || !ch) return { ok: false, error: "The video for this run is gone" };
-    const input = { channel: profile(ch), topic: brief.topic, title: brief.title, target_minutes: brief.targetMinutes, hint: brief.hint ?? "" };
+    const input = { channel: profile(ch), topic: brief.topic, title: brief.title, target_minutes: brief.targetMinutes, hint: brief.hint ?? "", language: ch.language === "ta" ? "ta" : "en-US" };
     const maxTokens = autoScriptMaxTokens(brief.targetWords);
     const quote = await quoteClaude("llm.auto_script", { promptChars: JSON.stringify(input).length + 6000, maxTokens });
     if (!quote.ok) return { ok: false, error: quote.message };
@@ -514,7 +520,10 @@ export async function projectSpend(projectId: string): Promise<SpendBreakdown> {
 
 export const readyDeps: ReadyDeps = {
   async markReady(ctx) {
-    return refreshStatus(ctx.projectId);
+    const status = await refreshStatus(ctx.projectId);
+    // Step 11 (the owner's schedule) waiting is the run's finish line, not "a step is waiting for the owner".
+    if (status === "needs_approval" && waitingOnlyForSchedule(await getSteps(ctx.projectId))) return "ready";
+    return status;
   },
   async titleA(ctx) {
     const { data } = await studioDb().from("project_titles").select("slot, title").eq("project_id", ctx.projectId).eq("slot", "A").maybeSingle();

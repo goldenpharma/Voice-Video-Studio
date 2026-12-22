@@ -311,6 +311,23 @@ def test_auto_script_writes_the_whole_script_without_a_search(monkeypatch):
         assert rule in seen[0]["system"]
 
 
+def test_auto_script_for_a_tamil_channel_asks_for_tamil(monkeypatch):
+    """22/12/2026: a Tamil channel's script must be Tamil (its voice is Tamil); English channels get no such line."""
+    monkeypatch.setenv("LLM_MOCK", "1")
+    seen: list[dict[str, Any]] = []
+    base = mock_sender()
+
+    def spy(req):
+        seen.append(req)
+        return base(req)
+
+    llm_jobs.SENDER = spy
+    llm_jobs.auto_script(Ctx(), {**BASE, "topic": "Billing software for pharmacies", "target_minutes": 2, "language": "ta"})
+    llm_jobs.auto_script(Ctx(), {**BASE, "topic": "Every failed LG phone explained", "target_minutes": 2})
+    assert "write the whole script in Tamil" in seen[0]["messages"][0]["content"]
+    assert "Tamil" not in seen[1]["messages"][0]["content"]
+
+
 def test_auto_script_asks_again_when_chapters_are_missing(monkeypatch):
     monkeypatch.setenv("LLM_MOCK", "1")
     answers = [

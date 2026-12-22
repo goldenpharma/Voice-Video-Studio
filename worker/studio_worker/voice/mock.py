@@ -48,7 +48,10 @@ def beeps(text: str, speed: float = 1.0) -> np.ndarray:
     freq = 220 + seed % 660
     word = audio.tone(0.24 / speed, freq)
     gap = np.zeros(int(audio.RATE * 0.06 / speed), dtype=np.float32)
-    return np.concatenate([np.concatenate([word, gap]) for _ in range(words)])
+    # A real voice breathes between sentences: a longer quiet after a word that ends one, so cuts have pauses to land on.
+    breath = np.zeros(int(audio.RATE * 0.5 / speed), dtype=np.float32)
+    ends = [w.endswith((".", "!", "?")) for w in text.split()] or [False]
+    return np.concatenate([np.concatenate([word, breath if end and k < words - 1 else gap]) for k, end in enumerate(ends[:words])])
 
 
 class MockProvider(VoiceProvider):

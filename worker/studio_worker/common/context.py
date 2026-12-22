@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import mimetypes
 import threading
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -32,6 +33,9 @@ class JobContext:
         self._cancel = cancel_event
         self.files: list[dict[str, Any]] = []
         self.usage: dict[str, Any] = {}
+        # What the job last said it was doing, and when (the runner's stall watchdog reads these).
+        self.last_news = time.monotonic()
+        self.last_message = "Starting"
 
     def __repr__(self) -> str:  # never shows keys
         return f"JobContext(job_id={self.job_id!r}, type={self.type!r})"
@@ -45,6 +49,8 @@ class JobContext:
 
     def progress(self, percent: float, message: str, force: bool = False, detail: dict[str, Any] | None = None) -> None:
         self.check_cancelled()
+        self.last_news = time.monotonic()
+        self.last_message = message[:200]
         try:
             self._client.progress(percent, message, force=force, detail=detail)
         except JobCancelled:

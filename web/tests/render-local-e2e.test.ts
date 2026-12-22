@@ -211,8 +211,9 @@ describe.skipIf(!HAVE_PYTHON)("render: web ↔ local worker", () => {
     const file = db.rows("media_files").find((m) => m.kind === "render_full")!;
     expect(file.retention).toBe("final");
     const hours = (new Date(String(file.expires_at)).getTime() - Date.now()) / 3600_000;
-    expect(hours).toBeGreaterThan(23.9);
-    expect(hours).toBeLessThanOrEqual(24);
+    // Rule 6 (owner, 15/12/2026): finished videos are kept 10 days.
+    expect(hours).toBeGreaterThan(239.9);
+    expect(hours).toBeLessThanOrEqual(240);
     expect(stored.get(String(full.video_path))!.length).toBeGreaterThan(10_000);
   }, 330_000);
 });
