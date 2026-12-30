@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,16 @@ def callback_base(request: dict[str, Any], app_base_url: str | None) -> str:
     if app_base_url:
         return app_base_url.rstrip("/") + "/api/worker"
     return str(request.get("callback_base") or "").rstrip("/")
+
+
+def crash_place(exc: BaseException, frames: int = 6) -> str:
+    """Where an unexpected error happened: file, line and function of the last few steps, newest first.
+
+    Only places in the code — never the error's message or any values, which can carry request data or keys.
+    Example: "whisper.py:88 transcribe < align.py:41 run < runner.py:140 run_job".
+    """
+    steps = traceback.extract_tb(exc.__traceback__)[-frames:]
+    return " < ".join(f"{Path(s.filename).name}:{s.lineno} {s.name}" for s in reversed(steps))
 
 
 def scratch_root() -> Path:
@@ -139,16 +150,18 @@ def run_job(
         timer.cancel()
         if timed_out.is_set():
             return None
-        log.info("job %s failed: %s", job_id, exc.code)
+        log.info("job %s type %s failed: %s (%s)", job_id, job_type, exc.code, (exc.detail or "")[:300])
         return client.complete("failed", usage=usage(ctx.usage), error_code=exc.code, error_detail=exc.detail)
     except (httpx.TimeoutException, httpx.NetworkError):
         timer.cancel()
         log.info("job %s failed: network", job_id)
         return client.complete("failed", usage=usage(ctx.usage), error_code="network", error_detail="connection problem")
-    except Exception as exc:  # noqa: BLE001 - report the type only; messages can carry request data
+    except Exception as exc:  # noqa: BLE001 - report the type and the place only; messages can carry request data
         timer.cancel()
-        log.info("job %s failed: %s", job_id, type(exc).__name__)
-        return client.complete("failed", usage=usage(ctx.usage), error_code="job_error", error_detail=type(exc).__name__)
+        where = crash_place(exc)
+        detail = f"{type(exc).__name__} at {where}" if where else type(exc).__name__
+        log.info("job %s type %s failed: %s", job_id, job_type, detail)
+        return client.complete("failed", usage=usage(ctx.usage), error_code="job_error", error_detail=detail[:2000])
     finally:
         finished.set()
         shutil.rmtree(work, ignore_errors=True)

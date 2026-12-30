@@ -1,4 +1,5 @@
 import "server-only";
+import { logError, logged } from "@/lib/log";
 import { z } from "zod";
 import { studioDb } from "@/lib/supabase/service";
 import { cancelJob, loadJob } from "@/lib/jobs";
@@ -104,7 +105,8 @@ export async function loadRun(runId: string): Promise<RunRow | null> {
 export async function advanceRun(runId: string): Promise<AdvanceOutcome> {
   try {
     return await advanceCore(engineDeps(), runId);
-  } catch {
+  } catch (e) {
+    logError("auto.advance", e, { runId });
     return "error";
   }
 }
@@ -170,10 +172,11 @@ export async function startRun(owner: Member, raw: StartInput): Promise<StartRes
       .single();
     if (error || !data) return { ok: false, error: "Could not start. Check your internet and try again." };
     const runId = (data as { id: string }).id;
-    await engineDeps().addEvent(runId, "script", "note", `Started by ${actor.name}.`).catch(() => null);
+    await engineDeps().addEvent(runId, "script", "note", `Started by ${actor.name}.`).catch(logged("auto.start.event", null, { runId }));
     await advanceRun(runId);
     return { ok: true, runId };
-  } catch {
+  } catch (e) {
+    logError("auto.start", e);
     return { ok: false, error: "Could not start. Check your internet and try again." };
   }
 }
@@ -212,8 +215,9 @@ export async function onJobEnded(job: { id: string; project_id: string | null })
     const { data, error } = await studioDb().from("auto_runs").select("id").eq("project_id", job.project_id).eq("status", "running").limit(3);
     if (error) return;
     for (const r of (data ?? []) as { id: string }[]) await advanceRun(r.id);
-  } catch {
+  } catch (e) {
     // Never breaks the job callback.
+    logError("auto.onJobEnded", e, { jobId: job.id });
   }
 }
 

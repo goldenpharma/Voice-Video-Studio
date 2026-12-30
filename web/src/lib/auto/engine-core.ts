@@ -7,6 +7,7 @@
  * advanceRun never throws: it is called from job callbacks and the cron, which must never break.
  */
 
+import { logError } from "@/lib/log";
 import {
   DEFAULT_STAGE_MINUTES,
   MAX_TRIES,
@@ -126,7 +127,8 @@ export async function advanceRun(deps: EngineDeps, runId: string): Promise<Advan
         let started: Awaited<ReturnType<StageDef["start"]>>;
         try {
           started = await def.start(contextFor(run, actor));
-        } catch {
+        } catch (e) {
+          logError("auto.stage.start", e, { runId, stage: run.stage, attempt: run.stage_attempt });
           started = { fail: "Something went wrong while starting it" };
         }
         if ("fail" in started) {
@@ -152,7 +154,8 @@ export async function advanceRun(deps: EngineDeps, runId: string): Promise<Advan
       const startedMs = new Date(run.stage_started_at!).getTime();
       try {
         polled = await def.poll(contextFor(run, actor));
-      } catch {
+      } catch (e) {
+        logError("auto.stage.poll", e, { runId, stage: run.stage, attempt: run.stage_attempt });
         polled = { fail: "Something went wrong while checking it" };
       }
       if ((polled === "waiting" || (typeof polled === "object" && "waiting" in polled)) && Number.isFinite(startedMs) && deps.now().getTime() - startedMs > limitMin * 60_000) {
@@ -197,7 +200,9 @@ export async function advanceRun(deps: EngineDeps, runId: string): Promise<Advan
     }
     return "waiting";
   } catch (e) {
-    return isMissingTable(e) ? "missing" : "error";
+    if (isMissingTable(e)) return "missing";
+    logError("auto.advance.core", e, { runId });
+    return "error";
   } finally {
     if (leased) await deps.releaseLease(runId).catch(() => null);
   }

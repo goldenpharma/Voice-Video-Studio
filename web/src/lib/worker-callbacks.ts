@@ -1,4 +1,5 @@
 import "server-only";
+import { logError, logEvent, logged } from "@/lib/log";
 import { logTransfer } from "@/lib/transfer-log";
 import { z } from "zod";
 import { studioDb } from "@/lib/supabase/service";
@@ -10,7 +11,7 @@ import { deriveKeys, verify } from "@/lib/worker-protocol";
 import { getWorkerConfig } from "@/lib/worker-config";
 import { jobTypeDef } from "@/lib/job-types";
 import { isActive, jobFolder, pathInFolder, type JobRow } from "@/lib/jobs-core";
-import { WORKER_LINK_SECONDS, afterJobEnded, handleFailure, loadJob, recordModalUsage } from "@/lib/jobs";
+import { WORKER_LINK_SECONDS, afterJobEnded, handleFailure, loadJob, patchJobIf, recordModalUsage, spentOnFailure } from "@/lib/jobs";
 import { JOB_COMPLETE_HANDLERS, JOB_PROGRESS_HANDLERS } from "@/lib/job-handlers";
 
 /**
@@ -68,20 +69,32 @@ export async function handleProgress(raw: string, headers: Headers): Promise<Rep
   if (!isActive(job.status)) return finished();
   if (d.seq <= job.last_seq) return reply(200, { ok: true, ignored: true });
   const now = new Date().toISOString();
-  const { error } = await studioDb()
-    .from("jobs")
-    .update({
-      status: "running",
-      percent: Math.round(d.percent),
-      message: d.message ? d.message.slice(0, 200) : job.message,
-      last_seq: d.seq,
-      last_heard_at: now,
-      started_at: job.started_at ?? now,
-    })
-    .eq("id", job.id);
-  if (error) return reply(500, { ok: false, error: "save_failed" });
+  // Saved only if the job is still working and nothing newer has been saved since it was read above.
+  let saved: boolean;
+  try {
+    saved = await patchJobIf(
+      job.id,
+      {
+        status: "running",
+        percent: Math.round(d.percent),
+        message: d.message ? d.message.slice(0, 200) : job.message,
+        last_seq: d.seq,
+        last_heard_at: now,
+        started_at: job.started_at ?? now,
+      },
+      { beforeSeq: d.seq },
+    );
+  } catch (e) {
+    logError("worker.progress.save", e, { jobId: job.id });
+    return reply(500, { ok: false, error: "save_failed" });
+  }
+  if (!saved) {
+    // It finished, was stopped, or a newer report got in first while this one was on its way.
+    const latest = await loadJob(job.id);
+    return latest && !isActive(latest.status) ? finished() : reply(200, { ok: true, ignored: true });
+  }
   const onProgress = d.detail ? JOB_PROGRESS_HANDLERS[job.type] : undefined;
-  if (onProgress && d.detail) await onProgress(job, d.detail).catch(() => null);
+  if (onProgress && d.detail) await onProgress(job, d.detail).catch(logged("worker.progress.handler", null, { jobId: job.id, type: job.type }));
   return reply(200, { ok: true });
 }
 
@@ -168,6 +181,8 @@ export async function handleComplete(raw: string, headers: Headers): Promise<Rep
   const computeSeconds = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
 
   if (d.status === "failed") {
+    // The worker's own note (which step, or the place in its code) is not stored on the job, so it is written here.
+    logEvent("worker.job.failed", { jobId: job.id, type: job.type, attempt: job.attempt, code: d.error_code || "job_error", detail: d.error_detail ?? null });
     const outcome = await handleFailure(job, d.error_code || "job_error", { computeSeconds, seq: d.seq, usage: d.usage ?? null, detail: d.error_detail ?? null });
     return reply(200, { ok: true, outcome });
   }
@@ -196,21 +211,37 @@ export async function handleComplete(raw: string, headers: Headers): Promise<Rep
 
   const now = new Date().toISOString();
   const result = { ...(d.result ?? {}), files: registered.map(({ id, kind, expiresAt }) => ({ id, kind, expiresAt })) };
-  const { error } = await studioDb()
-    .from("jobs")
-    .update({
-      status: "done",
-      percent: 100,
-      message: "Done",
-      result,
-      last_seq: d.seq,
-      last_heard_at: now,
-      finished_at: now,
-      compute_seconds: computeSeconds || null,
-      error_code: null,
-    })
-    .eq("id", job.id);
-  if (error) return reply(500, { ok: false, error: "save_failed" });
+  // Saved only if the job is still working: a second copy of "done", or one that lands after Stop, changes nothing
+  // and does not run the after-job steps (money, step, video run) a second time.
+  let saved: boolean;
+  try {
+    saved = await patchJobIf(
+      job.id,
+      {
+        status: "done",
+        percent: 100,
+        message: "Done",
+        result,
+        last_seq: d.seq,
+        last_heard_at: now,
+        finished_at: now,
+        compute_seconds: computeSeconds || null,
+        error_code: null,
+      },
+      { beforeSeq: d.seq },
+    );
+  } catch (e) {
+    logError("worker.complete.save", e, { jobId: job.id });
+    return reply(500, { ok: false, error: "save_failed" });
+  }
+  if (!saved) {
+    // Money the work really cost is still recorded (rule 4); a bill that is already final is left alone.
+    const spent = job.ledger_id ? await spentOnFailure(d.usage).catch(logged("worker.complete.late", null, { jobId: job.id })) : null;
+    if (job.ledger_id && spent) {
+      await settleSpend(job.ledger_id, { ...spent, jobId: job.id, note: "Reported after the job had ended." }).catch(logged("worker.complete.late", false, { jobId: job.id }));
+    }
+    return reply(200, { ok: true, ignored: true });
+  }
 
   await recordModalUsage(job, computeSeconds);
   if (job.ledger_id) {
@@ -228,13 +259,13 @@ export async function handleComplete(raw: string, headers: Headers): Promise<Rep
       units: Number.isFinite(units) && units >= 0 ? units : null,
       unitLabel: Number.isFinite(units) && typeof d.usage?.unit_label === "string" ? (d.usage.unit_label as string).slice(0, 40) : null,
       jobId: job.id,
-    }).catch(() => false);
+    }).catch(logged("worker.complete.settle", false, { jobId: job.id, type: job.type }));
   }
   if (job.project_id && job.step_no) {
-    await setStep(job.project_id, job.step_no, def.stepOnDone, typeof d.result?.summary === "string" ? (d.result.summary as string) : null, { actor: null }).catch(() => null);
+    await setStep(job.project_id, job.step_no, def.stepOnDone, typeof d.result?.summary === "string" ? (d.result.summary as string) : null, { actor: null }).catch(logged("worker.complete.step", null, { jobId: job.id, type: job.type }));
   }
   const handler = JOB_COMPLETE_HANDLERS[job.type];
-  if (handler) await handler({ ...job, status: "done", result }, result).catch(() => null);
+  if (handler) await handler({ ...job, status: "done", result }, result).catch(logged("worker.complete.handler", null, { jobId: job.id, type: job.type }));
   await afterJobEnded(job);
   return reply(200, { ok: true });
 }

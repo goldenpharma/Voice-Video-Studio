@@ -1,4 +1,5 @@
 import "server-only";
+import { logError, logged } from "@/lib/log";
 import { studioDb } from "@/lib/supabase/service";
 import { getSecret } from "@/lib/secrets";
 import { getSettings } from "@/lib/settings";
@@ -12,6 +13,7 @@ import { jobTypeDef, type SpendSpec } from "@/lib/job-types";
 import { failureText, isRetryable, type FailureText } from "@/lib/job-errors";
 import { loadClaudePrices } from "@/lib/claude-money";
 import {
+  ACTIVE_STATUSES,
   DEFAULT_MODAL_PRICES,
   isActive,
   silentCode,
@@ -20,6 +22,7 @@ import {
   toView,
   withCurrentClaude,
   type JobRow,
+  type JobStatus,
   type JobView,
   type ModalPrices,
 } from "@/lib/jobs-core";
@@ -85,6 +88,20 @@ async function patchJob(id: string, patch: Partial<JobRow>): Promise<void> {
   if (error) throw new Error("Could not save the job");
 }
 
+/**
+ * Saves only while the job is still in one of `statuses` (by default: still working), and says whether it did.
+ * Every save that moves a job on uses this, so a message that arrives late — progress after "done", a second "done",
+ * a failure after Stop — changes nothing instead of bringing a finished job back (code review 24/12/2026, finding 2).
+ * `beforeSeq`: also require that no report numbered `beforeSeq` or later has been saved yet.
+ */
+export async function patchJobIf(id: string, patch: Partial<JobRow>, opts: { statuses?: JobStatus[]; beforeSeq?: number } = {}): Promise<boolean> {
+  let q = studioDb().from("jobs").update(patch).eq("id", id).in("status", opts.statuses ?? ACTIVE_STATUSES);
+  if (opts.beforeSeq !== undefined) q = q.lt("last_seq", opts.beforeSeq);
+  const { data, error } = await q.select("id");
+  if (error) throw new Error("Could not save the job");
+  return ((data ?? []) as unknown[]).length > 0;
+}
+
 /** Marks the linked step; a job failure that the step engine would turn into a retry is pushed to Failed. */
 async function stepAfter(job: JobRow, state: "running" | "done" | "needs_owner" | "failed" | "todo", opts: { what?: string; tryText?: string; actor?: Actor; activity?: string | null; allowAutoRetry?: boolean } = {}) {
   if (!job.project_id || !job.step_no) return;
@@ -99,8 +116,9 @@ async function stepAfter(job: JobRow, state: "running" | "done" | "needs_owner" 
       // The job system has already used its one automatic retry (or the error cannot be retried).
       await setStep(job.project_id, job.step_no, "failed", undefined, { actor: opts.actor ?? null, failWhat: opts.what, failTry: opts.tryText });
     }
-  } catch {
+  } catch (e) {
     // A step that cannot be updated never blocks the job record.
+    logError("jobs.step", e, { jobId: job.id, type: job.type });
   }
 }
 
@@ -127,8 +145,9 @@ export async function recordModalUsage(job: JobRow, seconds: number): Promise<vo
     const inr = usd * settings.usd_inr_rate;
     const r = await reserveSpend({ meter: "modal", provider: "modal", action: job.type, amountInr: inr, amountUsd: usd, projectId: job.project_id, userId: job.created_by });
     if (r.ok) await settleSpend(r.id, { amountInr: inr, amountUsd: usd, units: Math.round(seconds * 10) / 10, unitLabel: "seconds", jobId: job.id });
-  } catch {
+  } catch (e) {
     // Information only; never fails the job.
+    logError("jobs.modalUsage", e, { jobId: job.id });
   }
 }
 
@@ -188,7 +207,8 @@ export async function sendJob(job: JobRow, cfgIn?: WorkerConfig | null): Promise
   const out = await postSigned(cfg, "/jobs", body);
   if (!out.ok) return { ok: false, code: out.code === "worker_timeout" ? "worker_unreachable" : out.code };
   const now = new Date().toISOString();
-  await patchJob(job.id, { status: "running", started_at: job.started_at ?? now, last_heard_at: now, message: job.message ?? "Starting…" });
+  // Only while it is still waiting: a fast job may already have reported progress, or even finished, by now.
+  await patchJobIf(job.id, { status: "running", started_at: job.started_at ?? now, last_heard_at: now, message: job.message ?? "Starting…" }, { statuses: ["queued"] });
   return { ok: true };
 }
 
@@ -242,7 +262,7 @@ export async function handleFailure(
   if (isRetryable(code) && job.attempt < 2) {
     let ledgerId = job.ledger_id;
     if (spent && job.ledger_id) {
-      await settleSpend(job.ledger_id, { ...spent, jobId: job.id, note: "Spent before the attempt failed." }).catch(() => false);
+      await settleSpend(job.ledger_id, { ...spent, jobId: job.id, note: "Spent before the attempt failed." }).catch(logged("jobs.settle", false, { jobId: job.id }));
       ledgerId = null;
       const spec = (job.input ?? {})._spend as SpendSpec | undefined;
       if (spec) {
@@ -254,7 +274,7 @@ export async function handleFailure(
         ledgerId = r.id;
       }
     }
-    await patchJob(job.id, {
+    const requeued = await patchJobIf(job.id, {
       attempt: 2,
       status: "queued",
       percent: 0,
@@ -265,6 +285,11 @@ export async function handleFailure(
       started_at: null,
       ledger_id: ledgerId,
     });
+    if (!requeued) {
+      // It finished or was stopped in the meantime: nothing is tried again. A reservation made just above is given back.
+      if (ledgerId && ledgerId !== job.ledger_id) await releaseSpend(ledgerId).catch(logged("jobs.release", false, { jobId: job.id }));
+      return "failed";
+    }
     await stepAfter(job, "failed", { what: text.what, tryText: text.try, allowAutoRetry: true });
     const retried: JobRow = { ...job, attempt: 2, status: "queued", last_seq: 0, started_at: null, ledger_id: ledgerId };
     const sent = await sendJob(retried);
@@ -272,7 +297,7 @@ export async function handleFailure(
     return handleFailure(retried, sent.code);
   }
 
-  await patchJob(job.id, {
+  const failedNow = await patchJobIf(job.id, {
     status: "failed",
     error_code: code,
     error_what: text.what,
@@ -281,9 +306,14 @@ export async function handleFailure(
     finished_at: now,
     ...(extra.seq ? { last_seq: Math.max(job.last_seq, extra.seq) } : {}),
   });
+  if (!failedNow) {
+    // Already done or stopped: its record, step and video run stay as they are. Money really spent is still recorded (rule 4).
+    if (job.ledger_id && spent) await settleSpend(job.ledger_id, { ...spent, jobId: job.id, note: "Spent before the job failed." }).catch(logged("jobs.settle", false, { jobId: job.id }));
+    return "failed";
+  }
   if (job.ledger_id) {
-    if (spent) await settleSpend(job.ledger_id, { ...spent, jobId: job.id, note: "Spent before the job failed." }).catch(() => false);
-    else await releaseSpend(job.ledger_id).catch(() => false);
+    if (spent) await settleSpend(job.ledger_id, { ...spent, jobId: job.id, note: "Spent before the job failed." }).catch(logged("jobs.settle", false, { jobId: job.id }));
+    else await releaseSpend(job.ledger_id).catch(logged("jobs.release", false, { jobId: job.id }));
   }
   job = { ...job, status: "failed" };
   await stepAfter(job, "failed", { what: text.what, tryText: text.try });
@@ -301,8 +331,9 @@ export async function afterJobEnded(job: { id: string; project_id: string | null
   try {
     const { onJobEnded } = await import("@/lib/auto/engine");
     await onJobEnded(job);
-  } catch {
+  } catch (e) {
     // Never breaks the job callback.
+    logError("jobs.afterEnded", e, { jobId: job.id });
   }
 }
 
@@ -312,8 +343,9 @@ async function runFailedHandler(job: JobRow, code: string): Promise<void> {
     const { JOB_FAILED_HANDLERS } = await import("@/lib/job-handlers");
     const h = JOB_FAILED_HANDLERS[job.type];
     if (h) await h(job, code);
-  } catch {
+  } catch (e) {
     // A follow-up that fails never changes the job record.
+    logError("jobs.failedHandler", e, { jobId: job.id, type: job.type });
   }
 }
 
@@ -389,8 +421,9 @@ export async function cancelJob(id: string, actor: Actor): Promise<{ ok: boolean
   const job = await loadJob(id);
   if (!job) return { ok: false, message: "That job is not here." };
   if (!isActive(job.status)) return { ok: false, message: "This job has already finished." };
-  await patchJob(job.id, { status: "cancelled", message: "Stopped", finished_at: new Date().toISOString() });
-  if (job.ledger_id) await releaseSpend(job.ledger_id).catch(() => false);
+  const stopped = await patchJobIf(job.id, { status: "cancelled", message: "Stopped", finished_at: new Date().toISOString() });
+  if (!stopped) return { ok: false, message: "This job has already finished." };
+  if (job.ledger_id) await releaseSpend(job.ledger_id).catch(logged("jobs.release", false, { jobId: job.id }));
   await stepAfter(job, "todo", { actor, activity: actor ? `${actor.name} stopped "${job.title}".` : null });
   const cfg = await getWorkerConfig();
   if (cfg) await postSigned(cfg, `/jobs/${job.id}/cancel`, { job_id: job.id }, 8_000);

@@ -1,3 +1,4 @@
+import { logError } from "@/lib/log";
 import { NextResponse, type NextRequest } from "next/server";
 import { bearerMatches } from "@/lib/bearer";
 import { purgeExpiredFiles } from "@/lib/purge";
@@ -23,7 +24,8 @@ export async function GET(request: NextRequest) {
     const usage = await usageCleanup();
     await writeAudit(null, "cleanup.run", { source: "hourly", ...result, ...usage });
     return NextResponse.json({ ok: true, ...result, ...usage });
-  } catch {
+  } catch (e) {
+    logError("cron.purge", e);
     return NextResponse.json({ ok: false, error: "purge_failed" }, { status: 500 });
   }
 }
