@@ -1,3 +1,4 @@
+import { logError } from "@/lib/log";
 import { NextResponse, type NextRequest } from "next/server";
 import { bearerMatches } from "@/lib/bearer";
 import { advanceAllRunning } from "@/lib/auto/engine";
@@ -19,7 +20,8 @@ export async function GET(request: NextRequest) {
   try {
     const result = await advanceAllRunning(20);
     return NextResponse.json({ ok: true, ...result });
-  } catch {
+  } catch (e) {
+    logError("cron.auto", e);
     return NextResponse.json({ ok: false, error: "advance_failed" }, { status: 500 });
   }
 }

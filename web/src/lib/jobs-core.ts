@@ -66,6 +66,9 @@ export const STATE_LABELS: Record<JobStatus, string> = {
   cancelled: "Stopped",
 };
 
+/** The statuses of a job that is still working. */
+export const ACTIVE_STATUSES: JobStatus[] = ["queued", "running"];
+
 export function isActive(status: JobStatus): boolean {
   return status === "queued" || status === "running";
 }

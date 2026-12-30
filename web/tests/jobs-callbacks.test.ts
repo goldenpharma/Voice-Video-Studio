@@ -282,3 +282,92 @@ describe("startJob", () => {
     expect((await jobs.cancelJob(J, null)).ok).toBe(false);
   });
 });
+
+/**
+ * Code review 24/12/2026, finding 2: a report is read, checked and then saved. These tests change the job between
+ * the read and the save (as a second message landing in that gap would) and check the late save changes nothing.
+ */
+describe("a late message cannot bring a finished job back", () => {
+  /** Runs `change` just before the n-th time the jobs table is touched (1 = the read, 2 = the save). */
+  function changeBeforeJobsCall(n: number, change: () => void) {
+    const from = db.from.bind(db);
+    let calls = 0;
+    db.from = ((table: string) => {
+      if (table === "jobs" && ++calls === n) change();
+      return from(table);
+    }) as typeof db.from;
+  }
+
+  it("progress that lands after Done leaves the job Done and tells the worker to stop", async () => {
+    seedJob({ last_seq: 3 });
+    changeBeforeJobsCall(2, () => Object.assign(job(), { status: "done", percent: 100, last_seq: 9 }));
+    const r = await call(cb.handleProgress, { job_id: J, seq: 4, percent: 50, message: "late" });
+    expect(r.status).toBe(409);
+    expect(job()).toMatchObject({ status: "done", percent: 100, last_seq: 9 });
+  });
+
+  it("progress that lands after Stop leaves the job stopped", async () => {
+    seedJob();
+    changeBeforeJobsCall(2, () => Object.assign(job(), { status: "cancelled", message: "Stopped" }));
+    const r = await call(cb.handleProgress, { job_id: J, seq: 1, percent: 50, message: "late" });
+    expect(r.status).toBe(409);
+    expect(job()).toMatchObject({ status: "cancelled", message: "Stopped", percent: 0 });
+  });
+
+  it("an older progress report that loses the race to a newer one is ignored", async () => {
+    seedJob({ last_seq: 3, percent: 30 });
+    changeBeforeJobsCall(2, () => Object.assign(job(), { last_seq: 6, percent: 60 }));
+    const r = await call(cb.handleProgress, { job_id: J, seq: 4, percent: 40 });
+    expect(r.body).toMatchObject({ ok: true, ignored: true });
+    expect(job()).toMatchObject({ status: "running", last_seq: 6, percent: 60 });
+  });
+
+  it("a second copy of Done does not run the after-job steps again", async () => {
+    seedJob();
+    changeBeforeJobsCall(2, () => Object.assign(job(), { status: "done", last_seq: 5, result: { first: true } }));
+    const r = await call(cb.handleComplete, { job_id: J, seq: 5, status: "done", result: { second: true }, usage: { compute_seconds: 12 } });
+    expect(r.body).toMatchObject({ ok: true, ignored: true });
+    expect(job().result).toEqual({ first: true });
+    // No Modal meter row from the copy.
+    expect(db.rpcCalls.filter((c) => c.fn === "reserve_spend")).toHaveLength(0);
+  });
+
+  it("Done that lands after Stop leaves the job stopped", async () => {
+    seedJob();
+    changeBeforeJobsCall(2, () => Object.assign(job(), { status: "cancelled", message: "Stopped" }));
+    const r = await call(cb.handleComplete, { job_id: J, seq: 2, status: "done", result: {} });
+    expect(r.body).toMatchObject({ ok: true, ignored: true });
+    expect(job()).toMatchObject({ status: "cancelled", message: "Stopped" });
+  });
+
+  it("a failure that lands after Done leaves the job Done", async () => {
+    seedJob();
+    Object.assign(job(), { status: "done" });
+    const stale = { ...job(), status: "running" } as unknown as Parameters<typeof jobs.handleFailure>[0];
+    expect(await jobs.handleFailure(stale, "job_error")).toBe("failed");
+    expect(job()).toMatchObject({ status: "done", error_code: null });
+  });
+
+  it("Stop on a job that just finished says so and leaves it Done", async () => {
+    seedJob();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    changeBeforeJobsCall(2, () => Object.assign(job(), { status: "done" }));
+    const r = await jobs.cancelJob(J, null);
+    expect(r.ok).toBe(false);
+    expect(job().status).toBe("done");
+  });
+
+  it("a fast job that reported before the send returned is not put back to Starting", async () => {
+    seedJob({ status: "queued", started_at: null });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        Object.assign(job(), { status: "done", percent: 100, message: "Done" });
+        return new Response("{}", { status: 202 });
+      }),
+    );
+    const sent = await jobs.sendJob(job() as unknown as Parameters<typeof jobs.sendJob>[0]);
+    expect(sent.ok).toBe(true);
+    expect(job()).toMatchObject({ status: "done", message: "Done" });
+  });
+});

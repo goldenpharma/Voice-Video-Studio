@@ -98,7 +98,7 @@ with the mock. After `modal deploy`, check them once on the T4:
    should turn **Good** and the full take should play. This downloads Kokoro and `distil-large-v3`.
 3. Voices → **Create a Voice** → upload a clean 30-second recording of the owner, tick the permission box →
    **Create voice**. The preview should sound like the owner (this downloads Chatterbox).
-4. Optional local GPU run: `pip install -r requirements-cpu.txt -r requirements-gpu.txt`, then
+4. Optional local GPU run: `pip install -r requirements-cpu.txt && pip install -r requirements-gpu.txt` (two steps, in this order, as the Modal image does), then
    `.venv/bin/python -m pytest tests/test_voice_jobs.py -k real_kokoro` runs Kokoro on the machine for real.
 
 ## Voiceover check, timings and captions (Phase 5)
@@ -292,3 +292,13 @@ to the job scratch folders).
   `en-US` or `ta`; then `thumbnails.set` with thumbnail A. No captions and no A/B test (the API cannot set those).
   `YOUTUBE_MOCK=1` answers from a stand-in YouTube (no network).
 - Tests (recorded YouTube answers, no real calls): `pytest tests/test_youtube_jobs.py`.
+
+## Library versions
+
+Every library is fixed to one exact version in `requirements-cpu.txt`, `requirements-gpu.txt` and
+`requirements-dev.txt`, so a deploy that changes no code installs the same libraries as the last one. Those three
+files are made by a script; do not edit them by hand. The loose lists people edit are the `.in` files beside them.
+
+To move to newer versions: `scripts/pin-requirements.sh`, then run the tests and one real voice job and one real
+render before deploying. The first pinned lists were made as of 11/12/2026, the last time the lists changed before
+pinning, to match what the live worker was built with as closely as can be known.

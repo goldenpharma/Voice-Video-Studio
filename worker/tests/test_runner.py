@@ -97,7 +97,9 @@ def test_job_error_and_crash_are_reported_without_messages(tmp_path):
         app = FakeApp(SECRET)
         body = run_job(request("test.boom"), SECRET, http=app.client(), scratch=tmp_path)
         assert body["error_code"] == "job_error"
-        assert body["error_detail"] == "RuntimeError"
+        # The type and the place in the code (file:line function), never the message.
+        assert body["error_detail"].startswith("RuntimeError at test_runner.py:")
+        assert " boom" in body["error_detail"] and "runner.py:" in body["error_detail"]
         assert "should-not-leak" not in str(app.calls)
     finally:
         del REGISTRY["test.boom"]

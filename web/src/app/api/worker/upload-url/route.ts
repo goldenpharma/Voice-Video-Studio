@@ -1,3 +1,4 @@
+import { logError } from "@/lib/log";
 import { NextResponse, type NextRequest } from "next/server";
 import { handleUploadUrl } from "@/lib/worker-callbacks";
 
@@ -10,7 +11,8 @@ export async function POST(request: NextRequest) {
   try {
     const r = await handleUploadUrl(raw, request.headers);
     return NextResponse.json(r.body, { status: r.status });
-  } catch {
+  } catch (e) {
+    logError("worker.upload-url", e);
     return NextResponse.json({ ok: false, error: "server_error" }, { status: 500 });
   }
 }
