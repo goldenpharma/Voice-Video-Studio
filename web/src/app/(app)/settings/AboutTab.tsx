@@ -4,6 +4,7 @@ import { APP_NAME } from "@/components/brand/Wordmark";
 import pkg from "../../../../package.json";
 import type { AuditSwitchView } from "@/lib/audit-switch";
 import { AuditSwitch } from "./AuditSwitch";
+import { ConnectClaude } from "./ConnectClaude";
 
 const PLAN_SUMMARY = [
   "Turns a script into a finished, captioned 1080p video for your faceless channels.",
@@ -40,6 +41,7 @@ export function AboutTab({ audit }: { audit: AuditSwitchView }) {
           Open Self-test
         </Link>
       </Card>
+      <ConnectClaude />
       <Card>
         <CardTitle>YouTube</CardTitle>
         <AuditSwitch data={audit} />

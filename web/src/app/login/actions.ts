@@ -6,6 +6,7 @@ import { appBaseUrl, isSupabaseConfigured } from "@/lib/env";
 import { createSessionClient } from "@/lib/supabase/server";
 import { dbMemberLookup } from "@/lib/auth";
 import { normaliseEmail, resolveMember } from "@/lib/members";
+import { safeNext } from "@/lib/login-next";
 import { LOGIN_MESSAGES, evenAnswer, isRateLimited } from "@/lib/login-messages";
 
 export type FormState = { error?: string; info?: string } | null;
@@ -38,7 +39,7 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
   } catch {
     return { error: LOGIN_MESSAGES.failed };
   }
-  redirect("/");
+  redirect(safeNext(formData.get("next")) ?? "/");
 }
 
 export async function magicLinkAction(_prev: FormState, formData: FormData): Promise<FormState> {

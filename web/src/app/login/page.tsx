@@ -6,14 +6,16 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { currentMember } from "@/lib/auth";
 import { listOwners } from "@/lib/auth-admin";
 import { pendingOwner } from "@/lib/setup";
+import { safeNext } from "@/lib/login-next";
 import { LOGIN_MESSAGES } from "@/lib/login-messages";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { title: "Sign in" };
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ reason?: string }> }) {
-  const { reason } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ reason?: string; next?: string }> }) {
+  const { reason, next: rawNext } = await searchParams;
+  const next = safeNext(rawNext);
   let setupOpen = false;
   const configured = isSupabaseConfigured();
   if (configured) {
@@ -24,7 +26,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     } catch {
       // Database not reachable: still show the form.
     }
-    if (signedIn) redirect("/");
+    if (signedIn) redirect(next ?? "/");
   }
   const initialMessage = !configured
     ? LOGIN_MESSAGES.notConfigured
@@ -35,8 +37,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         : undefined;
 
   return (
-    <AuthCard line="Private studio. Sign in with the email the owner added.">
-      <LoginForm initialMessage={initialMessage} />
+    <AuthCard line={next ? "Sign in to connect Claude to the studio." : "Private studio. Sign in with the email the owner added."}>
+      <LoginForm initialMessage={initialMessage} next={next ?? undefined} />
       {setupOpen ? (
         <p className="mt-4 text-center text-sm">
           <Link href="/setup" className="inline-flex min-h-11 items-center text-indigo-600 hover:underline dark:text-indigo-400">
