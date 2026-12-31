@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { CONNECT_PATH } from "@/lib/login-next";
 
 const PUBLIC_PAGES = ["/login", "/setup"];
-const PUBLIC_PREFIXES = ["/auth/", "/api/cron/", "/api/worker/"];
+// The Claude connector checks its own sign-in token (api/mcp) and its sign-in addresses hold nothing private.
+const PUBLIC_PREFIXES = ["/auth/", "/api/cron/", "/api/worker/", "/api/mcp", "/api/oauth/", "/.well-known/oauth-"];
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PAGES.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
@@ -16,7 +18,8 @@ export async function middleware(request: NextRequest) {
   const toLogin = () => {
     const login = request.nextUrl.clone();
     login.pathname = "/login";
-    login.search = "";
+    // Connecting Claude: come back to the Allow page after sign-in (the login page accepts no other return address).
+    login.search = pathname === CONNECT_PATH ? `?next=${encodeURIComponent(pathname + request.nextUrl.search)}` : "";
     return NextResponse.redirect(login);
   };
 

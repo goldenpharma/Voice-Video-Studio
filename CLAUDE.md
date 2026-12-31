@@ -55,6 +55,7 @@ Dates DD/MM/YYYY, times 12-hour IST, money in ₹ with Indian digit grouping (�
 - Word timings / transcripts: faster-whisper on the worker.
 - Rendering: FFmpeg + Pillow (doodle engine from the owner's doodle-documentary skill), on the worker.
 - AI video clips: RunPod serverless video models (e.g. Wan 2.2 / Seedance), budget-capped.
+- Claude connector (added 31/12/2026): the website is also a remote MCP server at `/api/mcp`, added in Claude as a custom connector. Each member signs in with their own studio login (OAuth 2.1 + PKCE, code in `web/src/lib/mcp/`; no database table, tokens are signed with a key derived from `STUDIO_KEYS_ENCRYPTION_KEY`). Tools call the same library functions as the website's buttons, so caps, cost confirmation and owner-only rules hold. Never add tools that schedule, upload or publish, approve a STOP point, delete, or touch Settings, keys, budget limits or members without the owner's say-so.
 - YouTube: Google OAuth per channel + YouTube Data API v3 (videos.insert with privacyStatus=private + publishAt, thumbnails.set) — only after audit; Studio hand-off mode before.
 
 ## Design system

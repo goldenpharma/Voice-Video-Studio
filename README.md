@@ -117,3 +117,11 @@ the browser). Press **Test** on each:
 checks** (all lines should be green), then **Run test** on the doodle card (free voices + about ₹12 of Claude) and, when
 ready, the other three looks (the painted look is about ₹6 paid). Each makes a TEST video that is never scheduled or
 uploaded and ends with a downloadable hand-off pack. `docs/owner-guide.md` explains the rest in plain words.
+
+## Use the studio from Claude
+
+The website is also a connector for Claude (a remote MCP server at `/api/mcp`). In Claude: Settings → Connectors → Add custom connector, paste the address shown in the studio under Settings → About, press Connect, sign in to the studio and press Allow. Each person connects with their own studio login and Claude acts as that member.
+
+Claude can: show the overview (spending against each limit, worker state, running videos), list channels, voices, videos and voiceovers, make a voiceover (a paid voice shows its cost first), give links to finished voiceovers and videos, and, for the owner only, start, pause, resume or stop a video from one idea inside the per-video limit. Claude cannot schedule, upload or publish, approve the owner's STOP points, delete anything, or see or change keys, limits or team members.
+
+Sign-in is OAuth 2.1 with PKCE and keeps nothing in the database: tokens are signed with a key derived from `STUDIO_KEYS_ENCRYPTION_KEY`, last one hour (30 days with refresh), and only Claude's own return addresses are accepted. Removing a member from the team disconnects their Claude at once; changing `STUDIO_KEYS_ENCRYPTION_KEY` disconnects everyone. Code: `web/src/lib/mcp/`. Tests: `pnpm vitest run tests/mcp-oauth.test.ts tests/mcp-protocol.test.ts`, and `E2E_FAKE_SUPABASE=1 E2E_PORT=3101 pnpm e2e connect-claude` for the whole flow in a browser.
